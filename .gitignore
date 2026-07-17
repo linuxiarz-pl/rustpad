@@ -1,0 +1,7 @@
+/target
+rustpad.db
+rustpad.db-shm
+rustpad.db-wal
+.env
+.env.docker
+*.log

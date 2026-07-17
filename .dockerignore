@@ -1,0 +1,12 @@
+.git
+.gitignore
+target
+rustpad.db
+rustpad.db-shm
+rustpad.db-wal
+.env
+.env.docker
+*.log
+README.md
+Dockerfile*
+docker-compose*.yml
