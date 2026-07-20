@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use slug::slugify;
 
 use crate::{
-    db,
+    db, queries,
     state::{NoteUpdate, SharedState},
 };
 
@@ -214,12 +214,10 @@ pub async fn restore(
     Json(payload): Json<RestoreRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let (workspace, note) = authorized_note(&state, &workspace_slug, &note_slug, payload.password.as_deref()).await?;
-    let content: Option<String> = sqlx::query_scalar(
-        "SELECT content FROM note_revisions WHERE id = ? AND note_id = ?",
-    )
+    let content: Option<String> = sqlx::query_scalar(queries::get(state.db.kind(), queries::Q028))
     .bind(payload.revision_id)
     .bind(note.id)
-    .fetch_optional(&state.db)
+    .fetch_optional(state.db.pool())
     .await?;
     let content = content.ok_or_else(ApiError::not_found_revision)?;
     let (revision_id, updated_at) =
@@ -445,18 +443,16 @@ pub async fn pad_restore(
     Json(payload): Json<RestoreRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let pad = authorized_pad(&state, &slug, payload.password.as_deref()).await?;
-    let content: Option<String> = sqlx::query_scalar(
-        "SELECT content FROM revisions WHERE id = ? AND pad_id = ?",
-    )
+    let content: Option<String> = sqlx::query_scalar(queries::get(state.db.kind(), queries::Q029))
     .bind(payload.revision_id)
     .bind(pad.id)
-    .fetch_optional(&state.db)
+    .fetch_optional(state.db.pool())
     .await?;
     let content = content.ok_or_else(ApiError::not_found_revision)?;
-    let owner_map: Option<String> = sqlx::query_scalar("SELECT owner_map FROM revisions WHERE id = ? AND pad_id = ?")
+    let owner_map: Option<String> = sqlx::query_scalar(queries::get(state.db.kind(), queries::Q030))
         .bind(payload.revision_id)
         .bind(pad.id)
-        .fetch_optional(&state.db)
+        .fetch_optional(state.db.pool())
         .await?;
     let owner_map = owner_map.unwrap_or_else(|| "[]".into());
     let (revision_id, updated_at) = db::save_pad_revision(&state.db, pad.id, &content, Some("restore"), &owner_map).await?;

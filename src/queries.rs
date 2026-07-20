@@ -28,6 +28,9 @@ pub const Q024: &str = "SELECT file_token FROM notes WHERE id = ?";
 pub const Q025: &str = "UPDATE notes SET file_token = ? WHERE id = ? AND file_token IS NULL";
 pub const Q026: &str = "SELECT id FROM pads WHERE file_token = ?";
 pub const Q027: &str = "SELECT id FROM notes WHERE file_token = ?";
+pub const Q028: &str = "SELECT content FROM note_revisions WHERE id = ? AND note_id = ?";
+pub const Q029: &str = "SELECT content FROM revisions WHERE id = ? AND pad_id = ?";
+pub const Q030: &str = "SELECT owner_map FROM revisions WHERE id = ? AND pad_id = ?";
 
 static POSTGRES_QUERIES: OnceLock<Mutex<HashMap<&'static str, &'static str>>> = OnceLock::new();
 
