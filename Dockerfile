@@ -1,4 +1,4 @@
-FROM rust:1.85-bookworm AS builder
+FROM rust:slim-trixie AS builder
 WORKDIR /app
 
 COPY Cargo.toml Cargo.lock ./
@@ -8,7 +8,7 @@ COPY static ./static
 
 RUN cargo build --release
 
-FROM debian:bookworm-slim AS runtime
+FROM debian:13-slim AS runtime
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/* \
