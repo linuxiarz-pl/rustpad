@@ -6,4 +6,6 @@ rustpad.db-wal
 .env.docker
 *.log
 data/db/.db*
+data/db/*/*
 data/files/*
+*.zip
