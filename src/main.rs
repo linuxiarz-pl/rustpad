@@ -20,14 +20,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     init_tracing();
 
     let config = Config::from_env()?;
+    if let Some(path) = config.database_url.strip_prefix("sqlite://").and_then(|v| v.split('?').next()) {
+        if let Some(parent) = std::path::Path::new(path).parent() { std::fs::create_dir_all(parent)?; }
+    }
     let db = SqlitePoolOptions::new()
         .max_connections(config.database_max_connections)
         .connect(&config.database_url)
         .await?;
     sqlx::migrate!().run(&db).await?;
 
-    let state = Arc::new(AppState::new(db, config.asset_version.clone()));
-    let app = app::router(state, &config.static_dir);
+    std::fs::create_dir_all(&config.files_dir)?;
+    let state = Arc::new(AppState::new(
+        db,
+        config.asset_version.clone(),
+        config.files_dir.clone(),
+        config.upload_max_size_bytes,
+    ));
+    let app = app::router(
+        state,
+        &config.static_dir,
+        config.upload_max_size_bytes,
+    );
     let address = SocketAddr::new(config.host, config.port);
     let listener = TcpListener::bind(address).await?;
 

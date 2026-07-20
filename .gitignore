@@ -5,3 +5,5 @@ rustpad.db-wal
 .env
 .env.docker
 *.log
+data/db/.db*
+data/files/*
