@@ -1332,7 +1332,7 @@ dependencies = [
 
 [[package]]
 name = "rustpad"
-version = "0.0.1-dev"
+version = "0.0.2"
 dependencies = [
  "argon2",
  "axum",
