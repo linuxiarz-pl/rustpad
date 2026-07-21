@@ -415,7 +415,7 @@ dialog::backdrop { background: rgba(4,6,9,.82); }
 .hide-line-numbers .preview-source-line::before { display: none; }
 
 
-/* Extended Markdown */
+
 .markdown-body .table-wrap { overflow-x: auto; margin: .7em 0; }
 .markdown-body table { width: 100%; border-collapse: collapse; }
 .markdown-body th, .markdown-body td { padding: .55em .7em; border: 1px solid var(--border); vertical-align: top; }
@@ -425,7 +425,6 @@ dialog::backdrop { background: rgba(4,6,9,.82); }
 .markdown-body dl { margin: .7em 0; }
 .markdown-body dt { font-weight: 750; }
 .markdown-body dd { margin: .25em 0 .65em 1.5em; color: #b9c2cf; }
-
 .markdown-body .task-list{margin:0;padding:0;list-style:none}
 .markdown-body .task-list-item{position:relative;display:grid;grid-template-columns:1em minmax(0,1fr);grid-template-rows:1.32em;column-gap:.45em;align-items:center;min-height:1.32em;margin:0;padding:0;line-height:1.32}
 .markdown-body .task-list-item::before{position:absolute;top:0;right:calc(100% + 18px);width:32px;height:1.32em;line-height:1.32em;transform:none}
@@ -434,8 +433,6 @@ dialog::backdrop { background: rgba(4,6,9,.82); }
 .hide-line-numbers .markdown-body .task-list-item::before{display:none}
 .compact-editor .markdown-body .task-list-item{grid-template-rows:1.24em;min-height:1.24em;line-height:1.24}
 .compact-editor .markdown-body .task-list-item::before,.compact-editor .markdown-body .task-list-item>span{height:1.24em;line-height:1.24}
-
-.markdown-body .task-list-item>span{min-width:0}
 .markdown-body .footnotes { margin-top: 1.5em; color: var(--muted); font-size: .88em; }
 .markdown-body .footnotes ol { padding-left: 1.5em; }
 .markdown-body .footnote-backref { text-decoration: none; }
