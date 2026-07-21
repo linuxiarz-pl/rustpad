@@ -25,14 +25,14 @@ pub fn router(state: SharedState, static_dir: &str, upload_max_size_bytes: usize
         .route("/api/pads/{slug}/history", post(api::pad_history))
         .route("/api/pads/{slug}/publish", post(api::publish_pad_page))
         .route("/api/pads/{slug}/restore", post(api::pad_restore))
-        .route("/api/pads/{slug}/files", post(api::upload_pad_file))
+        .route("/api/pads/{slug}/files", post(api::upload_pad_file).put(api::pad_files))
         .route("/api/workspaces", post(api::create_workspace))
         .route("/api/workspaces/{workspace_slug}", get(api::workspace_info))
         .route("/api/workspaces/{workspace_slug}/open", post(api::open_workspace))
         .route("/api/workspaces/{workspace_slug}/notes", post(api::create_note))
         .route(
             "/api/workspaces/{workspace_slug}/notes/{note_slug}",
-            get(api::note_info),
+            get(api::note_info).delete(api::delete_note),
         )
         .route(
             "/api/workspaces/{workspace_slug}/notes/{note_slug}/publish",
@@ -48,7 +48,11 @@ pub fn router(state: SharedState, static_dir: &str, upload_max_size_bytes: usize
         )
         .route(
             "/api/workspaces/{workspace_slug}/notes/{note_slug}/files",
-            post(api::upload_note_file),
+            post(api::upload_note_file).put(api::note_files),
+        )
+        .route(
+            "/api/workspaces/{workspace_slug}/notes/{note_slug}/files/{file_id}",
+            axum::routing::delete(api::delete_note_file),
         )
         .route("/ws/p/{slug}", get(websocket::upgrade_pad))
         .route(
