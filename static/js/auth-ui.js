@@ -49,11 +49,14 @@ export function bindIdentityDialog({ dialog, onIdentity, initialMode = "login" }
     switchMode.textContent = registering ? "Already registered? Log in" : "Create an account";
     resetButton.hidden = resetting || registering;
     backButton.hidden = !resetting;
+    form.autocomplete = resetting ? "off" : "on";
+    nickname.autocomplete = "nickname";
+    email.autocomplete = "username";
     password.autocomplete = registering ? "new-password" : "current-password";
     message.textContent = "";
 
     queueMicrotask(() => {
-      email.focus();
+      (registering ? nickname : email).focus();
     });
   };
 
