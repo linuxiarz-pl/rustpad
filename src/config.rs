@@ -54,7 +54,7 @@ impl Config {
             upload_max_size_bytes: upload_max_size_mb
                 .checked_mul(1024 * 1024)
                 .ok_or("UPLOAD_MAX_SIZE_MB is too large")?,
-            asset_version: env_var("ASSET_VERSION", env!("CARGO_PKG_VERSION")),
+            asset_version: env!("CARGO_PKG_VERSION").to_owned(),
             smtp,
             registration_enabled: env_bool("REGISTRATION_ENABLED", false)?,
             frontend_log_level: env_log_level("FRONTEND_LOG_LEVEL", "warn")?,
