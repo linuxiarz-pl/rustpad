@@ -1,3 +1,6 @@
+import { installGlobalDiagnostics, logInfo } from "./logger.js";
+installGlobalDiagnostics();
+
 import { bindIdentityDialog, handleResetToken, logoutCurrentSession, validateCurrentSession } from "./auth-ui.js";
 import { api } from "@rustpad/api";
 

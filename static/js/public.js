@@ -1,3 +1,6 @@
+import { installGlobalDiagnostics, logInfo } from "./logger.js";
+installGlobalDiagnostics();
+
 import { api } from "@rustpad/api";
 import { copyText } from "@rustpad/clipboard";
 import { renderMarkdown } from "@rustpad/markdown";
