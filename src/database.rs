@@ -34,8 +34,12 @@ impl Database {
         Ok(Self { pool, kind })
     }
 
-    pub fn pool(&self) -> &AnyPool { &self.pool }
-    pub fn kind(&self) -> DatabaseKind { self.kind }
+    pub fn pool(&self) -> &AnyPool {
+        &self.pool
+    }
+    pub fn kind(&self) -> DatabaseKind {
+        self.kind
+    }
 }
 
 impl DatabaseKind {

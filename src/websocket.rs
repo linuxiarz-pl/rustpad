@@ -63,10 +63,21 @@ async fn handle_socket(mut socket: WebSocket, state: SharedState, workspace_slug
     }}
     info!(workspace_id = workspace.id, note_id = note.id, "note websocket disconnected");
 }
-fn clean_nickname(value: Option<String>)->Option<String>{value.map(|v|v.trim().chars().take(40).collect::<String>()).filter(|v|!v.is_empty())}
-async fn send_error(socket:&mut WebSocket,message:&str)->Result<(),axum::Error>{send(socket,&ServerMessage::Error{message:message.into()}).await}
-async fn send(socket:&mut WebSocket,message:&ServerMessage)->Result<(),axum::Error>{socket.send(Message::Text(serde_json::to_string(message).unwrap().into())).await}
-async fn send_split(sender:&mut futures_util::stream::SplitSink<WebSocket,Message>,message:&ServerMessage)->Result<(),axum::Error>{sender.send(Message::Text(serde_json::to_string(message).unwrap().into())).await}
+fn clean_nickname(value: Option<String>)->Option<String> {
+    value.map(|v|v.trim().chars().take(40).collect::<String>()).filter(|v|!v.is_empty())
+}
+async fn send_error(socket:&mut WebSocket,message:&str)->Result<(),axum::Error> {
+    send(socket,&ServerMessage::Error {
+        message:message.into()
+    }
+    ).await
+}
+async fn send(socket:&mut WebSocket,message:&ServerMessage)->Result<(),axum::Error> {
+    socket.send(Message::Text(serde_json::to_string(message).unwrap().into())).await
+}
+async fn send_split(sender:&mut futures_util::stream::SplitSink<WebSocket,Message>,message:&ServerMessage)->Result<(),axum::Error> {
+    sender.send(Message::Text(serde_json::to_string(message).unwrap().into())).await
+}
 
 #[derive(Debug, Serialize)]
 #[serde(tag="type",rename_all="snake_case")]
@@ -119,5 +130,9 @@ async fn handle_pad_socket(mut socket:WebSocket,state:SharedState,slug:String){
     }}
     info!(pad_id = pad.id, "pad websocket disconnected");
 }
-async fn send_pad(socket:&mut WebSocket,message:&PadServerMessage)->Result<(),axum::Error>{socket.send(Message::Text(serde_json::to_string(message).unwrap().into())).await}
-async fn send_pad_split(sender:&mut futures_util::stream::SplitSink<WebSocket,Message>,message:&PadServerMessage)->Result<(),axum::Error>{sender.send(Message::Text(serde_json::to_string(message).unwrap().into())).await}
+async fn send_pad(socket:&mut WebSocket,message:&PadServerMessage)->Result<(),axum::Error> {
+    socket.send(Message::Text(serde_json::to_string(message).unwrap().into())).await
+}
+async fn send_pad_split(sender:&mut futures_util::stream::SplitSink<WebSocket,Message>,message:&PadServerMessage)->Result<(),axum::Error> {
+    sender.send(Message::Text(serde_json::to_string(message).unwrap().into())).await
+}

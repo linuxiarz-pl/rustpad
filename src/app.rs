@@ -94,7 +94,7 @@ pub fn router(state: SharedState, static_dir: &str, upload_max_size_bytes: usize
             ServiceBuilder::new()
                 .layer(SetResponseHeaderLayer::overriding(
                     header::CACHE_CONTROL,
-                    HeaderValue::from_static("private, must-revalidate"),
+                    HeaderValue::from_static("public, max-age=600"),
                 ))
                 .service(ServeDir::new(static_dir).not_found_service(asset_not_found)),
         )
