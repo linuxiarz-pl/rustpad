@@ -1,6 +1,6 @@
 [package]
 name = "rustpad"
-version = "0.0.7"
+version = "0.0.8"
 edition = "2024"
 rust-version = "1.94"
 description = "Collaborative Markdown notepad built with Axum, WebSockets and SQLite, PostgreSQL and MySQL"
@@ -25,3 +25,4 @@ tower = "0.5.3"
 tower-http = { version = "0.7", features = ["fs", "trace", "set-header"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+hex = "0.4"

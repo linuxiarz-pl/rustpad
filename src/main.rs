@@ -34,6 +34,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         registration_enabled = config.registration_enabled,
         account_confirmation_required = config.account_confirmation_required,
         frontend_log_level = %config.frontend_log_level,
+        anonymous_access_token_ttl_days = config.anonymous_access_token_ttl_days,
+        user_session_ttl_days = config.user_session_ttl_days,
         smtp_configured = config.smtp.is_some(),
         asset_version = %config.asset_version,
         "configuration loaded"
@@ -58,6 +60,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         config.registration_enabled,
         config.account_confirmation_required,
         config.frontend_log_level.clone(),
+        config.anonymous_access_token_ttl_days,
+        config.user_session_ttl_days,
     ));
     let app = app::router(
         state,

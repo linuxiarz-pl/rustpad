@@ -1415,6 +1415,7 @@ dependencies = [
  "chrono",
  "dotenvy",
  "futures-util",
+ "hex",
  "lettre",
  "mime_guess",
  "rand_core 0.6.4",
