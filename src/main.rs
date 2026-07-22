@@ -32,6 +32,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         files_dir = %config.files_dir,
         upload_max_size_bytes = config.upload_max_size_bytes,
         registration_enabled = config.registration_enabled,
+        account_confirmation_required = config.account_confirmation_required,
         frontend_log_level = %config.frontend_log_level,
         smtp_configured = config.smtp.is_some(),
         asset_version = %config.asset_version,
@@ -55,6 +56,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         config.upload_max_size_bytes,
         config.smtp.clone(),
         config.registration_enabled,
+        config.account_confirmation_required,
         config.frontend_log_level.clone(),
     ));
     let app = app::router(

@@ -40,6 +40,7 @@ pub fn router(state: SharedState, static_dir: &str, upload_max_size_bytes: usize
         .route("/api/auth/identity", post(auth::identity))
         .route("/api/auth/register", post(auth::register))
         .route("/api/auth/login", post(auth::login))
+        .route("/api/auth/confirm-account", post(auth::confirm_account))
         .route("/api/auth/me", get(auth::me))
         .route("/api/auth/logout", post(auth::logout))
         .route("/api/auth/resources", get(auth::resources).put(auth::update_resource).delete(auth::delete_resource))

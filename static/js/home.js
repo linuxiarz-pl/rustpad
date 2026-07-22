@@ -1,7 +1,7 @@
 import { installGlobalDiagnostics, logInfo } from "./logger.js";
 installGlobalDiagnostics();
 
-import { bindIdentityDialog, handleResetToken, logoutCurrentSession, validateCurrentSession } from "./auth-ui.js";
+import { bindIdentityDialog, handleAccountConfirmationToken, handleResetToken, logoutCurrentSession, validateCurrentSession } from "./auth-ui.js";
 import { getAuthToken } from "@rustpad/session";
 import { api } from "@rustpad/api";
 
@@ -80,6 +80,7 @@ document.querySelector("#workspace-form").addEventListener("submit", async (even
   }
 });
 
+handleAccountConfirmationToken();
 handleResetToken();
 
 const identityDialog = document.querySelector("#identity-dialog");
