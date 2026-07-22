@@ -115,13 +115,13 @@ export function renderMarkdown(source) {
       closeList();
       const headers = splitTableRow(line);
       html += `<div class="table-wrap preview-source-line" data-source-line="${index + 1}"><table><thead><tr>`;
-      headers.forEach((cell, i) => html += `<th style="text-align:${delimiter[i] || "left"}">${inline(cell)}</th>`);
+      headers.forEach((cell, i) => html += `<th class="preview-editable" contenteditable="true" spellcheck="true" data-source-line="${index + 1}" data-table-cell="${i}" style="text-align:${delimiter[i] || "left"}">${inline(cell)}</th>`);
       html += `</tr></thead><tbody>`;
       index += 2;
       while (index < lines.length && lines[index].includes("|") && lines[index].trim()) {
         const cells = splitTableRow(lines[index]);
         html += `<tr>`;
-        headers.forEach((_, i) => html += `<td style="text-align:${delimiter[i] || "left"}">${inline(cells[i] || "")}</td>`);
+        headers.forEach((_, i) => html += `<td class="preview-editable" contenteditable="true" spellcheck="true" data-source-line="${index + 1}" data-table-cell="${i}" style="text-align:${delimiter[i] || "left"}">${inline(cells[i] || "")}</td>`);
         html += `</tr>`;
         index++;
       }
@@ -144,11 +144,11 @@ export function renderMarkdown(source) {
     } else if (task) {
       if (list !== "ul") { closeList(); html += `<ul class="task-list">`; list = "ul"; }
       const checked = task[2].toLowerCase() === "x";
-      html += `<li class="preview-source-line task-list-item" data-source-line="${index + 1}"><input type="checkbox" class="task-checkbox" data-source-line="${index + 1}"${checked ? " checked" : ""}><span>${inline(task[3])}</span></li>`;
+      html += `<li class="preview-source-line task-list-item" data-source-line="${index + 1}"><input type="checkbox" class="task-checkbox" data-source-line="${index + 1}"${checked ? " checked" : ""}><span class="preview-editable" contenteditable="true" spellcheck="true" data-source-line="${index + 1}" data-source-prefix="${escapeHtml(`${task[1]}- [${checked ? "x" : " "}] `)}">${inline(task[3])}</span></li>`;
     } else if (ul || ol) {
       const type = ul ? "ul" : "ol";
       if (list !== type) { closeList(); html += `<${type}>`; list = type; }
-      html += `<li${attrs(index)}>${inline((ul || ol)[1])}</li>`;
+      html += `<li${attrs(index, true, ul ? "- " : `${(line.match(/^\s*(\d+)\./)||[])[1] || 1}. `)}>${inline((ul || ol)[1])}</li>`;
     } else {
       closeList();
       const definition = index + 1 < lines.length && /^:\s+/.test(lines[index + 1]);
@@ -160,8 +160,8 @@ export function renderMarkdown(source) {
         }
         html += `</dl>`;
       } else if (/^---+$/.test(line.trim())) html += `<hr${attrs(index)}>`;
-      else if (line.startsWith("> ")) html += `<blockquote${attrs(index)}>${inline(line.slice(2))}</blockquote>`;
-      else if (line.trim()) html += `<p${attrs(index, isPlainText(line))}>${inline(line)}</p>`;
+      else if (line.startsWith("> ")) html += `<blockquote${attrs(index, true, "> ")}>${inline(line.slice(2))}</blockquote>`;
+      else if (line.trim()) html += `<p${attrs(index, true)}>${inline(line)}</p>`;
       else html += `<div${attrs(index, true)}><br></div>`;
     }
   }

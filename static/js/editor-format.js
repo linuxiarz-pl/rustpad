@@ -62,6 +62,7 @@ export function bindFormatShortcuts(editor) {
   editor.addEventListener("keydown", event => {
     const primary = event.ctrlKey || event.metaKey;
     let format = null;
+    if (primary && !event.shiftKey && event.key.toLowerCase() === "z") return; // native textarea undo
     if (primary && !event.shiftKey && event.key.toLowerCase() === "b") format = "bold";
     else if (primary && !event.shiftKey && event.key.toLowerCase() === "i") format = "italic";
     else if (primary && event.shiftKey && event.key.toLowerCase() === "x") format = "strike";
