@@ -5,9 +5,10 @@ use axum::{
     routing::{get, post},
     Router,
 };
-use tower_http::{services::ServeDir, trace::TraceLayer};
+use tower::ServiceBuilder;
+use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer, trace::TraceLayer};
 
-use crate::{api, db, state::SharedState, websocket};
+use crate::{api, auth, db, state::SharedState, websocket};
 
 pub fn router(state: SharedState, static_dir: &str, upload_max_size_bytes: usize) -> Router {
     Router::new()
@@ -19,6 +20,13 @@ pub fn router(state: SharedState, static_dir: &str, upload_max_size_bytes: usize
         .route("/health", get(health))
         .route("/f/{token}/{filename}", get(api::download_file))
         .route("/files/{directory}/{filename}", get(api::download_legacy_file))
+        .route("/api/auth/identity", post(auth::identity))
+        .route("/api/auth/register", post(auth::register))
+        .route("/api/auth/login", post(auth::login))
+        .route("/api/auth/me", get(auth::me))
+        .route("/api/auth/logout", post(auth::logout))
+        .route("/api/auth/password-reset", post(auth::request_reset))
+        .route("/api/auth/password-reset/confirm", post(auth::confirm_reset))
         .route("/api/public/{token}", get(api::public_page))
         .route("/api/public/{token}/tasks", post(api::update_public_task))
         .route("/api/pads", post(api::create_pad))
@@ -62,8 +70,17 @@ pub fn router(state: SharedState, static_dir: &str, upload_max_size_bytes: usize
         )
         .route("/static", get(static_not_found))
         .route("/static/{*path}", get(static_not_found))
-        .nest_service("/assets", ServeDir::new(static_dir))
+        .nest_service(
+            "/assets",
+            ServiceBuilder::new()
+                .layer(SetResponseHeaderLayer::overriding(
+                    header::CACHE_CONTROL,
+                    HeaderValue::from_static("private, must-revalidate"),
+                ))
+                .service(ServeDir::new(static_dir)),
+        )
         .fallback(not_found)
+        .method_not_allowed_fallback(method_not_allowed)
         .layer(DefaultBodyLimit::max(upload_max_size_bytes.saturating_add(1024 * 1024)))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
@@ -74,7 +91,7 @@ async fn health() -> &'static str {
 }
 
 async fn home(State(state): State<SharedState>) -> Response {
-    versioned_html(include_str!("../static/home.html"), &state.asset_version)
+    versioned_html(include_str!("../static/home.html"), &state.asset_version, state.registration_enabled)
 }
 
 async fn pad(
@@ -85,7 +102,7 @@ async fn pad(
         Ok(Some(pad)) => {
             let html = include_str!("../static/pad.html")
                 .replace("__PAD_TITLE__", &escape_html(&pad.title));
-            versioned_html(&html, &state.asset_version)
+            versioned_html(&html, &state.asset_version, state.registration_enabled)
         },
         Ok(None) => error_response(
             StatusCode::NOT_FOUND,
@@ -108,7 +125,7 @@ async fn public_page(
     Path(token): Path<String>,
 ) -> Response {
     match db::find_published_page(&state.db, &token).await {
-        Ok(Some(_)) => versioned_html(include_str!("../static/public.html"), &state.asset_version),
+        Ok(Some(_)) => versioned_html(include_str!("../static/public.html"), &state.asset_version, state.registration_enabled),
         Ok(None) => error_response(
             StatusCode::NOT_FOUND,
             "404",
@@ -133,7 +150,7 @@ async fn workspace(
         Ok(Some(workspace)) => {
             let html = include_str!("../static/workspace.html")
                 .replace("__WORKSPACE_TITLE__", &escape_html(&workspace.title));
-            versioned_html(&html, &state.asset_version)
+            versioned_html(&html, &state.asset_version, state.registration_enabled)
         },
         Ok(None) => error_response(
             StatusCode::NOT_FOUND,
@@ -180,7 +197,7 @@ async fn note(
                 .replace("__NOTE_TITLE__", &escape_html(&note.title))
                 .replace("__WORKSPACE_TITLE__", &escape_html(&workspace.title))
                 .replace("__WORKSPACE_SLUG__", &escape_html(&workspace_slug));
-            versioned_html(&html, &state.asset_version)
+            versioned_html(&html, &state.asset_version, state.registration_enabled)
         },
         Ok(None) => error_response(
             StatusCode::NOT_FOUND,
@@ -198,13 +215,28 @@ async fn note(
     }
 }
 
-async fn static_not_found() -> Response {
-    let mut response = (StatusCode::NOT_FOUND, "404").into_response();
-    response.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("text/plain; charset=utf-8"),
-    );
-    response
+async fn static_not_found(State(state): State<SharedState>) -> Response {
+    error_response(
+        StatusCode::NOT_FOUND,
+        "404",
+        "File not found",
+        "The requested static file does not exist.",
+        "/",
+        "Home page",
+        &state.asset_version,
+    )
+}
+
+async fn method_not_allowed(State(state): State<SharedState>) -> Response {
+    error_response(
+        StatusCode::METHOD_NOT_ALLOWED,
+        "405",
+        "Method not allowed",
+        "This address does not support the requested operation.",
+        "/",
+        "Home page",
+        &state.asset_version,
+    )
 }
 
 async fn not_found(State(state): State<SharedState>) -> Response {
@@ -253,8 +285,10 @@ fn error_response(
     response
 }
 
-fn versioned_html(template: &str, asset_version: &str) -> Response {
-    let html = template.replace("__ASSET_VERSION__", asset_version);
+fn versioned_html(template: &str, asset_version: &str, registration_enabled: bool) -> Response {
+    let html = template
+        .replace("__ASSET_VERSION__", asset_version)
+        .replace("__REGISTRATION_ENABLED__", if registration_enabled { "true" } else { "false" });
     let mut response = Html(html).into_response();
     no_store(&mut response);
     response

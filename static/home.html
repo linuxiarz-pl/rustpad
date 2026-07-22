@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/assets/css/styles.css?v=__ASSET_VERSION__">
   <script type="importmap">{"imports":{"@rustpad/api":"/assets/js/api.js?v=__ASSET_VERSION__","@rustpad/clipboard":"/assets/js/clipboard.js?v=__ASSET_VERSION__","@rustpad/editor-format":"/assets/js/editor-format.js?v=__ASSET_VERSION__","@rustpad/markdown":"/assets/js/markdown.js?v=__ASSET_VERSION__","@rustpad/session":"/assets/js/session.js?v=__ASSET_VERSION__","@rustpad/socket":"/assets/js/socket.js?v=__ASSET_VERSION__","@rustpad/url-state":"/assets/js/url-state.js?v=__ASSET_VERSION__"}}</script><script type="module" src="/assets/js/home.js?v=__ASSET_VERSION__"></script>
 </head>
-<body class="home-page">
+<body class="home-page" data-registration-enabled="__REGISTRATION_ENABLED__">
   <header class="site-header home-header"><a class="brand home-brand" href="/">RustPad</a></header>
   <main class="home-layout home-layout--wide">
     <section class="home-intro">
@@ -58,6 +58,41 @@
       </section>
     </div>
   </main>
-  <footer class="home-footer">Author: <a href="https://www.linuxiarz.pl" rel="author noopener">@linuxiarz.pl</a></footer>
+
+  <footer class="home-footer">
+    <div class="home-footer__inner">
+      <div id="footer-account-guest" class="home-footer__account">
+        <button id="footer-login" class="footer-action" type="button">Log in</button>
+        <button id="footer-register" class="footer-action footer-action--primary" type="button">Register nickname</button>
+      </div>
+      <div id="footer-account-user" class="home-footer__account" hidden>
+        <span id="footer-user-label" class="home-footer__user"></span>
+        <button id="footer-logout" class="footer-action" type="button">Log out</button>
+      </div>
+      <span class="home-footer__author">Author: <a href="https://www.linuxiarz.pl" rel="author noopener">@linuxiarz.pl</a></span>
+    </div>
+  </footer>
+
+  <dialog id="identity-dialog" class="app-dialog">
+    <form id="identity-form" autocomplete="on" class="dialog-panel identity-panel">
+      <button id="close-identity" class="modal-close" type="button" aria-label="Close dialog">×</button>
+      <header class="identity-panel__header">
+        <h2 id="identity-title">Log in</h2>
+        <p id="identity-copy" class="dialog-copy"></p>
+      </header>
+      <div class="identity-fields">
+        <label>Nickname<input id="nickname" maxlength="40" autocomplete="off" data-bwignore="true" placeholder="Your nickname"></label>
+        <label id="auth-email-field">E-mail<input id="auth-email" name="username" type="email" maxlength="320" autocomplete="username" required placeholder="you@example.com"></label>
+        <label>Password<input id="auth-password" name="password" type="password" minlength="8" maxlength="128" autocomplete="current-password" required placeholder="At least 8 characters"></label>
+      </div>
+      <button id="auth-submit" class="primary-button" type="submit">Log in</button>
+      <div class="identity-links">
+        <button id="show-reset" class="text-button" type="button">Forgot password?</button>
+        <button id="auth-switch-mode" class="text-button" type="button">Create an account</button>
+        <button id="reset-back" class="text-button" type="button" hidden>Back to log in</button>
+      </div>
+      <p id="identity-error" class="form-message" role="status"></p>
+    </form>
+  </dialog>
 </body>
 </html>
