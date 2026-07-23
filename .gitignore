@@ -10,3 +10,6 @@ data/db/.db*
 data/db/*/*
 data/files/*
 *.zip
+venv
+.venv
+migrate/etherpad-dry-run-report.json

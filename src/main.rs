@@ -31,6 +31,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         static_dir = %config.static_dir,
         files_dir = %config.files_dir,
         upload_max_size_bytes = config.upload_max_size_bytes,
+        asset_cache_max_age_seconds = config.asset_cache_max_age_seconds,
+        file_cache_max_age_seconds = config.file_cache_max_age_seconds,
         registration_enabled = config.registration_enabled,
         account_confirmation_required = config.account_confirmation_required,
         frontend_log_level = %config.frontend_log_level,
@@ -56,6 +58,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         config.asset_version.clone(),
         config.files_dir.clone(),
         config.upload_max_size_bytes,
+        config.file_cache_max_age_seconds,
         config.smtp.clone(),
         config.registration_enabled,
         config.account_confirmation_required,
@@ -67,6 +70,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         state,
         &config.static_dir,
         config.upload_max_size_bytes,
+        config.asset_cache_max_age_seconds,
     );
     let address = SocketAddr::new(config.host, config.port);
     let listener = TcpListener::bind(address).await?;

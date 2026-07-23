@@ -50,6 +50,7 @@ export function applyFormat(editor, format) {
   if (format === "subscript") toggleWrap(editor, "~", "~", "2");
   if (format === "superscript") toggleWrap(editor, "^", "^", "2");
   if (format === "codeblock") toggleWrap(editor, "```text\n", "\n```", "code");
+  if (format === "details") toggleWrap(editor, "<details>\n<summary>Click me</summary>\n\n", "\n</details>", "Content");
   if (format === "table") toggleWrap(editor, "| Column 1 | Column 2 |\n| --- | --- |\n| ", " | value |", "value");
   if (format === "footnote") toggleWrap(editor, "", "[^1]\n\n[^1]: Footnote text", "Text with footnote");
   if (format === "definition") toggleWrap(editor, "", "\n: Definition", "Term");

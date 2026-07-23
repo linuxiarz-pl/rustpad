@@ -11,7 +11,7 @@ use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer, trace::
 use crate::{api, auth, db, state::SharedState, websocket};
 use std::convert::Infallible;
 
-pub fn router(state: SharedState, static_dir: &str, upload_max_size_bytes: usize) -> Router {
+pub fn router(state: SharedState, static_dir: &str, upload_max_size_bytes: usize, asset_cache_max_age_seconds: u64) -> Router {
     let asset_version = state.asset_version.clone();
     let asset_not_found = service_fn(move |_request| {
         let asset_version = asset_version.clone();
@@ -27,6 +27,9 @@ pub fn router(state: SharedState, static_dir: &str, upload_max_size_bytes: usize
             ))
         }
     });
+
+    let asset_cache_control = HeaderValue::from_str(&format!("public, max-age={asset_cache_max_age_seconds}"))
+        .expect("valid asset cache-control header");
 
     Router::new()
         .route("/", get(home))
@@ -95,7 +98,7 @@ pub fn router(state: SharedState, static_dir: &str, upload_max_size_bytes: usize
             ServiceBuilder::new()
                 .layer(SetResponseHeaderLayer::overriding(
                     header::CACHE_CONTROL,
-                    HeaderValue::from_static("public, max-age=600"),
+                    asset_cache_control,
                 ))
                 .service(ServeDir::new(static_dir).not_found_service(asset_not_found)),
         )
