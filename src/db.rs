@@ -30,6 +30,7 @@ pub struct Workspace {
     pub password_hash: Option<String>,
     pub created_at: String,
     pub updated_at: String,
+    pub is_private: i64,
 }
 
 #[derive(Debug, Clone, Serialize, FromRow)]
@@ -299,6 +300,7 @@ pub struct Pad {
     pub created_at: String,
     pub updated_at: String,
     pub owner_map: String,
+    pub is_private: i64,
 }
 
 pub async fn find_pad(pool: &Database, slug: &str) -> Result<Option<Pad>, sqlx::Error> {
