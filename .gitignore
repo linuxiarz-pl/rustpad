@@ -13,4 +13,5 @@ data/files/*
 venv
 .venv
 migrate/etherpad-dry-run-report.json
-data/garge
+data/garage
+scripts/*.txt
