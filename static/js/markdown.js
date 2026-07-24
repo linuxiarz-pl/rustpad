@@ -28,7 +28,7 @@ function inline(value) {
   html = html.replace(/`([^`]+)`/g, (_, code) => stash(`<code>${code}</code>`));
   html = html.replace(/!\[([^\]]*)\]\(([^\s)]+)(?:\s+["']([^"']*)["'])?\)/g, (_, alt, url, title) => {
     const titleAttr = title ? ` title="${escapeHtml(title)}"` : "";
-    return stash(`<img src="${safeUrl(url)}" alt="${alt}" loading="lazy" decoding="async"${titleAttr}>`);
+    return stash(`<img src="${safeUrl(url)}" alt="${alt}" loading="lazy" decoding="async" draggable="false" contenteditable="false"${titleAttr}>`);
   });
   html = html.replace(/\[([^\]]+)\]\(([^\s)]+)(?:\s+["']([^"']*)["'])?\)/g, (_, label, url, title) => {
     const titleAttr = title ? ` title="${escapeHtml(title)}"` : "";

@@ -55,8 +55,8 @@
                                 code</button><button type="button" data-format="codeblock">Code block</button><button
                                 type="button" data-format="codeblock-lines">Code block with line
                                 numbers</button><button type="button" data-format="mermaid">Mermaid
-                                diagram</button><button type="button" data-format="table">Table</button><button type="button"
-                                data-format="footnote">Footnote</button><button type="button"
+                                diagram</button><button type="button" data-format="table">Table</button><button
+                                type="button" data-format="footnote">Footnote</button><button type="button"
                                 data-format="definition">Definition</button><button type="button"
                                 data-format="highlight">Highlight</button><button type="button"
                                 data-format="subscript">Subscript</button><button type="button"
@@ -78,9 +78,10 @@
                             <option value="22">22</option>
                         </select></label></div><button id="upload-button"
                     class="toolbar-action">Image/file</button><input id="file-input" type="file" hidden><label
-                    class="line-toggle"><input id="line-numbers-toggle" type="checkbox" checked> Editor lines</label><label
-                    class="line-toggle"><input id="preview-line-numbers-toggle" type="checkbox"> Preview lines</label><label
-                    class="line-toggle"><input id="compact-toggle" type="checkbox" checked> Compact</label>
+                    class="line-toggle"><input id="line-numbers-toggle" type="checkbox" checked> Editor
+                    lines</label><label class="line-toggle"><input id="preview-line-numbers-toggle" type="checkbox">
+                    Preview lines</label><label class="line-toggle"><input id="compact-toggle" type="checkbox" checked>
+                    Compact</label>
                 <div class="toolbar-fill"></div><button id="mode-toggle" class="markdown-toggle active"
                     aria-pressed="true">Markdown</button>
                 <div class="view-switch"><button data-view="edit">Edit</button><button data-view="split"
@@ -148,7 +149,8 @@
             <div class="shortcut-grid">
                 <kbd>Ctrl/Cmd+Z</kbd><span>Undo</span><kbd>Ctrl/Cmd+B</kbd><span>Bold</span><kbd>Ctrl/Cmd+I</kbd><span>Italic</span><kbd>Ctrl/Cmd+Shift+X</kbd><span>Strikethrough</span><kbd>Ctrl/Cmd+K</kbd><span>Link</span><kbd>Ctrl/Cmd+Shift+7</kbd><span>Numbered
                     list</span><kbd>Ctrl/Cmd+Shift+8</kbd><span>Bullet list</span><kbd>Ctrl/Cmd+Shift+9</kbd><span>Task
-                    list</span><kbd>Alt+1…4</kbd><span>Headings H1–H4</span></div>
+                    list</span><kbd>Alt+1…4</kbd><span>Headings H1–H4</span>
+            </div>
         </div>
     </dialog>
     <dialog id="files-dialog" class="image-editor-dialog files-dialog">
@@ -191,7 +193,7 @@
             <h2>Protected workspace</h2><input id="open-password" type="password" autocomplete="current-password"
                 required placeholder="Password">
             <p id="password-error" class="form-message error"></p><button class="primary-button">Open</button><a
-                id="back-workspace" class="dialog-link" href="/">Back</a>
+                class="dialog-link" href="/">Cancel</a>
         </form>
     </dialog>
     <div id="toast" class="toast"></div>

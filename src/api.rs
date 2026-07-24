@@ -129,6 +129,7 @@ pub struct NoteInfo {
     allow_public_task_updates: bool,
     created_at: String,
     updated_at: String,
+    can_delete_files: bool,
 }
 
 pub async fn create_workspace(
@@ -258,6 +259,7 @@ pub async fn create_note(
 
 pub async fn note_info(
     State(state): State<SharedState>,
+    headers: HeaderMap,
     Path((workspace_slug, note_slug)): Path<(String, String)>,
 ) -> Result<Json<NoteInfo>, ApiError> {
     let workspace = db::find_workspace(&state.db, &workspace_slug)
@@ -277,6 +279,27 @@ pub async fn note_info(
         allow_public_task_updates: db::note_public_task_updates(&state.db, note.id).await?,
         created_at: db::normalize_timestamp(&note.created_at),
         updated_at: db::normalize_timestamp(&note.updated_at),
+        can_delete_files: {
+            let workspace_owner = crate::auth::is_resource_owner(
+                &state,
+                "workspace",
+                &workspace_slug,
+                bearer_token(&headers),
+            )
+            .await
+            .unwrap_or(false);
+            let note_owner = crate::auth::optional_user(&state, &headers)
+                .await
+                .ok()
+                .flatten()
+                .and_then(|user| {
+                    note.created_by
+                        .as_deref()
+                        .map(|creator| creator == user.nickname)
+                })
+                .unwrap_or(false);
+            workspace_owner || note_owner
+        },
     }))
 }
 
@@ -483,6 +506,7 @@ pub struct PadInfo {
     allow_public_task_updates: bool,
     created_at: String,
     updated_at: String,
+    can_delete_files: bool,
 }
 
 pub async fn create_pad(
@@ -521,6 +545,7 @@ pub async fn create_pad(
 
 pub async fn pad_info(
     State(state): State<SharedState>,
+    headers: HeaderMap,
     Path(slug): Path<String>,
 ) -> Result<Json<PadInfo>, ApiError> {
     let pad = db::find_pad(&state.db, &slug)
@@ -533,6 +558,14 @@ pub async fn pad_info(
         allow_public_task_updates: db::pad_public_task_updates(&state.db, pad.id).await?,
         created_at: db::normalize_timestamp(&pad.created_at),
         updated_at: db::normalize_timestamp(&pad.updated_at),
+        can_delete_files: crate::auth::is_resource_owner(
+            &state,
+            "pad",
+            &slug,
+            bearer_token(&headers),
+        )
+        .await
+        .unwrap_or(false),
     }))
 }
 
@@ -817,6 +850,35 @@ pub async fn pad_files(
     Ok(Json(files))
 }
 
+pub async fn delete_pad_file(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+    Path((slug, file_id)): Path<(String, i64)>,
+    Json(payload): Json<PasswordRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let pad = authorized_pad(
+        &state,
+        &slug,
+        payload.password.as_deref(),
+        payload.access_token.as_deref(),
+    )
+    .await?;
+    if !crate::auth::is_resource_owner(&state, "pad", &pad.slug, bearer_token(&headers))
+        .await
+        .unwrap_or(false)
+    {
+        return Err(ApiError::forbidden("Only the note owner can delete files"));
+    }
+    let file = db::find_pad_file(&state.db, pad.id, file_id)
+        .await?
+        .ok_or_else(ApiError::not_found_file)?;
+    crate::storage::delete_url_file(&state.storage, "pads", pad.id, &file.url)
+        .await
+        .map_err(|_| ApiError::internal("Failed to delete the file"))?;
+    db::delete_pad_file(&state.db, pad.id, file_id).await?;
+    Ok(Json(serde_json::json!({"ok": true})))
+}
+
 pub async fn upload_note_file(
     State(state): State<SharedState>,
     Path((workspace_slug, note_slug)): Path<(String, String)>,
@@ -920,6 +982,11 @@ pub async fn delete_note(
             "This note is protected and cannot be deleted",
         ));
     }
+    for file in db::list_note_files(&state.db, note.id).await? {
+        crate::storage::delete_url_file(&state.storage, "notes", note.id, &file.url)
+            .await
+            .map_err(|_| ApiError::internal("Failed to delete note files"))?;
+    }
     db::delete_note(&state.db, note.id).await?;
     Ok(Json(serde_json::json!({"ok": true})))
 }
@@ -956,6 +1023,7 @@ pub async fn note_files(
 
 pub async fn delete_note_file(
     State(state): State<SharedState>,
+    headers: HeaderMap,
     Path((workspace_slug, note_slug, file_id)): Path<(String, String, i64)>,
     Json(payload): Json<PasswordRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
@@ -967,32 +1035,35 @@ pub async fn delete_note_file(
         payload.access_token.as_deref(),
     )
     .await?;
-    if workspace.password_hash.is_none()
-        || payload.password.as_deref().unwrap_or_default().is_empty()
-    {
-        return Err(ApiError::unauthorized());
+    let workspace_owner = crate::auth::is_resource_owner(
+        &state,
+        "workspace",
+        &workspace.slug,
+        bearer_token(&headers),
+    )
+    .await
+    .unwrap_or(false);
+    let note_owner = crate::auth::optional_user(&state, &headers)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|user| {
+            note.created_by
+                .as_deref()
+                .map(|creator| creator == user.nickname)
+        })
+        .unwrap_or(false);
+    if !workspace_owner && !note_owner {
+        return Err(ApiError::forbidden(
+            "Only the note owner or workspace owner can delete files",
+        ));
     }
     let file = db::find_note_file(&state.db, note.id, file_id)
         .await?
         .ok_or_else(ApiError::not_found_file)?;
-    let relative = file
-        .url
-        .trim_start_matches('/')
-        .split('/')
-        .collect::<Vec<_>>();
-    if relative.len() == 3 && relative[0] == "f" {
-        let key = crate::storage::object_key(
-            "notes",
-            note.id,
-            relative[1],
-            &sanitize_filename(relative[2]),
-        );
-        state
-            .storage
-            .delete(&key)
-            .await
-            .map_err(|_| ApiError::internal("Failed to delete the file"))?;
-    }
+    crate::storage::delete_url_file(&state.storage, "notes", note.id, &file.url)
+        .await
+        .map_err(|_| ApiError::internal("Failed to delete the file"))?;
     db::delete_note_file(&state.db, note.id, file_id).await?;
     Ok(Json(serde_json::json!({"ok": true})))
 }
@@ -1066,6 +1137,15 @@ async fn serve_token_file(
     Ok(response)
 }
 
+fn bearer_token(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+}
+
 fn sanitize_filename(value: &str) -> String {
     let name = std::path::Path::new(value)
         .file_name()
@@ -1132,13 +1212,16 @@ pub async fn create_resource_access_token(
     let token = hex::encode(bytes);
     let expires_at =
         (Utc::now() + Duration::days(state.anonymous_access_token_ttl_days)).to_rfc3339();
-    sqlx::query(queries::get(state.db.kind(), queries::RESOURCE_ACCESS_TOKENS_INSERT))
-        .bind(hash_access_token(&token))
-        .bind(kind)
-        .bind(slug)
-        .bind(&expires_at)
-        .execute(state.db.pool())
-        .await?;
+    sqlx::query(queries::get(
+        state.db.kind(),
+        queries::RESOURCE_ACCESS_TOKENS_INSERT,
+    ))
+    .bind(hash_access_token(&token))
+    .bind(kind)
+    .bind(slug)
+    .bind(&expires_at)
+    .execute(state.db.pool())
+    .await?;
     Ok(Json(AccessTokenResponse {
         access_token: token,
         expires_at,
@@ -1161,13 +1244,16 @@ pub async fn verify_resource_access_token(
     {
         return Ok(true);
     }
-    let count: i64 = sqlx::query_scalar(queries::get(state.db.kind(), queries::RESOURCE_ACCESS_TOKENS_VALID_COUNT))
-        .bind(hash_access_token(token))
-        .bind(kind)
-        .bind(slug)
-        .bind(Utc::now().to_rfc3339())
-        .fetch_one(state.db.pool())
-        .await?;
+    let count: i64 = sqlx::query_scalar(queries::get(
+        state.db.kind(),
+        queries::RESOURCE_ACCESS_TOKENS_VALID_COUNT,
+    ))
+    .bind(hash_access_token(token))
+    .bind(kind)
+    .bind(slug)
+    .bind(Utc::now().to_rfc3339())
+    .fetch_one(state.db.pool())
+    .await?;
     Ok(count > 0)
 }
 

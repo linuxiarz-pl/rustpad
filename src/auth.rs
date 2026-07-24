@@ -240,6 +240,15 @@ pub async fn register(
         let token = random_confirmation_token();
         if state.account_confirmation_required {
             let expires = (Utc::now() + Duration::hours(24)).to_rfc3339();
+            let mut tx = state.db.pool().begin().await.map_err(AuthError::database)?;
+            sqlx::query(queries::get(
+                state.db.kind(),
+                queries::AUTH_DELETE_CONFIRMATION_TOKENS_BY_USER,
+            ))
+            .bind(user.id)
+            .execute(&mut *tx)
+            .await
+            .map_err(AuthError::database)?;
             sqlx::query(queries::get(
                 state.db.kind(),
                 queries::AUTH_INSERT_CONFIRMATION_TOKEN,
@@ -247,9 +256,10 @@ pub async fn register(
             .bind(hash_token(&token))
             .bind(user.id)
             .bind(expires)
-            .execute(state.db.pool())
+            .execute(&mut *tx)
             .await
             .map_err(AuthError::database)?;
+            tx.commit().await.map_err(AuthError::database)?;
             confirmation_token = Some(token.as_str());
         }
         if let Err(error) =
@@ -362,19 +372,36 @@ pub async fn confirm_account(
         ));
     }
     let mut tx = state.db.pool().begin().await.map_err(AuthError::database)?;
-    sqlx::query(queries::get(state.db.kind(), queries::AUTH_CONFIRM_USER))
+    let consumed = sqlx::query(queries::get(
+        state.db.kind(),
+        queries::AUTH_CONSUME_CONFIRMATION_TOKEN,
+    ))
+    .bind(&now)
+    .bind(&token_hash)
+    .bind(&now)
+    .execute(&mut *tx)
+    .await
+    .map_err(AuthError::database)?;
+    if consumed.rows_affected() != 1 {
+        return Err(AuthError::bad_request(
+            "The confirmation link is invalid or has expired.",
+        ));
+    }
+    let confirmed = sqlx::query(queries::get(state.db.kind(), queries::AUTH_CONFIRM_USER))
         .bind(&now)
         .bind(&now)
         .bind(user_id)
         .execute(&mut *tx)
         .await
         .map_err(AuthError::database)?;
+    if confirmed.rows_affected() != 1 {
+        return Err(AuthError::internal("The account could not be confirmed."));
+    }
     sqlx::query(queries::get(
         state.db.kind(),
-        queries::AUTH_MARK_CONFIRMATION_TOKEN_USED,
+        queries::AUTH_DELETE_CONFIRMATION_TOKENS_BY_USER,
     ))
-    .bind(&now)
-    .bind(&token_hash)
+    .bind(user_id)
     .execute(&mut *tx)
     .await
     .map_err(AuthError::database)?;
@@ -484,8 +511,48 @@ pub async fn delete_resource(
     let user = require_user(&state, &headers).await?;
     ensure_owner(&state, user.id, &req.kind, &req.slug).await?;
     let query = match req.kind.as_str() {
-        "workspace" => queries::USER_DELETE_WORKSPACE,
-        "pad" => queries::USER_DELETE_PAD,
+        "workspace" => {
+            if let Some(workspace) = crate::db::find_workspace(&state.db, req.slug.trim())
+                .await
+                .map_err(AuthError::database)?
+            {
+                let notes = crate::db::list_notes(&state.db, workspace.id)
+                    .await
+                    .map_err(AuthError::database)?;
+                for note in notes {
+                    let files = crate::db::list_note_files(&state.db, note.id)
+                        .await
+                        .map_err(AuthError::database)?;
+                    for file in files {
+                        crate::storage::delete_url_file(
+                            &state.storage,
+                            "notes",
+                            note.id,
+                            &file.url,
+                        )
+                        .await
+                        .map_err(|_| AuthError::internal("Failed to delete workspace files."))?;
+                    }
+                }
+            }
+            queries::USER_DELETE_WORKSPACE
+        }
+        "pad" => {
+            if let Some(pad) = crate::db::find_pad(&state.db, req.slug.trim())
+                .await
+                .map_err(AuthError::database)?
+            {
+                let files = crate::db::list_pad_files(&state.db, pad.id)
+                    .await
+                    .map_err(AuthError::database)?;
+                for file in files {
+                    crate::storage::delete_url_file(&state.storage, "pads", pad.id, &file.url)
+                        .await
+                        .map_err(|_| AuthError::internal("Failed to delete pad files."))?;
+                }
+            }
+            queries::USER_DELETE_PAD
+        }
         _ => return Err(AuthError::bad_request("Unknown resource type.")),
     };
     sqlx::query(queries::get(
@@ -602,18 +669,45 @@ pub async fn share_resource_users(
             continue;
         }
 
-        sqlx::query(queries::get(state.db.kind(), queries::RESOURCE_PERMISSION_DELETE_USER))
-            .bind(&req.kind).bind(req.slug.trim()).bind(user.id).execute(state.db.pool()).await.map_err(AuthError::database)?;
-        sqlx::query(queries::get(state.db.kind(), queries::SHARE_INVITATION_DELETE_USER))
-            .bind(&req.kind).bind(req.slug.trim()).bind(user.id).execute(state.db.pool()).await.map_err(AuthError::database)?;
+        sqlx::query(queries::get(
+            state.db.kind(),
+            queries::RESOURCE_PERMISSION_DELETE_USER,
+        ))
+        .bind(&req.kind)
+        .bind(req.slug.trim())
+        .bind(user.id)
+        .execute(state.db.pool())
+        .await
+        .map_err(AuthError::database)?;
+        sqlx::query(queries::get(
+            state.db.kind(),
+            queries::SHARE_INVITATION_DELETE_USER,
+        ))
+        .bind(&req.kind)
+        .bind(req.slug.trim())
+        .bind(user.id)
+        .execute(state.db.pool())
+        .await
+        .map_err(AuthError::database)?;
 
         if state.share_confirmation_required {
             let token = random_token();
             let token_hash = hash_token(&token);
             let expires_at = (Utc::now() + Duration::days(7)).to_rfc3339();
-            sqlx::query(queries::get(state.db.kind(), queries::SHARE_INVITATION_INSERT))
-                .bind(&token_hash).bind(&req.kind).bind(req.slug.trim()).bind(user.id).bind(permission).bind(owner.id).bind(&expires_at)
-                .execute(state.db.pool()).await.map_err(AuthError::database)?;
+            sqlx::query(queries::get(
+                state.db.kind(),
+                queries::SHARE_INVITATION_INSERT,
+            ))
+            .bind(&token_hash)
+            .bind(&req.kind)
+            .bind(req.slug.trim())
+            .bind(user.id)
+            .bind(permission)
+            .bind(owner.id)
+            .bind(&expires_at)
+            .execute(state.db.pool())
+            .await
+            .map_err(AuthError::database)?;
             if let Err(error) = send_share_invitation(
                 state.smtp.as_ref().unwrap(),
                 &owner,
@@ -635,8 +729,17 @@ pub async fn share_resource_users(
                 return Err(error);
             }
         } else {
-            sqlx::query(queries::get(state.db.kind(), queries::RESOURCE_PERMISSION_INSERT))
-                .bind(&req.kind).bind(req.slug.trim()).bind(user.id).bind(permission).execute(state.db.pool()).await.map_err(AuthError::database)?;
+            sqlx::query(queries::get(
+                state.db.kind(),
+                queries::RESOURCE_PERMISSION_INSERT,
+            ))
+            .bind(&req.kind)
+            .bind(req.slug.trim())
+            .bind(user.id)
+            .bind(permission)
+            .execute(state.db.pool())
+            .await
+            .map_err(AuthError::database)?;
         }
     }
     if !missing.is_empty() {
@@ -655,8 +758,13 @@ pub async fn accept_share_invitation(
     AxumPath(token): AxumPath<String>,
 ) -> Result<Redirect, AuthError> {
     let token_hash = hash_token(token.trim());
-    let row: Option<(String, String, i64, String, String, Option<String>)> = sqlx::query_as(queries::get(state.db.kind(), queries::SHARE_INVITATION_FIND_TOKEN))
-        .bind(&token_hash).fetch_optional(state.db.pool()).await.map_err(AuthError::database)?;
+    let row: Option<(String, String, i64, String, String, Option<String>)> = sqlx::query_as(
+        queries::get(state.db.kind(), queries::SHARE_INVITATION_FIND_TOKEN),
+    )
+    .bind(&token_hash)
+    .fetch_optional(state.db.pool())
+    .await
+    .map_err(AuthError::database)?;
     let (kind, slug, user_id, permission, expires_at, accepted_at) = row.ok_or_else(|| {
         AuthError::bad_request("The sharing invitation is invalid or has expired.")
     })?;
@@ -670,10 +778,27 @@ pub async fn accept_share_invitation(
             ));
         }
         let mut tx = state.db.pool().begin().await.map_err(AuthError::database)?;
-        sqlx::query(queries::get(state.db.kind(), queries::RESOURCE_PERMISSION_DELETE_USER))
-            .bind(&kind).bind(&slug).bind(user_id).execute(&mut *tx).await.map_err(AuthError::database)?;
-        sqlx::query(queries::get(state.db.kind(), queries::RESOURCE_PERMISSION_INSERT))
-            .bind(&kind).bind(&slug).bind(user_id).bind(&permission).execute(&mut *tx).await.map_err(AuthError::database)?;
+        sqlx::query(queries::get(
+            state.db.kind(),
+            queries::RESOURCE_PERMISSION_DELETE_USER,
+        ))
+        .bind(&kind)
+        .bind(&slug)
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(AuthError::database)?;
+        sqlx::query(queries::get(
+            state.db.kind(),
+            queries::RESOURCE_PERMISSION_INSERT,
+        ))
+        .bind(&kind)
+        .bind(&slug)
+        .bind(user_id)
+        .bind(&permission)
+        .execute(&mut *tx)
+        .await
+        .map_err(AuthError::database)?;
         sqlx::query(queries::get(
             state.db.kind(),
             queries::SHARE_INVITATION_ACCEPT,
@@ -702,10 +827,26 @@ pub async fn remove_resource_user(
     ensure_owner(&state, owner.id, &req.kind, &req.slug).await?;
     let email = normalize(&req.email);
     if let Some(user) = find_user_by_email(&state, &email).await? {
-        sqlx::query(queries::get(state.db.kind(), queries::RESOURCE_PERMISSION_DELETE_USER))
-            .bind(&req.kind).bind(req.slug.trim()).bind(user.id).execute(state.db.pool()).await.map_err(AuthError::database)?;
-        sqlx::query(queries::get(state.db.kind(), queries::SHARE_INVITATION_DELETE_USER))
-            .bind(&req.kind).bind(req.slug.trim()).bind(user.id).execute(state.db.pool()).await.map_err(AuthError::database)?;
+        sqlx::query(queries::get(
+            state.db.kind(),
+            queries::RESOURCE_PERMISSION_DELETE_USER,
+        ))
+        .bind(&req.kind)
+        .bind(req.slug.trim())
+        .bind(user.id)
+        .execute(state.db.pool())
+        .await
+        .map_err(AuthError::database)?;
+        sqlx::query(queries::get(
+            state.db.kind(),
+            queries::SHARE_INVITATION_DELETE_USER,
+        ))
+        .bind(&req.kind)
+        .bind(req.slug.trim())
+        .bind(user.id)
+        .execute(state.db.pool())
+        .await
+        .map_err(AuthError::database)?;
     }
     Ok(Json(serde_json::json!({"ok":true})))
 }
@@ -723,12 +864,33 @@ pub async fn resource_sharing(
         .get("slug")
         .ok_or_else(|| AuthError::bad_request("Missing slug."))?;
     ensure_owner(&state, owner.id, kind, slug).await?;
-    let users: Vec<(String,String,String)> = sqlx::query_as(queries::get(state.db.kind(), queries::RESOURCE_SHARING_USERS))
-        .bind(kind).bind(slug).fetch_all(state.db.pool()).await.map_err(AuthError::database)?;
-    let links: Vec<(String,String,Option<String>,String)> = sqlx::query_as(queries::get(state.db.kind(), queries::RESOURCE_SHARING_LINKS))
-        .bind(kind).bind(slug).fetch_all(state.db.pool()).await.map_err(AuthError::database)?;
-    let pending: Vec<(String,String,String,String)> = sqlx::query_as(queries::get(state.db.kind(), queries::RESOURCE_SHARING_PENDING))
-        .bind(kind).bind(slug).fetch_all(state.db.pool()).await.map_err(AuthError::database)?;
+    let users: Vec<(String, String, String)> = sqlx::query_as(queries::get(
+        state.db.kind(),
+        queries::RESOURCE_SHARING_USERS,
+    ))
+    .bind(kind)
+    .bind(slug)
+    .fetch_all(state.db.pool())
+    .await
+    .map_err(AuthError::database)?;
+    let links: Vec<(String, String, Option<String>, String)> = sqlx::query_as(queries::get(
+        state.db.kind(),
+        queries::RESOURCE_SHARING_LINKS,
+    ))
+    .bind(kind)
+    .bind(slug)
+    .fetch_all(state.db.pool())
+    .await
+    .map_err(AuthError::database)?;
+    let pending: Vec<(String, String, String, String)> = sqlx::query_as(queries::get(
+        state.db.kind(),
+        queries::RESOURCE_SHARING_PENDING,
+    ))
+    .bind(kind)
+    .bind(slug)
+    .fetch_all(state.db.pool())
+    .await
+    .map_err(AuthError::database)?;
     Ok(Json(
         serde_json::json!({"users":users.into_iter().map(|(email,nickname,permission)|serde_json::json!({"email":email,"nickname":nickname,"permission":permission})).collect::<Vec<_>>(), "pending":pending.into_iter().map(|(email,nickname,permission,expires_at)|serde_json::json!({"email":email,"nickname":nickname,"permission":permission,"expires_at":expires_at})).collect::<Vec<_>>(), "links":links.into_iter().map(|(token,permission,expires_at,created_at)|serde_json::json!({"token":token,"permission":permission,"expires_at":expires_at,"created_at":created_at})).collect::<Vec<_>>() }),
     ))
@@ -746,7 +908,15 @@ pub async fn create_share_link(
     let token = random_token();
     let token_hash = hash_token(&token);
     sqlx::query(queries::get(state.db.kind(), queries::SHARE_LINK_INSERT))
-        .bind(token_hash).bind(&req.kind).bind(req.slug.trim()).bind(permission).bind(&req.expires_at).bind(owner.id).execute(state.db.pool()).await.map_err(AuthError::database)?;
+        .bind(token_hash)
+        .bind(&req.kind)
+        .bind(req.slug.trim())
+        .bind(permission)
+        .bind(&req.expires_at)
+        .bind(owner.id)
+        .execute(state.db.pool())
+        .await
+        .map_err(AuthError::database)?;
     let base = if req.kind == "workspace" {
         format!("/w/{}", req.slug.trim())
     } else {
@@ -767,7 +937,14 @@ pub async fn update_share_link(
     let permission = validate_permission(&req.permission)?;
     validate_share_expiration(req.expires_at.as_deref())?;
     let result = sqlx::query(queries::get(state.db.kind(), queries::SHARE_LINK_UPDATE))
-        .bind(permission).bind(&req.expires_at).bind(req.token.trim()).bind(&req.kind).bind(req.slug.trim()).execute(state.db.pool()).await.map_err(AuthError::database)?;
+        .bind(permission)
+        .bind(&req.expires_at)
+        .bind(req.token.trim())
+        .bind(&req.kind)
+        .bind(req.slug.trim())
+        .execute(state.db.pool())
+        .await
+        .map_err(AuthError::database)?;
     if result.rows_affected() == 0 {
         return Err(AuthError::bad_request(
             "Share link was not found or is already revoked.",
@@ -786,7 +963,13 @@ pub async fn revoke_share_link(
     let owner = require_user(&state, &headers).await?;
     ensure_owner(&state, owner.id, &req.kind, &req.slug).await?;
     sqlx::query(queries::get(state.db.kind(), queries::SHARE_LINK_REVOKE))
-        .bind(Utc::now().to_rfc3339()).bind(req.token.trim()).bind(&req.kind).bind(req.slug.trim()).execute(state.db.pool()).await.map_err(AuthError::database)?;
+        .bind(Utc::now().to_rfc3339())
+        .bind(req.token.trim())
+        .bind(&req.kind)
+        .bind(req.slug.trim())
+        .execute(state.db.pool())
+        .await
+        .map_err(AuthError::database)?;
     Ok(Json(serde_json::json!({"ok":true})))
 }
 
@@ -810,6 +993,21 @@ fn validate_share_expiration(value: Option<&str>) -> Result<(), AuthError> {
     Ok(())
 }
 
+pub async fn is_resource_owner(
+    state: &SharedState,
+    kind: &str,
+    slug: &str,
+    token: Option<&str>,
+) -> Result<bool, AuthError> {
+    let Some(token) = token.filter(|v| !v.is_empty()) else {
+        return Ok(false);
+    };
+    let Some(user) = user_from_token(state, token).await? else {
+        return Ok(false);
+    };
+    Ok(ensure_owner(state, user.id, kind, slug).await.is_ok())
+}
+
 pub async fn resource_permission(
     state: &SharedState,
     kind: &str,
@@ -824,13 +1022,30 @@ pub async fn resource_permission(
         if owns {
             return Ok(Some("rw".into()));
         }
-        let permission: Option<String> = sqlx::query_scalar(queries::get(state.db.kind(), queries::RESOURCE_PERMISSION_BY_USER))
-            .bind(kind).bind(slug).bind(user.id).fetch_optional(state.db.pool()).await.map_err(AuthError::database)?;
+        let permission: Option<String> = sqlx::query_scalar(queries::get(
+            state.db.kind(),
+            queries::RESOURCE_PERMISSION_BY_USER,
+        ))
+        .bind(kind)
+        .bind(slug)
+        .bind(user.id)
+        .fetch_optional(state.db.pool())
+        .await
+        .map_err(AuthError::database)?;
         return Ok(permission);
     }
     let now = Utc::now().to_rfc3339();
-    let permission: Option<String> = sqlx::query_scalar(queries::get(state.db.kind(), queries::SHARE_LINK_PERMISSION))
-        .bind(hash_token(token)).bind(kind).bind(slug).bind(now).fetch_optional(state.db.pool()).await.map_err(AuthError::database)?;
+    let permission: Option<String> = sqlx::query_scalar(queries::get(
+        state.db.kind(),
+        queries::SHARE_LINK_PERMISSION,
+    ))
+    .bind(hash_token(token))
+    .bind(kind)
+    .bind(slug)
+    .bind(now)
+    .fetch_optional(state.db.pool())
+    .await
+    .map_err(AuthError::database)?;
     Ok(permission)
 }
 
@@ -866,12 +1081,13 @@ pub async fn request_reset(
     if let Some(user) = find_user_by_email(&state, &email).await? {
         let token = random_token();
         let expires = (Utc::now() + Duration::minutes(30)).to_rfc3339();
+        let mut tx = state.db.pool().begin().await.map_err(AuthError::database)?;
         sqlx::query(queries::get(
             state.db.kind(),
             queries::AUTH_DELETE_RESET_TOKENS_BY_USER,
         ))
         .bind(user.id)
-        .execute(state.db.pool())
+        .execute(&mut *tx)
         .await
         .map_err(AuthError::database)?;
         sqlx::query(queries::get(
@@ -881,9 +1097,10 @@ pub async fn request_reset(
         .bind(hash_token(&token))
         .bind(user.id)
         .bind(expires)
-        .execute(state.db.pool())
+        .execute(&mut *tx)
         .await
         .map_err(AuthError::database)?;
+        tx.commit().await.map_err(AuthError::database)?;
         send_reset(smtp, &user, &token).await?;
         info!(user_id = user.id, "password reset e-mail sent");
     } else {
@@ -929,6 +1146,21 @@ pub async fn confirm_reset(
     }
     let password_hash = hash_password(&req.password)?;
     let mut tx = state.db.pool().begin().await.map_err(AuthError::database)?;
+    let consumed = sqlx::query(queries::get(
+        state.db.kind(),
+        queries::AUTH_CONSUME_RESET_TOKEN,
+    ))
+    .bind(&now)
+    .bind(&token_hash)
+    .bind(&now)
+    .execute(&mut *tx)
+    .await
+    .map_err(AuthError::database)?;
+    if consumed.rows_affected() != 1 {
+        return Err(AuthError::bad_request(
+            "The reset link is invalid or has expired.",
+        ));
+    }
     let updated = sqlx::query(queries::get(state.db.kind(), queries::AUTH_UPDATE_PASSWORD))
         .bind(password_hash)
         .bind(&now)
@@ -941,10 +1173,9 @@ pub async fn confirm_reset(
     }
     sqlx::query(queries::get(
         state.db.kind(),
-        queries::AUTH_MARK_RESET_TOKEN_USED,
+        queries::AUTH_DELETE_RESET_TOKENS_BY_USER,
     ))
-    .bind(&now)
-    .bind(&token_hash)
+    .bind(user_id)
     .execute(&mut *tx)
     .await
     .map_err(AuthError::database)?;

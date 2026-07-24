@@ -99,6 +99,10 @@ pub fn router(
             "/api/pads/{slug}/files",
             post(api::upload_pad_file).put(api::pad_files),
         )
+        .route(
+            "/api/pads/{slug}/files/{file_id}",
+            axum::routing::delete(api::delete_pad_file),
+        )
         .route("/api/workspaces", post(api::create_workspace))
         .route("/api/workspaces/{workspace_slug}", get(api::workspace_info))
         .route(
