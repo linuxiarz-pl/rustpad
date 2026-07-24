@@ -26,16 +26,21 @@ impl Config {
     pub fn from_env() -> Result<Self, Box<dyn std::error::Error>> {
         let host = env_var("APP_HOST", "127.0.0.1").parse()?;
         let port = env_var("APP_PORT", "3000").parse()?;
-        let database_max_connections =
-            env_var("DATABASE_MAX_CONNECTIONS", "8").parse()?;
+        let database_max_connections = env_var("DATABASE_MAX_CONNECTIONS", "8").parse()?;
 
-        let upload_max_size_mb: usize =
-            env_var("UPLOAD_MAX_SIZE_MB", "20").parse()?;
-        let anonymous_access_token_ttl_days = env_positive_i64("ANONYMOUS_ACCESS_TOKEN_TTL_DAYS", 7)?;
+        let upload_max_size_mb: usize = env_var("UPLOAD_MAX_SIZE_MB", "20").parse()?;
+        let anonymous_access_token_ttl_days =
+            env_positive_i64("ANONYMOUS_ACCESS_TOKEN_TTL_DAYS", 7)?;
         let user_session_ttl_days = env_positive_i64("USER_SESSION_TTL_DAYS", 30)?;
         let files_dir = env_var("FILES_DIR", "data/files");
-        let storage = match env_var("STORAGE_DRIVER", "local").trim().to_ascii_lowercase().as_str() {
-            "local" => crate::storage::StorageConfig::Local { root: files_dir.clone().into() },
+        let storage = match env_var("STORAGE_DRIVER", "local")
+            .trim()
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "local" => crate::storage::StorageConfig::Local {
+                root: files_dir.clone().into(),
+            },
             "s3" => crate::storage::StorageConfig::S3 {
                 endpoint: env::var("S3_ENDPOINT").ok(),
                 region: env_var("S3_REGION", "us-east-1"),
@@ -51,25 +56,28 @@ impl Config {
             return Err("UPLOAD_MAX_SIZE_MB must be greater than 0".into());
         }
 
-        let smtp_host = std::env::var("SMTP_HOST").ok().filter(|v| !v.trim().is_empty());
+        let smtp_host = std::env::var("SMTP_HOST")
+            .ok()
+            .filter(|v| !v.trim().is_empty());
         let smtp = if let Some(host) = smtp_host {
             Some(crate::state::SmtpConfig {
                 host,
                 port: env_var("SMTP_PORT", "587").parse()?,
                 username: std::env::var("SMTP_USERNAME").unwrap_or_default(),
                 password: std::env::var("SMTP_PASSWORD").unwrap_or_default(),
-                from: std::env::var("SMTP_FROM").map_err(|_| "SMTP_FROM is required when SMTP_HOST is set")?,
-                public_url: std::env::var("PUBLIC_URL").map_err(|_| "PUBLIC_URL is required when SMTP_HOST is set")?,
+                from: std::env::var("SMTP_FROM")
+                    .map_err(|_| "SMTP_FROM is required when SMTP_HOST is set")?,
+                public_url: std::env::var("PUBLIC_URL")
+                    .map_err(|_| "PUBLIC_URL is required when SMTP_HOST is set")?,
             })
-        } else { None };
+        } else {
+            None
+        };
 
         Ok(Self {
             host,
             port,
-            database_url: env_var(
-                "DATABASE_URL",
-                "sqlite:///data/db/rustpad.db?mode=rwc",
-            ),
+            database_url: env_var("DATABASE_URL", "sqlite:///data/db/rustpad.db?mode=rwc"),
             database_max_connections,
             static_dir: env_var("STATIC_DIR", "static"),
             files_dir,
@@ -128,6 +136,8 @@ fn env_nonnegative_u64(name: &str, default: u64) -> Result<u64, Box<dyn std::err
 
 fn required_env(name: &str) -> Result<String, Box<dyn std::error::Error>> {
     let value = env::var(name).map_err(|_| format!("{name} is required when STORAGE_DRIVER=s3"))?;
-    if value.trim().is_empty() { return Err(format!("{name} cannot be empty when STORAGE_DRIVER=s3").into()); }
+    if value.trim().is_empty() {
+        return Err(format!("{name} cannot be empty when STORAGE_DRIVER=s3").into());
+    }
     Ok(value)
 }

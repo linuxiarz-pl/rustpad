@@ -1,17 +1,22 @@
 use axum::{
+    Router,
     extract::{DefaultBodyLimit, Path, State},
-    http::{header, HeaderValue, StatusCode},
+    http::{HeaderValue, StatusCode, header},
     response::{Html, IntoResponse, Response},
     routing::{get, post},
-    Router,
 };
-use tower::{service_fn, ServiceBuilder};
+use tower::{ServiceBuilder, service_fn};
 use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer, trace::TraceLayer};
 
 use crate::{api, auth, db, state::SharedState, websocket};
 use std::convert::Infallible;
 
-pub fn router(state: SharedState, static_dir: &str, upload_max_size_bytes: usize, asset_cache_max_age_seconds: u64) -> Router {
+pub fn router(
+    state: SharedState,
+    static_dir: &str,
+    upload_max_size_bytes: usize,
+    asset_cache_max_age_seconds: u64,
+) -> Router {
     let asset_version = state.asset_version.clone();
     let asset_not_found = service_fn(move |_request| {
         let asset_version = asset_version.clone();
@@ -28,8 +33,9 @@ pub fn router(state: SharedState, static_dir: &str, upload_max_size_bytes: usize
         }
     });
 
-    let asset_cache_control = HeaderValue::from_str(&format!("public, max-age={asset_cache_max_age_seconds}"))
-        .expect("valid asset cache-control header");
+    let asset_cache_control =
+        HeaderValue::from_str(&format!("public, max-age={asset_cache_max_age_seconds}"))
+            .expect("valid asset cache-control header");
 
     Router::new()
         .route("/", get(home))
@@ -40,7 +46,10 @@ pub fn router(state: SharedState, static_dir: &str, upload_max_size_bytes: usize
         .route("/errors/private-workspace", get(private_workspace_error))
         .route("/health", get(health))
         .route("/f/{token}/{filename}", get(api::download_file))
-        .route("/files/{directory}/{filename}", get(api::download_legacy_file))
+        .route(
+            "/files/{directory}/{filename}",
+            get(api::download_legacy_file),
+        )
         .route("/api/auth/identity", post(auth::identity))
         .route("/api/access-token", post(api::create_resource_access_token))
         .route("/api/auth/register", post(auth::register))
@@ -48,13 +57,37 @@ pub fn router(state: SharedState, static_dir: &str, upload_max_size_bytes: usize
         .route("/api/auth/confirm-account", post(auth::confirm_account))
         .route("/api/auth/me", get(auth::me))
         .route("/api/auth/logout", post(auth::logout))
-        .route("/api/auth/resources", get(auth::resources).put(auth::update_resource).delete(auth::delete_resource))
-        .route("/api/auth/resources/privacy", post(auth::set_resource_privacy))
-        .route("/api/auth/resources/sharing", get(auth::resource_sharing).post(auth::share_resource_users).delete(auth::remove_resource_user))
-        .route("/api/auth/resources/share-links", post(auth::create_share_link).put(auth::update_share_link).delete(auth::revoke_share_link))
-        .route("/share-invitations/{token}/accept", get(auth::accept_share_invitation))
+        .route(
+            "/api/auth/resources",
+            get(auth::resources)
+                .put(auth::update_resource)
+                .delete(auth::delete_resource),
+        )
+        .route(
+            "/api/auth/resources/privacy",
+            post(auth::set_resource_privacy),
+        )
+        .route(
+            "/api/auth/resources/sharing",
+            get(auth::resource_sharing)
+                .post(auth::share_resource_users)
+                .delete(auth::remove_resource_user),
+        )
+        .route(
+            "/api/auth/resources/share-links",
+            post(auth::create_share_link)
+                .put(auth::update_share_link)
+                .delete(auth::revoke_share_link),
+        )
+        .route(
+            "/share-invitations/{token}/accept",
+            get(auth::accept_share_invitation),
+        )
         .route("/api/auth/password-reset", post(auth::request_reset))
-        .route("/api/auth/password-reset/confirm", post(auth::confirm_reset))
+        .route(
+            "/api/auth/password-reset/confirm",
+            post(auth::confirm_reset),
+        )
         .route("/api/public/{token}", get(api::public_page))
         .route("/api/public/{token}/tasks", post(api::update_public_task))
         .route("/api/pads", post(api::create_pad))
@@ -62,11 +95,20 @@ pub fn router(state: SharedState, static_dir: &str, upload_max_size_bytes: usize
         .route("/api/pads/{slug}/history", post(api::pad_history))
         .route("/api/pads/{slug}/publish", post(api::publish_pad_page))
         .route("/api/pads/{slug}/restore", post(api::pad_restore))
-        .route("/api/pads/{slug}/files", post(api::upload_pad_file).put(api::pad_files))
+        .route(
+            "/api/pads/{slug}/files",
+            post(api::upload_pad_file).put(api::pad_files),
+        )
         .route("/api/workspaces", post(api::create_workspace))
         .route("/api/workspaces/{workspace_slug}", get(api::workspace_info))
-        .route("/api/workspaces/{workspace_slug}/open", post(api::open_workspace))
-        .route("/api/workspaces/{workspace_slug}/notes", post(api::create_note))
+        .route(
+            "/api/workspaces/{workspace_slug}/open",
+            post(api::open_workspace),
+        )
+        .route(
+            "/api/workspaces/{workspace_slug}/notes",
+            post(api::create_note),
+        )
         .route(
             "/api/workspaces/{workspace_slug}/notes/{note_slug}",
             get(api::note_info).delete(api::delete_note),
@@ -92,10 +134,7 @@ pub fn router(state: SharedState, static_dir: &str, upload_max_size_bytes: usize
             axum::routing::delete(api::delete_note_file),
         )
         .route("/ws/p/{slug}", get(websocket::upgrade_pad))
-        .route(
-            "/ws/{workspace_slug}/{note_slug}",
-            get(websocket::upgrade),
-        )
+        .route("/ws/{workspace_slug}/{note_slug}", get(websocket::upgrade))
         .route("/static", get(static_not_found))
         .route("/static/{*path}", get(static_not_found))
         .nest_service(
@@ -109,11 +148,12 @@ pub fn router(state: SharedState, static_dir: &str, upload_max_size_bytes: usize
         )
         .fallback(not_found)
         .method_not_allowed_fallback(method_not_allowed)
-        .layer(DefaultBodyLimit::max(upload_max_size_bytes.saturating_add(1024 * 1024)))
+        .layer(DefaultBodyLimit::max(
+            upload_max_size_bytes.saturating_add(1024 * 1024),
+        ))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
-
 
 async fn private_workspace_error(State(state): State<SharedState>) -> Response {
     error_response(
@@ -132,19 +172,26 @@ async fn health() -> &'static str {
 }
 
 async fn home(State(state): State<SharedState>) -> Response {
-    versioned_html(include_str!("../static/home.html"), &state.asset_version, state.registration_enabled, &state.frontend_log_level)
+    versioned_html(
+        include_str!("../static/home.html"),
+        &state.asset_version,
+        state.registration_enabled,
+        &state.frontend_log_level,
+    )
 }
 
-async fn pad(
-    State(state): State<SharedState>,
-    Path(slug): Path<String>,
-) -> Response {
+async fn pad(State(state): State<SharedState>, Path(slug): Path<String>) -> Response {
     match db::find_pad(&state.db, &slug).await {
         Ok(Some(pad)) => {
             let html = include_str!("../static/pad.html")
                 .replace("__PAD_TITLE__", &escape_html(&pad.title));
-            versioned_html(&html, &state.asset_version, state.registration_enabled, &state.frontend_log_level)
-        },
+            versioned_html(
+                &html,
+                &state.asset_version,
+                state.registration_enabled,
+                &state.frontend_log_level,
+            )
+        }
         Ok(None) => error_response(
             StatusCode::NOT_FOUND,
             "404",
@@ -161,12 +208,14 @@ async fn pad(
     }
 }
 
-async fn public_page(
-    State(state): State<SharedState>,
-    Path(token): Path<String>,
-) -> Response {
+async fn public_page(State(state): State<SharedState>, Path(token): Path<String>) -> Response {
     match db::find_published_page(&state.db, &token).await {
-        Ok(Some(_)) => versioned_html(include_str!("../static/public.html"), &state.asset_version, state.registration_enabled, &state.frontend_log_level),
+        Ok(Some(_)) => versioned_html(
+            include_str!("../static/public.html"),
+            &state.asset_version,
+            state.registration_enabled,
+            &state.frontend_log_level,
+        ),
         Ok(None) => error_response(
             StatusCode::NOT_FOUND,
             "404",
@@ -191,8 +240,13 @@ async fn workspace(
         Ok(Some(workspace)) => {
             let html = include_str!("../static/workspace.html")
                 .replace("__WORKSPACE_TITLE__", &escape_html(&workspace.title));
-            versioned_html(&html, &state.asset_version, state.registration_enabled, &state.frontend_log_level)
-        },
+            versioned_html(
+                &html,
+                &state.asset_version,
+                state.registration_enabled,
+                &state.frontend_log_level,
+            )
+        }
         Ok(None) => error_response(
             StatusCode::NOT_FOUND,
             "404",
@@ -238,8 +292,13 @@ async fn note(
                 .replace("__NOTE_TITLE__", &escape_html(&note.title))
                 .replace("__WORKSPACE_TITLE__", &escape_html(&workspace.title))
                 .replace("__WORKSPACE_SLUG__", &escape_html(&workspace_slug));
-            versioned_html(&html, &state.asset_version, state.registration_enabled, &state.frontend_log_level)
-        },
+            versioned_html(
+                &html,
+                &state.asset_version,
+                state.registration_enabled,
+                &state.frontend_log_level,
+            )
+        }
         Ok(None) => error_response(
             StatusCode::NOT_FOUND,
             "404",
@@ -326,14 +385,26 @@ fn error_response(
     response
 }
 
-fn versioned_html(template: &str, asset_version: &str, registration_enabled: bool, frontend_log_level: &str) -> Response {
+fn versioned_html(
+    template: &str,
+    asset_version: &str,
+    registration_enabled: bool,
+    frontend_log_level: &str,
+) -> Response {
     let frontend_config = format!(
         r#"<script>window.__RUSTPAD_CONFIG__=Object.freeze({{frontendLogLevel:"{}"}});</script>"#,
         escape_js_string(frontend_log_level),
     );
     let html = template
         .replace("__ASSET_VERSION__", asset_version)
-        .replace("__REGISTRATION_ENABLED__", if registration_enabled { "true" } else { "false" })
+        .replace(
+            "__REGISTRATION_ENABLED__",
+            if registration_enabled {
+                "true"
+            } else {
+                "false"
+            },
+        )
         .replace("</head>", &format!("{frontend_config}</head>"));
     let mut response = Html(html).into_response();
     no_store(&mut response);
@@ -341,7 +412,10 @@ fn versioned_html(template: &str, asset_version: &str, registration_enabled: boo
 }
 
 fn escape_js_string(value: &str) -> String {
-    value.replace('\\', "\\\\").replace('"', "\\\"").replace('<', "\\u003c")
+    value
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('<', "\\u003c")
 }
 
 fn no_store(response: &mut Response) {
