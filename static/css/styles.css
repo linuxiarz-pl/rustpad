@@ -1258,6 +1258,12 @@ dialog::backdrop {
   background: var(--background);
 }
 
+.public-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .public-header {
   position: sticky;
   top: 0;
@@ -1302,6 +1308,10 @@ dialog::backdrop {
   cursor: zoom-in;
 }
 
+.public-page.hide-preview-line-numbers .public-content {
+  padding-left: 32px;
+}
+
 @media (max-width: 600px) {
   .public-document {
     padding-top: 32px;
@@ -1309,6 +1319,10 @@ dialog::backdrop {
 
   .public-content {
     padding: 20px 20px 20px 52px;
+  }
+
+  .public-page.hide-preview-line-numbers .public-content {
+    padding-left: 20px;
   }
 }
 
