@@ -1292,7 +1292,7 @@ dialog::backdrop {
 
 .public-content {
   min-height: 240px;
-  padding: 32px;
+  padding: 32px 32px 32px 62px;
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--surface);
@@ -1308,7 +1308,7 @@ dialog::backdrop {
   }
 
   .public-content {
-    padding: 20px;
+    padding: 20px 20px 20px 52px;
   }
 }
 
@@ -2179,13 +2179,15 @@ dialog::backdrop {
 }
 
 .preview-source-line {
+  position: relative;
   min-height: 1.32em;
 }
 
 .preview-source-line::before {
   content: attr(data-source-line);
   position: absolute;
-  left: 12px;
+  top: 0;
+  left: -50px;
   width: 32px;
   color: #596270;
   text-align: right;
