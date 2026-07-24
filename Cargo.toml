@@ -1,6 +1,6 @@
 [package]
 name = "rustpad"
-version = "0.0.10"
+version = "0.0.11"
 edition = "2024"
 rust-version = "1.94"
 description = "Collaborative Markdown notepad built with Axum, WebSockets and SQLite, PostgreSQL and MySQL"
@@ -8,6 +8,10 @@ license = "MIT"
 
 [dependencies]
 argon2 = "0.5"
+aws-config = "1"
+aws-credential-types = "1"
+aws-sdk-s3 = "1"
+bytes = "1"
 axum = { version = "0.8", features = ["ws", "multipart"] }
 chrono = { version = "0.4", features = ["serde"] }
 dotenvy = "0.15"

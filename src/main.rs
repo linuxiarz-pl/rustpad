@@ -1,11 +1,12 @@
 mod api;
-mod auth;
 mod app;
+mod auth;
 mod config;
 mod database;
 mod db;
 mod queries;
 mod state;
+mod storage;
 mod websocket;
 
 use std::{net::SocketAddr, sync::Arc};
@@ -30,11 +31,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         database_max_connections = config.database_max_connections,
         static_dir = %config.static_dir,
         files_dir = %config.files_dir,
+        storage_driver = match &config.storage { storage::StorageConfig::Local { .. } => "local", storage::StorageConfig::S3 { .. } => "s3" },
         upload_max_size_bytes = config.upload_max_size_bytes,
         asset_cache_max_age_seconds = config.asset_cache_max_age_seconds,
         file_cache_max_age_seconds = config.file_cache_max_age_seconds,
         registration_enabled = config.registration_enabled,
         account_confirmation_required = config.account_confirmation_required,
+        share_confirmation_required = config.share_confirmation_required,
         frontend_log_level = %config.frontend_log_level,
         anonymous_access_token_ttl_days = config.anonymous_access_token_ttl_days,
         user_session_ttl_days = config.user_session_ttl_days,
@@ -42,8 +45,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         asset_version = %config.asset_version,
         "configuration loaded"
     );
-    if let Some(path) = config.database_url.strip_prefix("sqlite://").and_then(|v| v.split('?').next()) {
-        if let Some(parent) = std::path::Path::new(path).parent() { std::fs::create_dir_all(parent)?; }
+    if let Some(path) = config
+        .database_url
+        .strip_prefix("sqlite://")
+        .and_then(|v| v.split('?').next())
+    {
+        if let Some(parent) = std::path::Path::new(path).parent() {
+            std::fs::create_dir_all(parent)?;
+        }
     }
     info!("connecting to database");
     let db = Database::connect(&config.database_url, config.database_max_connections).await?;
@@ -51,17 +60,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     run_migrations(&db).await?;
     info!(database_kind = ?db.kind(), "database migrations completed");
 
-    std::fs::create_dir_all(&config.files_dir)?;
-    info!(files_dir = %config.files_dir, "file storage ready");
+    let storage = storage::Storage::from_config(config.storage.clone()).await?;
+    info!(
+        storage_driver = storage.backend_name(),
+        "file storage ready"
+    );
     let state = Arc::new(AppState::new(
         db,
         config.asset_version.clone(),
-        config.files_dir.clone(),
+        storage,
         config.upload_max_size_bytes,
         config.file_cache_max_age_seconds,
         config.smtp.clone(),
         config.registration_enabled,
         config.account_confirmation_required,
+        config.share_confirmation_required,
         config.frontend_log_level.clone(),
         config.anonymous_access_token_ttl_days,
         config.user_session_ttl_days,
@@ -120,12 +133,20 @@ async fn run_migrations(db: &Database) -> Result<(), sqlx::migrate::MigrateError
         DatabaseKind::Postgres => std::path::Path::new("migrations/postgres"),
         DatabaseKind::MySql => std::path::Path::new("migrations/mysql"),
     };
-    sqlx::migrate::Migrator::new(path).await?.run(db.pool()).await
+    sqlx::migrate::Migrator::new(path)
+        .await?
+        .run(db.pool())
+        .await
 }
 
 fn database_kind_label(url: &str) -> &'static str {
-    if url.starts_with("sqlite:") { "sqlite" }
-    else if url.starts_with("postgres:") || url.starts_with("postgresql:") { "postgres" }
-    else if url.starts_with("mysql:") { "mysql" }
-    else { "unknown" }
+    if url.starts_with("sqlite:") {
+        "sqlite"
+    } else if url.starts_with("postgres:") || url.starts_with("postgresql:") {
+        "postgres"
+    } else if url.starts_with("mysql:") {
+        "mysql"
+    } else {
+        "unknown"
+    }
 }

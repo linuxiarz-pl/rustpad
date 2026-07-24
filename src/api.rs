@@ -1,12 +1,12 @@
 use axum::{
-    extract::{Multipart, Path, State},
-    http::{header, HeaderMap, HeaderValue, StatusCode},
-    response::{IntoResponse, Response},
     Json,
+    extract::{Multipart, Path, State},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
 };
-use serde::{Deserialize, Serialize};
 use chrono::{Duration, Utc};
 use rand_core::{OsRng, RngCore};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use slug::slugify;
 
@@ -141,8 +141,18 @@ pub async fn create_workspace(
     let slug = unique_workspace_slug(&state, title).await?;
 
     let workspace = db::create_workspace(&state.db, &slug, title, password).await?;
-    if let Some(user) = crate::auth::optional_user(&state, &headers).await.map_err(|e| ApiError::forbidden(&e.message))? {
-        sqlx::query(queries::get(state.db.kind(), queries::USER_ATTACH_WORKSPACE)).bind(user.id).bind(&workspace.slug).execute(state.db.pool()).await?;
+    if let Some(user) = crate::auth::optional_user(&state, &headers)
+        .await
+        .map_err(|e| ApiError::forbidden(&e.message))?
+    {
+        sqlx::query(queries::get(
+            state.db.kind(),
+            queries::USER_ATTACH_WORKSPACE,
+        ))
+        .bind(user.id)
+        .bind(&workspace.slug)
+        .execute(state.db.pool())
+        .await?;
     }
 
     Ok((
@@ -169,7 +179,13 @@ pub async fn open_workspace(
     Path(workspace_slug): Path<String>,
     Json(payload): Json<PasswordRequest>,
 ) -> Result<Json<WorkspaceOpenResponse>, ApiError> {
-    let workspace = authorized_workspace(&state, &workspace_slug, payload.password.as_deref(), payload.access_token.as_deref()).await?;
+    let workspace = authorized_workspace(
+        &state,
+        &workspace_slug,
+        payload.password.as_deref(),
+        payload.access_token.as_deref(),
+    )
+    .await?;
     let notes = db::list_notes(&state.db, workspace.id)
         .await?
         .into_iter()
@@ -195,16 +211,37 @@ pub async fn create_note(
     Path(workspace_slug): Path<String>,
     Json(payload): Json<CreateNoteRequest>,
 ) -> Result<(StatusCode, Json<NoteListItem>), ApiError> {
-    let workspace = authorized_workspace(&state, &workspace_slug, payload.password.as_deref(), payload.access_token.as_deref()).await?;
+    let workspace = authorized_workspace(
+        &state,
+        &workspace_slug,
+        payload.password.as_deref(),
+        payload.access_token.as_deref(),
+    )
+    .await?;
     let title = validate_name(&payload.name, "Note name")?;
     let base = slugify(title);
     if base.is_empty() {
-        return Err(ApiError::bad_request("The name cannot be converted into a valid address"));
+        return Err(ApiError::bad_request(
+            "The name cannot be converted into a valid address",
+        ));
     }
 
     let slug = unique_note_slug(&state, workspace.id, &base).await?;
-    let created_by = payload.created_by.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(|v| v.chars().take(40).collect::<String>());
-    let note = db::create_note(&state.db, workspace.id, &slug, title, payload.protect, created_by.as_deref()).await?;
+    let created_by = payload
+        .created_by
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(|v| v.chars().take(40).collect::<String>());
+    let note = db::create_note(
+        &state.db,
+        workspace.id,
+        &slug,
+        title,
+        payload.protect,
+        created_by.as_deref(),
+    )
+    .await?;
     Ok((
         StatusCode::CREATED,
         Json(NoteListItem {
@@ -248,7 +285,14 @@ pub async fn history(
     Path((workspace_slug, note_slug)): Path<(String, String)>,
     Json(payload): Json<PasswordRequest>,
 ) -> Result<Json<Vec<db::Revision>>, ApiError> {
-    let (workspace, note) = authorized_note(&state, &workspace_slug, &note_slug, payload.password.as_deref(), payload.access_token.as_deref()).await?;
+    let (workspace, note) = authorized_note(
+        &state,
+        &workspace_slug,
+        &note_slug,
+        payload.password.as_deref(),
+        payload.access_token.as_deref(),
+    )
+    .await?;
     let _ = workspace;
     let revisions = db::list_revisions(&state.db, note.id)
         .await?
@@ -266,15 +310,29 @@ pub async fn restore(
     Path((workspace_slug, note_slug)): Path<(String, String)>,
     Json(payload): Json<RestoreRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let (workspace, note) = authorized_note(&state, &workspace_slug, &note_slug, payload.password.as_deref(), payload.access_token.as_deref()).await?;
-    let content: Option<String> = sqlx::query_scalar(queries::get(state.db.kind(), queries::Q028))
-    .bind(payload.revision_id)
-    .bind(note.id)
-    .fetch_optional(state.db.pool())
+    let (workspace, note) = authorized_note(
+        &state,
+        &workspace_slug,
+        &note_slug,
+        payload.password.as_deref(),
+        payload.access_token.as_deref(),
+    )
     .await?;
+    let content: Option<String> = sqlx::query_scalar(queries::get(state.db.kind(), queries::Q028))
+        .bind(payload.revision_id)
+        .bind(note.id)
+        .fetch_optional(state.db.pool())
+        .await?;
     let content = content.ok_or_else(ApiError::not_found_revision)?;
-    let (revision_id, updated_at) =
-        db::save_revision(&state.db, note.id, workspace.id, &content, Some("restore"), "[]").await?;
+    let (revision_id, updated_at) = db::save_revision(
+        &state.db,
+        note.id,
+        workspace.id,
+        &content,
+        Some("restore"),
+        "[]",
+    )
+    .await?;
     let update = NoteUpdate {
         content,
         revision_id,
@@ -282,7 +340,10 @@ pub async fn restore(
         author: Some("restore".into()),
         owner_map: "[]".into(),
     };
-    let _ = state.note_channel(&workspace_slug, &note_slug).await.send(RoomEvent::Document(update));
+    let _ = state
+        .note_channel(&workspace_slug, &note_slug)
+        .await
+        .send(RoomEvent::Document(update));
     Ok(Json(serde_json::json!({"ok": true})))
 }
 
@@ -296,8 +357,13 @@ pub async fn authorized_workspace(
         .await?
         .ok_or_else(ApiError::not_found_workspace)?;
     let token_access = verify_resource_access_token(state, "workspace", slug, access_token).await?;
-    if workspace.is_private != 0 && !token_access { return Err(ApiError::forbidden("This workspace is private.")); }
-    if workspace.password_hash.is_some() && !db::verify_workspace_password(&workspace, password) && !token_access {
+    if workspace.is_private != 0 && !token_access {
+        return Err(ApiError::forbidden("This workspace is private."));
+    }
+    if workspace.password_hash.is_some()
+        && !db::verify_workspace_password(&workspace, password)
+        && !token_access
+    {
         return Err(ApiError::unauthorized());
     }
     Ok(workspace)
@@ -353,7 +419,9 @@ fn validate_password(password: Option<&str>) -> Result<Option<&str>, ApiError> {
 async fn unique_workspace_slug(state: &SharedState, title: &str) -> Result<String, ApiError> {
     let base = slugify(title);
     if base.is_empty() {
-        return Err(ApiError::bad_request("The name cannot be converted into a valid address"));
+        return Err(ApiError::bad_request(
+            "The name cannot be converted into a valid address",
+        ));
     }
 
     let needs_suffix = base.chars().count() < MIN_WORKSPACE_SLUG_LENGTH
@@ -376,7 +444,10 @@ async fn unique_note_slug(
     workspace_id: i64,
     base: &str,
 ) -> Result<String, ApiError> {
-    if db::find_note(&state.db, workspace_id, base).await?.is_none() {
+    if db::find_note(&state.db, workspace_id, base)
+        .await?
+        .is_none()
+    {
         return Ok(base.to_owned());
     }
     for _ in 0..8 {
@@ -390,7 +461,6 @@ async fn unique_note_slug(
     }
     Err(ApiError::internal("Failed to create a unique address"))
 }
-
 
 #[derive(Debug, Deserialize)]
 pub struct CreatePadRequest {
@@ -424,12 +494,21 @@ pub async fn create_pad(
     let password = validate_password(payload.password.as_deref())?;
     let base = slugify(title);
     if base.is_empty() {
-        return Err(ApiError::bad_request("The name cannot be converted into a valid address"));
+        return Err(ApiError::bad_request(
+            "The name cannot be converted into a valid address",
+        ));
     }
     let slug = unique_pad_slug(&state, &base).await?;
     let pad = db::create_pad(&state.db, &slug, title, password).await?;
-    if let Some(user) = crate::auth::optional_user(&state, &headers).await.map_err(|e| ApiError::forbidden(&e.message))? {
-        sqlx::query(queries::get(state.db.kind(), queries::USER_ATTACH_PAD)).bind(user.id).bind(&pad.slug).execute(state.db.pool()).await?;
+    if let Some(user) = crate::auth::optional_user(&state, &headers)
+        .await
+        .map_err(|e| ApiError::forbidden(&e.message))?
+    {
+        sqlx::query(queries::get(state.db.kind(), queries::USER_ATTACH_PAD))
+            .bind(user.id)
+            .bind(&pad.slug)
+            .execute(state.db.pool())
+            .await?;
     }
     Ok((
         StatusCode::CREATED,
@@ -462,10 +541,18 @@ pub async fn publish_pad_page(
     Path(slug): Path<String>,
     Json(payload): Json<PublishRequest>,
 ) -> Result<Json<PublishResponse>, ApiError> {
-    let pad = authorized_pad(&state, &slug, payload.password.as_deref(), payload.access_token.as_deref()).await?;
+    let pad = authorized_pad(
+        &state,
+        &slug,
+        payload.password.as_deref(),
+        payload.access_token.as_deref(),
+    )
+    .await?;
     let token = db::publish_pad(&state.db, pad.id).await?;
     db::set_pad_public_task_updates(&state.db, pad.id, payload.allow_task_updates).await?;
-    Ok(Json(PublishResponse { url: format!("/s/{token}") }))
+    Ok(Json(PublishResponse {
+        url: format!("/s/{token}"),
+    }))
 }
 
 pub async fn publish_note_page(
@@ -473,10 +560,19 @@ pub async fn publish_note_page(
     Path((workspace_slug, note_slug)): Path<(String, String)>,
     Json(payload): Json<PublishRequest>,
 ) -> Result<Json<PublishResponse>, ApiError> {
-    let (_, note) = authorized_note(&state, &workspace_slug, &note_slug, payload.password.as_deref(), payload.access_token.as_deref()).await?;
+    let (_, note) = authorized_note(
+        &state,
+        &workspace_slug,
+        &note_slug,
+        payload.password.as_deref(),
+        payload.access_token.as_deref(),
+    )
+    .await?;
     let token = db::publish_note(&state.db, note.id).await?;
     db::set_note_public_task_updates(&state.db, note.id, payload.allow_task_updates).await?;
-    Ok(Json(PublishResponse { url: format!("/s/{token}") }))
+    Ok(Json(PublishResponse {
+        url: format!("/s/{token}"),
+    }))
 }
 
 pub async fn public_page(
@@ -499,9 +595,17 @@ pub async fn update_public_task(
     Path(token): Path<String>,
     Json(payload): Json<PublicTaskUpdateRequest>,
 ) -> Result<Json<PublicPageResponse>, ApiError> {
-    let current = db::find_published_page(&state.db, &token).await?.ok_or_else(ApiError::not_found_note)?;
-    if !current.allow_task_updates { return Err(ApiError::forbidden("Task updates are disabled for this page")); }
-    let page = db::update_public_task(&state.db, &token, payload.source_line, payload.checked).await?.ok_or_else(ApiError::not_found_note)?;
+    let current = db::find_published_page(&state.db, &token)
+        .await?
+        .ok_or_else(ApiError::not_found_note)?;
+    if !current.allow_task_updates {
+        return Err(ApiError::forbidden(
+            "Task updates are disabled for this page",
+        ));
+    }
+    let page = db::update_public_task(&state.db, &token, payload.source_line, payload.checked)
+        .await?
+        .ok_or_else(ApiError::not_found_note)?;
     Ok(Json(PublicPageResponse {
         title: page.title,
         content: page.content,
@@ -515,7 +619,13 @@ pub async fn pad_history(
     Path(slug): Path<String>,
     Json(payload): Json<PasswordRequest>,
 ) -> Result<Json<Vec<db::Revision>>, ApiError> {
-    let pad = authorized_pad(&state, &slug, payload.password.as_deref(), payload.access_token.as_deref()).await?;
+    let pad = authorized_pad(
+        &state,
+        &slug,
+        payload.password.as_deref(),
+        payload.access_token.as_deref(),
+    )
+    .await?;
     let revisions = db::list_pad_revisions(&state.db, pad.id)
         .await?
         .into_iter()
@@ -532,20 +642,28 @@ pub async fn pad_restore(
     Path(slug): Path<String>,
     Json(payload): Json<RestoreRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let pad = authorized_pad(&state, &slug, payload.password.as_deref(), payload.access_token.as_deref()).await?;
-    let content: Option<String> = sqlx::query_scalar(queries::get(state.db.kind(), queries::Q029))
-    .bind(payload.revision_id)
-    .bind(pad.id)
-    .fetch_optional(state.db.pool())
+    let pad = authorized_pad(
+        &state,
+        &slug,
+        payload.password.as_deref(),
+        payload.access_token.as_deref(),
+    )
     .await?;
-    let content = content.ok_or_else(ApiError::not_found_revision)?;
-    let owner_map: Option<String> = sqlx::query_scalar(queries::get(state.db.kind(), queries::Q030))
+    let content: Option<String> = sqlx::query_scalar(queries::get(state.db.kind(), queries::Q029))
         .bind(payload.revision_id)
         .bind(pad.id)
         .fetch_optional(state.db.pool())
         .await?;
+    let content = content.ok_or_else(ApiError::not_found_revision)?;
+    let owner_map: Option<String> =
+        sqlx::query_scalar(queries::get(state.db.kind(), queries::Q030))
+            .bind(payload.revision_id)
+            .bind(pad.id)
+            .fetch_optional(state.db.pool())
+            .await?;
     let owner_map = owner_map.unwrap_or_else(|| "[]".into());
-    let (revision_id, updated_at) = db::save_pad_revision(&state.db, pad.id, &content, Some("restore"), &owner_map).await?;
+    let (revision_id, updated_at) =
+        db::save_pad_revision(&state.db, pad.id, &content, Some("restore"), &owner_map).await?;
     let update = NoteUpdate {
         content,
         revision_id,
@@ -553,7 +671,10 @@ pub async fn pad_restore(
         author: Some("restore".into()),
         owner_map,
     };
-    let _ = state.pad_channel(&slug).await.send(RoomEvent::Document(update));
+    let _ = state
+        .pad_channel(&slug)
+        .await
+        .send(RoomEvent::Document(update));
     Ok(Json(serde_json::json!({"ok": true})))
 }
 
@@ -567,7 +688,9 @@ async fn authorized_pad(
         .await?
         .ok_or_else(ApiError::not_found_note)?;
     let token_access = verify_resource_access_token(state, "pad", slug, access_token).await?;
-    if pad.is_private != 0 && !token_access { return Err(ApiError::forbidden("This note is private.")); }
+    if pad.is_private != 0 && !token_access {
+        return Err(ApiError::forbidden("This note is private."));
+    }
     if pad.password_hash.is_some() && !db::verify_pad_password(&pad, password) && !token_access {
         return Err(ApiError::unauthorized());
     }
@@ -587,8 +710,6 @@ async fn unique_pad_slug(state: &SharedState, base: &str) -> Result<String, ApiE
     Err(ApiError::internal("Failed to create a unique address"))
 }
 
-
-
 pub async fn upload_pad_file(
     State(state): State<SharedState>,
     Path(slug): Path<String>,
@@ -597,15 +718,32 @@ pub async fn upload_pad_file(
     let mut password: Option<String> = None;
     let mut access_token: Option<String> = None;
     let mut file: Option<(String, Vec<u8>)> = None;
-    while let Some(field) = multipart.next_field().await.map_err(|_| ApiError::bad_request("Invalid form data"))? {
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|_| ApiError::bad_request("Invalid form data"))?
+    {
         let name = field.name().unwrap_or_default().to_owned();
         if name == "password" {
-            password = Some(field.text().await.map_err(|_| ApiError::bad_request("Invalid password"))?);
+            password = Some(
+                field
+                    .text()
+                    .await
+                    .map_err(|_| ApiError::bad_request("Invalid password"))?,
+            );
         } else if name == "access_token" {
-            access_token = Some(field.text().await.map_err(|_| ApiError::bad_request("Invalid access token"))?);
+            access_token = Some(
+                field
+                    .text()
+                    .await
+                    .map_err(|_| ApiError::bad_request("Invalid access token"))?,
+            );
         } else if name == "file" {
             let filename = field.file_name().unwrap_or("plik").to_owned();
-            let bytes = field.bytes().await.map_err(|_| ApiError::bad_request("Failed to read the file"))?;
+            let bytes = field
+                .bytes()
+                .await
+                .map_err(|_| ApiError::bad_request("Failed to read the file"))?;
             if bytes.len() > state.upload_max_size_bytes {
                 return Err(ApiError::payload_too_large(state.upload_max_size_bytes));
             }
@@ -616,20 +754,36 @@ pub async fn upload_pad_file(
     let (original, bytes) = file.ok_or_else(|| ApiError::bad_request("No file provided"))?;
     let safe = sanitize_filename(&original);
     let file_token = db::pad_file_token(&state.db, pad.id).await?;
-    let directory = format!("{}_{}", pad.id, file_token);
-    let dir = std::path::Path::new(&state.files_dir).join("pads").join(&directory);
-    tokio::fs::create_dir_all(&dir).await.map_err(|_| ApiError::internal("Failed to create the files directory"))?;
     let mut stored = safe.clone();
-    let mut path = dir.join(&stored);
-    if path.exists() {
-        let stem = std::path::Path::new(&safe).file_stem().and_then(|v| v.to_str()).unwrap_or("plik");
-        let ext = std::path::Path::new(&safe).extension().and_then(|v| v.to_str()).map(|v| format!(".{v}")).unwrap_or_default();
+    let mut key = crate::storage::object_key("pads", pad.id, &file_token, &stored);
+    if state
+        .storage
+        .exists(&key)
+        .await
+        .map_err(|_| ApiError::internal("Failed to check file storage"))?
+    {
+        let stem = std::path::Path::new(&safe)
+            .file_stem()
+            .and_then(|v| v.to_str())
+            .unwrap_or("plik");
+        let ext = std::path::Path::new(&safe)
+            .extension()
+            .and_then(|v| v.to_str())
+            .map(|v| format!(".{v}"))
+            .unwrap_or_default();
         stored = format!("{stem}-{}{}", db::random_suffix(6), ext);
-        path = dir.join(&stored);
+        key = crate::storage::object_key("pads", pad.id, &file_token, &stored);
     }
-    tokio::fs::write(&path, &bytes).await.map_err(|_| ApiError::internal("Failed to save the file"))?;
     let url = format!("/f/{}/{}", file_token, stored);
-    let mime = mime_guess::from_path(&stored).first_or_octet_stream().to_string();
+    let mime = mime_guess::from_path(&stored)
+        .first_or_octet_stream()
+        .to_string();
+    let cache_control = format!("public, max-age={}", state.file_cache_max_age_seconds);
+    state
+        .storage
+        .put(&key, bytes.clone().into(), &mime, &cache_control)
+        .await
+        .map_err(|_| ApiError::internal("Failed to save the file"))?;
     db::register_pad_file(&state.db, pad.id, &stored, &url, &mime, bytes.len() as i64).await?;
     Ok(Json(serde_json::json!({"name": stored, "url": url})))
 }
@@ -639,14 +793,24 @@ pub async fn pad_files(
     Path(slug): Path<String>,
     Json(payload): Json<PasswordRequest>,
 ) -> Result<Json<Vec<db::NoteFile>>, ApiError> {
-    let pad = authorized_pad(&state, &slug, payload.password.as_deref(), payload.access_token.as_deref()).await?;
+    let pad = authorized_pad(
+        &state,
+        &slug,
+        payload.password.as_deref(),
+        payload.access_token.as_deref(),
+    )
+    .await?;
     let mut files = db::list_pad_files(&state.db, pad.id).await?;
     for file in &mut files {
         let attached = pad.content.contains(&file.url);
         if attached != file.is_attached {
             db::set_pad_file_attached(&state.db, file.id, attached).await?;
             file.is_attached = attached;
-            file.detached_at = if attached { None } else { Some(chrono::Utc::now().to_rfc3339()) };
+            file.detached_at = if attached {
+                None
+            } else {
+                Some(chrono::Utc::now().to_rfc3339())
+            };
         }
         file.created_at = db::normalize_timestamp(&file.created_at);
     }
@@ -661,51 +825,101 @@ pub async fn upload_note_file(
     let mut password: Option<String> = None;
     let mut access_token: Option<String> = None;
     let mut file: Option<(String, Vec<u8>)> = None;
-    while let Some(field) = multipart.next_field().await.map_err(|_| ApiError::bad_request("Invalid form data"))? {
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|_| ApiError::bad_request("Invalid form data"))?
+    {
         let name = field.name().unwrap_or_default().to_owned();
         if name == "password" {
-            password = Some(field.text().await.map_err(|_| ApiError::bad_request("Invalid password"))?);
+            password = Some(
+                field
+                    .text()
+                    .await
+                    .map_err(|_| ApiError::bad_request("Invalid password"))?,
+            );
         } else if name == "access_token" {
-            access_token = Some(field.text().await.map_err(|_| ApiError::bad_request("Invalid access token"))?);
+            access_token = Some(
+                field
+                    .text()
+                    .await
+                    .map_err(|_| ApiError::bad_request("Invalid access token"))?,
+            );
         } else if name == "file" {
             let filename = field.file_name().unwrap_or("plik").to_owned();
-            let bytes = field.bytes().await.map_err(|_| ApiError::bad_request("Failed to read the file"))?;
+            let bytes = field
+                .bytes()
+                .await
+                .map_err(|_| ApiError::bad_request("Failed to read the file"))?;
             if bytes.len() > state.upload_max_size_bytes {
                 return Err(ApiError::payload_too_large(state.upload_max_size_bytes));
             }
             file = Some((filename, bytes.to_vec()));
         }
     }
-    let (_workspace, note) = authorized_note(&state, &workspace_slug, &note_slug, password.as_deref(), access_token.as_deref()).await?;
+    let (_workspace, note) = authorized_note(
+        &state,
+        &workspace_slug,
+        &note_slug,
+        password.as_deref(),
+        access_token.as_deref(),
+    )
+    .await?;
     let (original, bytes) = file.ok_or_else(|| ApiError::bad_request("No file provided"))?;
     let safe = sanitize_filename(&original);
     let file_token = db::note_file_token(&state.db, note.id).await?;
-    let directory = format!("{}_{}", note.id, file_token);
-    let dir = std::path::Path::new(&state.files_dir).join("notes").join(&directory);
-    tokio::fs::create_dir_all(&dir).await.map_err(|_| ApiError::internal("Failed to create the files directory"))?;
     let mut stored = safe.clone();
-    let mut path = dir.join(&stored);
-    if path.exists() {
-        let stem = std::path::Path::new(&safe).file_stem().and_then(|v| v.to_str()).unwrap_or("plik");
-        let ext = std::path::Path::new(&safe).extension().and_then(|v| v.to_str()).map(|v| format!(".{v}")).unwrap_or_default();
+    let mut key = crate::storage::object_key("notes", note.id, &file_token, &stored);
+    if state
+        .storage
+        .exists(&key)
+        .await
+        .map_err(|_| ApiError::internal("Failed to check file storage"))?
+    {
+        let stem = std::path::Path::new(&safe)
+            .file_stem()
+            .and_then(|v| v.to_str())
+            .unwrap_or("plik");
+        let ext = std::path::Path::new(&safe)
+            .extension()
+            .and_then(|v| v.to_str())
+            .map(|v| format!(".{v}"))
+            .unwrap_or_default();
         stored = format!("{stem}-{}{}", db::random_suffix(6), ext);
-        path = dir.join(&stored);
+        key = crate::storage::object_key("notes", note.id, &file_token, &stored);
     }
-    tokio::fs::write(&path, &bytes).await.map_err(|_| ApiError::internal("Failed to save the file"))?;
     let url = format!("/f/{}/{}", file_token, stored);
-    let mime = mime_guess::from_path(&stored).first_or_octet_stream().to_string();
+    let mime = mime_guess::from_path(&stored)
+        .first_or_octet_stream()
+        .to_string();
+    let cache_control = format!("public, max-age={}", state.file_cache_max_age_seconds);
+    state
+        .storage
+        .put(&key, bytes.clone().into(), &mime, &cache_control)
+        .await
+        .map_err(|_| ApiError::internal("Failed to save the file"))?;
     db::register_note_file(&state.db, note.id, &stored, &url, &mime, bytes.len() as i64).await?;
     Ok(Json(serde_json::json!({"name": stored, "url": url})))
 }
-
 
 pub async fn delete_note(
     State(state): State<SharedState>,
     Path((workspace_slug, note_slug)): Path<(String, String)>,
     Json(payload): Json<PasswordRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let (_workspace, note) = authorized_note(&state, &workspace_slug, &note_slug, payload.password.as_deref(), payload.access_token.as_deref()).await?;
-    if note.protected { return Err(ApiError::bad_request("This note is protected and cannot be deleted")); }
+    let (_workspace, note) = authorized_note(
+        &state,
+        &workspace_slug,
+        &note_slug,
+        payload.password.as_deref(),
+        payload.access_token.as_deref(),
+    )
+    .await?;
+    if note.protected {
+        return Err(ApiError::bad_request(
+            "This note is protected and cannot be deleted",
+        ));
+    }
     db::delete_note(&state.db, note.id).await?;
     Ok(Json(serde_json::json!({"ok": true})))
 }
@@ -715,14 +929,25 @@ pub async fn note_files(
     Path((workspace_slug, note_slug)): Path<(String, String)>,
     Json(payload): Json<PasswordRequest>,
 ) -> Result<Json<Vec<db::NoteFile>>, ApiError> {
-    let (_workspace, note) = authorized_note(&state, &workspace_slug, &note_slug, payload.password.as_deref(), payload.access_token.as_deref()).await?;
+    let (_workspace, note) = authorized_note(
+        &state,
+        &workspace_slug,
+        &note_slug,
+        payload.password.as_deref(),
+        payload.access_token.as_deref(),
+    )
+    .await?;
     let mut files = db::list_note_files(&state.db, note.id).await?;
     for file in &mut files {
         let attached = note.content.contains(&file.url);
         if attached != file.is_attached {
             db::set_note_file_attached(&state.db, file.id, attached).await?;
             file.is_attached = attached;
-            file.detached_at = if attached { None } else { Some(chrono::Utc::now().to_rfc3339()) };
+            file.detached_at = if attached {
+                None
+            } else {
+                Some(chrono::Utc::now().to_rfc3339())
+            };
         }
         file.created_at = db::normalize_timestamp(&file.created_at);
     }
@@ -734,21 +959,39 @@ pub async fn delete_note_file(
     Path((workspace_slug, note_slug, file_id)): Path<(String, String, i64)>,
     Json(payload): Json<PasswordRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let (workspace, note) = authorized_note(&state, &workspace_slug, &note_slug, payload.password.as_deref(), payload.access_token.as_deref()).await?;
-    if workspace.password_hash.is_none() || payload.password.as_deref().unwrap_or_default().is_empty() {
+    let (workspace, note) = authorized_note(
+        &state,
+        &workspace_slug,
+        &note_slug,
+        payload.password.as_deref(),
+        payload.access_token.as_deref(),
+    )
+    .await?;
+    if workspace.password_hash.is_none()
+        || payload.password.as_deref().unwrap_or_default().is_empty()
+    {
         return Err(ApiError::unauthorized());
     }
-    let file = db::find_note_file(&state.db, note.id, file_id).await?
+    let file = db::find_note_file(&state.db, note.id, file_id)
+        .await?
         .ok_or_else(ApiError::not_found_file)?;
-    let relative = file.url.trim_start_matches('/').split('/').collect::<Vec<_>>();
+    let relative = file
+        .url
+        .trim_start_matches('/')
+        .split('/')
+        .collect::<Vec<_>>();
     if relative.len() == 3 && relative[0] == "f" {
-        let directory = format!("{}_{}", note.id, relative[1]);
-        let path = std::path::Path::new(&state.files_dir).join("notes").join(directory).join(sanitize_filename(relative[2]));
-        match tokio::fs::remove_file(&path).await {
-            Ok(()) => {},
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
-            Err(_) => return Err(ApiError::internal("Failed to delete the file")),
-        }
+        let key = crate::storage::object_key(
+            "notes",
+            note.id,
+            relative[1],
+            &sanitize_filename(relative[2]),
+        );
+        state
+            .storage
+            .delete(&key)
+            .await
+            .map_err(|_| ApiError::internal("Failed to delete the file"))?;
     }
     db::delete_note_file(&state.db, note.id, file_id).await?;
     Ok(Json(serde_json::json!({"ok": true})))
@@ -769,7 +1012,8 @@ pub async fn download_legacy_file(
         return Err(ApiError::not_found_file());
     };
     let id: i64 = id_part.parse().map_err(|_| ApiError::not_found_file())?;
-    let owner = db::find_file_owner(&state.db, token).await?
+    let owner = db::find_file_owner(&state.db, token)
+        .await?
         .ok_or_else(ApiError::not_found_file)?;
     if owner.id != id {
         return Err(ApiError::not_found_file());
@@ -777,41 +1021,71 @@ pub async fn download_legacy_file(
     serve_token_file(&state, token, &filename).await
 }
 
-async fn serve_token_file(state: &SharedState, token: &str, filename: &str) -> Result<Response, ApiError> {
+async fn serve_token_file(
+    state: &SharedState,
+    token: &str,
+    filename: &str,
+) -> Result<Response, ApiError> {
     let safe = sanitize_filename(filename);
     if safe != filename {
         return Err(ApiError::not_found_file());
     }
-    let owner = db::find_file_owner(&state.db, token).await?
+    let owner = db::find_file_owner(&state.db, token)
+        .await?
         .ok_or_else(ApiError::not_found_file)?;
     let kind = match owner.kind {
         db::FileOwnerKind::Pad => "pads",
         db::FileOwnerKind::Note => "notes",
     };
-    let directory = format!("{}_{}", owner.id, token);
-    let canonical = std::path::Path::new(&state.files_dir).join(kind).join(&directory).join(&safe);
-    let legacy = std::path::Path::new(&state.files_dir).join(&directory).join(&safe);
-    let path = if canonical.is_file() { canonical } else { legacy };
-    let bytes = tokio::fs::read(&path).await.map_err(|_| ApiError::not_found_file())?;
+    let key = crate::storage::object_key(kind, owner.id, token, &safe);
+    let legacy_key = crate::storage::legacy_key(owner.id, token, &safe);
+    let bytes = state
+        .storage
+        .get_local_with_legacy(&key, &legacy_key)
+        .await
+        .map_err(|_| ApiError::not_found_file())?;
     let mime = mime_guess::from_path(&safe).first_or_octet_stream();
     let mut response = bytes.into_response();
     response.headers_mut().insert(
         header::CONTENT_TYPE,
-        HeaderValue::from_str(mime.as_ref()).unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream")),
+        HeaderValue::from_str(mime.as_ref())
+            .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream")),
     );
-    response.headers_mut().insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    response.headers_mut().insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
     response.headers_mut().insert(
         header::CACHE_CONTROL,
-        HeaderValue::from_str(&format!("public, max-age={}", state.file_cache_max_age_seconds))
-            .expect("valid file cache-control header"),
+        HeaderValue::from_str(&format!(
+            "public, max-age={}",
+            state.file_cache_max_age_seconds
+        ))
+        .expect("valid file cache-control header"),
     );
     Ok(response)
 }
 
 fn sanitize_filename(value: &str) -> String {
-    let name = std::path::Path::new(value).file_name().and_then(|v| v.to_str()).unwrap_or("plik");
-    let clean: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' }).collect();
-    if clean.is_empty() || clean == "." || clean == ".." { "plik".into() } else { clean.chars().take(160).collect() }
+    let name = std::path::Path::new(value)
+        .file_name()
+        .and_then(|v| v.to_str())
+        .unwrap_or("plik");
+    let clean: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if clean.is_empty() || clean == "." || clean == ".." {
+        "plik".into()
+    } else {
+        clean.chars().take(160).collect()
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -835,13 +1109,17 @@ pub async fn create_resource_access_token(
     let slug = payload.slug.trim();
     match kind {
         "workspace" => {
-            let workspace = db::find_workspace(&state.db, slug).await?.ok_or_else(ApiError::not_found_workspace)?;
+            let workspace = db::find_workspace(&state.db, slug)
+                .await?
+                .ok_or_else(ApiError::not_found_workspace)?;
             if !db::verify_workspace_password(&workspace, Some(payload.password.as_str())) {
                 return Err(ApiError::unauthorized());
             }
         }
         "pad" => {
-            let pad = db::find_pad(&state.db, slug).await?.ok_or_else(ApiError::not_found_note)?;
+            let pad = db::find_pad(&state.db, slug)
+                .await?
+                .ok_or_else(ApiError::not_found_note)?;
             if !db::verify_pad_password(&pad, Some(payload.password.as_str())) {
                 return Err(ApiError::unauthorized());
             }
@@ -852,15 +1130,19 @@ pub async fn create_resource_access_token(
     let mut bytes = [0u8; 32];
     OsRng.fill_bytes(&mut bytes);
     let token = hex::encode(bytes);
-    let expires_at = (Utc::now() + Duration::days(state.anonymous_access_token_ttl_days)).to_rfc3339();
-    sqlx::query(queries::get(state.db.kind(), "INSERT INTO resource_access_tokens (token_hash, resource_kind, resource_slug, expires_at) VALUES (?, ?, ?, ?)"))
+    let expires_at =
+        (Utc::now() + Duration::days(state.anonymous_access_token_ttl_days)).to_rfc3339();
+    sqlx::query(queries::get(state.db.kind(), queries::RESOURCE_ACCESS_TOKENS_INSERT))
         .bind(hash_access_token(&token))
         .bind(kind)
         .bind(slug)
         .bind(&expires_at)
         .execute(state.db.pool())
         .await?;
-    Ok(Json(AccessTokenResponse { access_token: token, expires_at }))
+    Ok(Json(AccessTokenResponse {
+        access_token: token,
+        expires_at,
+    }))
 }
 
 pub async fn verify_resource_access_token(
@@ -872,10 +1154,14 @@ pub async fn verify_resource_access_token(
     let Some(token) = token.map(str::trim).filter(|value| !value.is_empty()) else {
         return Ok(false);
     };
-    if crate::auth::resource_permission(state, kind, slug, Some(token)).await.map_err(|error| ApiError::forbidden(&error.message))?.is_some() {
+    if crate::auth::resource_permission(state, kind, slug, Some(token))
+        .await
+        .map_err(|error| ApiError::forbidden(&error.message))?
+        .is_some()
+    {
         return Ok(true);
     }
-    let count: i64 = sqlx::query_scalar(queries::get(state.db.kind(), "SELECT COUNT(*) FROM resource_access_tokens WHERE token_hash = ? AND resource_kind = ? AND resource_slug = ? AND expires_at > ?"))
+    let count: i64 = sqlx::query_scalar(queries::get(state.db.kind(), queries::RESOURCE_ACCESS_TOKENS_VALID_COUNT))
         .bind(hash_access_token(token))
         .bind(kind)
         .bind(slug)
@@ -909,7 +1195,10 @@ impl ApiError {
         }
     }
     fn not_found_file() -> Self {
-        Self { status: StatusCode::NOT_FOUND, message: "File not found".into() }
+        Self {
+            status: StatusCode::NOT_FOUND,
+            message: "File not found".into(),
+        }
     }
     fn unauthorized() -> Self {
         Self {
@@ -918,7 +1207,10 @@ impl ApiError {
         }
     }
     fn forbidden(message: &str) -> Self {
-        Self { status: StatusCode::FORBIDDEN, message: message.into() }
+        Self {
+            status: StatusCode::FORBIDDEN,
+            message: message.into(),
+        }
     }
     fn not_found_workspace() -> Self {
         Self {
@@ -955,6 +1247,10 @@ impl From<sqlx::Error> for ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (self.status, Json(serde_json::json!({"error": self.message}))).into_response()
+        (
+            self.status,
+            Json(serde_json::json!({"error": self.message})),
+        )
+            .into_response()
     }
 }
