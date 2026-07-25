@@ -15,6 +15,7 @@ const MODULES: &[&str] = &[
     "logger",
     "markdown",
     "modal",
+    "note-files",
     "session",
     "socket",
     "url-state",

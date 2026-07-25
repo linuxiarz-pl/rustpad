@@ -41,6 +41,15 @@
                         data-format="number" title="Numbered list · Ctrl/Cmd+Shift+7">1. List</button><button
                         data-format="task" title="Task list · Ctrl/Cmd+Shift+9">☑ Task</button><button
                         data-format="quote">Quote</button><button data-format="link">Link</button>
+                    <details id="emoji-picker" class="emoji-picker">
+                        <summary title="Insert emoji" aria-label="Insert emoji">😀 Emoji</summary>
+                        <div class="emoji-picker-panel">
+                            <input id="emoji-search" class="emoji-search" type="search" placeholder="Search emoji…" autocomplete="off" aria-label="Search emoji">
+                            <div id="emoji-categories" class="emoji-categories" aria-label="Emoji categories"></div>
+                            <div id="emoji-grid" class="emoji-grid" role="listbox" aria-label="Emoji"></div>
+                            <p id="emoji-empty" class="emoji-empty" hidden>No emoji found.</p>
+                        </div>
+                    </details>
                     <details class="markdown-more">
                         <summary title="Extended Markdown">More</summary>
                         <div class="markdown-more-menu"><button type="button" data-format="details">Collapsible
@@ -76,7 +85,8 @@
                             <option value="22">22</option>
                         </select></label></div><button id="upload-button"
                     class="toolbar-action">Image/file</button><input id="file-input" type="file" hidden><label
-                    class="line-toggle"><input id="line-numbers-toggle" type="checkbox" checked> Lines</label><label
+                    class="line-toggle"><input id="line-numbers-toggle" type="checkbox" checked> Editor lines</label><label
+                    class="line-toggle"><input id="preview-line-numbers-toggle" type="checkbox"> Preview lines</label><label
                     class="line-toggle"><input id="compact-toggle" type="checkbox" checked> Compact</label>
                 <div class="toolbar-fill"></div><button id="mode-toggle" class="markdown-toggle active"
                     aria-pressed="true">Markdown</button>
