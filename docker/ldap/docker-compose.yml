@@ -5,9 +5,9 @@ services:
     restart: unless-stopped
     environment:
       LDAP_ORGANISATION: RustPad Test
-      LDAP_DOMAIN: example.org
+      LDAP_DOMAIN: organization.local
       LDAP_ADMIN_PASSWORD: admin
-      LDAP_CONFIG_PASSWORD: config
+      LDAP_CONFIG_PASSWORD: admin
       LDAP_TLS: "false"
     ports:
       - "12389:389"
