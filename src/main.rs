@@ -43,6 +43,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         anonymous_access_token_ttl_days = config.anonymous_access_token_ttl_days,
         user_session_ttl_days = config.user_session_ttl_days,
         smtp_configured = config.smtp.is_some(),
+        authorization_type = config.authorization_type.as_str(),
         asset_version = %config.asset_version,
         "configuration loaded"
     );
@@ -73,12 +74,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         config.upload_max_size_bytes,
         config.file_cache_max_age_seconds,
         config.smtp.clone(),
-        config.registration_enabled,
+        config.registration_enabled && config.ldap.is_none(),
         config.account_confirmation_required,
         config.share_confirmation_required,
         config.frontend_log_level.clone(),
         config.anonymous_access_token_ttl_days,
         config.user_session_ttl_days,
+        config.ldap.clone(),
     ));
     let app = app::router(
         state,

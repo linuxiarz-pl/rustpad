@@ -1,0 +1,28 @@
+services:
+  ldap:
+    image: osixia/openldap:1.5.0
+    container_name: rustpad-test-ldap
+    restart: unless-stopped
+    environment:
+      LDAP_ORGANISATION: RustPad Test
+      LDAP_DOMAIN: organization.local
+      LDAP_ADMIN_PASSWORD: admin
+      LDAP_CONFIG_PASSWORD: admin
+      LDAP_TLS: "false"
+    ports:
+      - "12389:389"
+    volumes:
+      - ./bootstrap:/container/service/slapd/assets/config/bootstrap/ldif/custom:ro
+    command: --copy-service
+
+  ldap-admin:
+    image: osixia/phpldapadmin:0.9.0
+    container_name: rustpad-test-ldap-admin
+    restart: unless-stopped
+    environment:
+      PHPLDAPADMIN_LDAP_HOSTS: ldap
+      PHPLDAPADMIN_HTTPS: "false"
+    ports:
+      - "12390:80"
+    depends_on:
+      - ldap

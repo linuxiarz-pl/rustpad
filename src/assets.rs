@@ -27,12 +27,13 @@ pub fn render_html(
     template: &str,
     asset_version: &str,
     registration_enabled: bool,
+    external_auth: bool,
     frontend_log_level: &str,
     upload_max_size_bytes: usize,
     entrypoint: &str,
 ) -> Response {
     let urls = AssetUrls::new(asset_version);
-    let frontend_config = frontend_config(frontend_log_level, upload_max_size_bytes);
+    let frontend_config = frontend_config(frontend_log_level, upload_max_size_bytes, external_auth);
     let html = template
         .replace("__APP_STYLESHEET__", &urls.stylesheet("styles"))
         .replace("__APP_IMPORT_MAP__", &urls.import_map())
@@ -59,11 +60,16 @@ pub fn stylesheet_tag(asset_version: &str, name: &str) -> String {
     AssetUrls::new(asset_version).stylesheet(name)
 }
 
-fn frontend_config(frontend_log_level: &str, upload_max_size_bytes: usize) -> String {
+fn frontend_config(
+    frontend_log_level: &str,
+    upload_max_size_bytes: usize,
+    external_auth: bool,
+) -> String {
     format!(
-        r#"<script>window.__RUSTPAD_CONFIG__=Object.freeze({{frontendLogLevel:"{}",uploadMaxSizeBytes:{}}});</script>"#,
+        r#"<script>window.__RUSTPAD_CONFIG__=Object.freeze({{frontendLogLevel:"{}",uploadMaxSizeBytes:{},externalAuth:{}}});</script>"#,
         escape_js_string(frontend_log_level),
         upload_max_size_bytes,
+        external_auth,
     )
 }
 

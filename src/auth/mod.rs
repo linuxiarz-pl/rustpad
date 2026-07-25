@@ -1,3 +1,6 @@
+pub(crate) mod ldap;
+mod local;
+
 use argon2::{
     Argon2,
     password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
@@ -161,6 +164,11 @@ pub async fn identity(
     State(state): State<SharedState>,
     Json(req): Json<IdentityRequest>,
 ) -> Result<Json<IdentityResponse>, AuthError> {
+    if state.ldap.is_some() && req.session_token.is_none() {
+        return Err(AuthError::unauthorized(
+            "Log in with your organization account.",
+        ));
+    }
     let nickname = validate_nickname(&req.nickname)?;
     debug!(nickname = %nickname, has_session = req.session_token.is_some(), "identity check requested");
     match find_user_by_nickname(&state, &nickname).await? {
@@ -196,6 +204,11 @@ pub async fn register(
     State(state): State<SharedState>,
     Json(req): Json<RegisterRequest>,
 ) -> Result<(StatusCode, Json<RegisterResponse>), AuthError> {
+    if state.ldap.is_some() {
+        return Err(AuthError::forbidden(
+            "Local registration is disabled while LDAP authentication is enabled.",
+        ));
+    }
     if !state.registration_enabled {
         warn!("registration attempt rejected because registration is disabled");
         return Err(AuthError::forbidden("Registration is disabled."));
@@ -324,25 +337,15 @@ pub async fn login(
     State(state): State<SharedState>,
     Json(req): Json<LoginRequest>,
 ) -> Result<Json<SessionResponse>, AuthError> {
-    let email = validate_email(&req.email)?;
-    debug!(email_domain = %email_domain(&email), "login requested");
-    let user = find_user_by_email(&state, &email)
-        .await?
-        .ok_or_else(|| AuthError::unauthorized("Invalid e-mail address or password."))?;
-    if !verify_password(&user.password_hash, &req.password) {
-        warn!(user_id = user.id, "login rejected: invalid password");
-        return Err(AuthError::unauthorized(
-            "Invalid e-mail address or password.",
-        ));
+    if state.ldap.is_some() {
+        ldap::login(&state, &req.email, &req.password)
+            .await
+            .map(Json)
+    } else {
+        local::login(&state, &req.email, &req.password)
+            .await
+            .map(Json)
     }
-    if state.account_confirmation_required && user.confirmed_at.is_none() {
-        return Err(AuthError::forbidden(
-            "Confirm the account using the link sent by e-mail before logging in.",
-        ));
-    }
-    let session = create_session(&state, &user).await?;
-    info!(user_id = user.id, nickname = %user.nickname, "login successful");
-    Ok(Json(session))
 }
 
 pub async fn confirm_account(
@@ -1265,6 +1268,22 @@ async fn find_user_by_nickname(
     .await
     .map_err(AuthError::database)
 }
+async fn find_user_by_external_id(
+    state: &SharedState,
+    provider: &str,
+    external_id: &str,
+) -> Result<Option<User>, AuthError> {
+    sqlx::query_as::<_, User>(queries::get(
+        state.db.kind(),
+        queries::AUTH_USER_BY_EXTERNAL_ID,
+    ))
+    .bind(provider)
+    .bind(external_id)
+    .fetch_optional(state.db.pool())
+    .await
+    .map_err(AuthError::database)
+}
+
 async fn find_user_by_email(state: &SharedState, email: &str) -> Result<Option<User>, AuthError> {
     sqlx::query_as::<_, User>(queries::get(state.db.kind(), queries::AUTH_USER_BY_EMAIL))
         .bind(normalize(email))

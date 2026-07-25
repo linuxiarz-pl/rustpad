@@ -157,3 +157,94 @@ docker compose --profile s3 up -d --build
 ```
 
 Garage runs as a separate Compose service. Existing PostgreSQL and MySQL profiles remain unchanged. The included single-node setup is intended for local or self-hosted development without redundancy. Production Garage deployments should use a properly designed multi-node configuration.
+
+## Authentication: local, LDAP, LDAPS, or Active Directory
+
+Choose exactly one authentication backend:
+
+```env
+AUTHORIZATION_TYPE=local
+```
+
+Supported values:
+
+- `local` - built-in registration and password login
+- `ldap` - OpenLDAP-compatible directory
+- `ad` - Microsoft Active Directory defaults
+
+For `ldap` and `ad`, RustPad searches the directory with the service account, validates the password by binding as the user, and automatically provisions a local account. Existing sessions, ownership, sharing, and other account functions continue to use the existing `users` table. Local registration and guest nickname access are disabled.
+
+The nickname is generated as `LDAP_ORGANIZATION/displayName`, for example `example/Mateusz Testowy`. Directory accounts are stored using a stable `entryUUID` (LDAP) or `objectGUID` (AD), while e-mail, nickname, and DN are synchronized after every successful login.
+
+### OpenLDAP
+
+```env
+AUTHORIZATION_TYPE=ldap
+LDAP_URL=ldap://10.87.2.6:389
+LDAP_STARTTLS=false
+LDAP_BIND_DN=cn=admin,dc=example,dc=org
+LDAP_BIND_PASSWORD=admin
+LDAP_BASE_DN=ou=people,dc=example,dc=org
+LDAP_ORGANIZATION=example
+```
+
+In `ldap` mode the defaults are:
+
+```env
+LDAP_USER_FILTER=(uid={username})
+LDAP_USERNAME_ATTRIBUTE=uid
+LDAP_EMAIL_ATTRIBUTE=mail
+LDAP_DISPLAY_NAME_ATTRIBUTE=displayName
+```
+
+### Active Directory
+
+```env
+AUTHORIZATION_TYPE=ad
+LDAP_URL=ldaps://ad.example.org:636
+LDAP_STARTTLS=false
+LDAP_BASE_DN=DC=example,DC=org
+LDAP_BIND_DN=CN=rustpad-bind,OU=Service Accounts,DC=example,DC=org
+LDAP_BIND_PASSWORD=secret
+LDAP_ORGANIZATION=example
+```
+
+In `ad` mode the defaults are:
+
+```env
+LDAP_USER_FILTER=(|(sAMAccountName={username})(userPrincipalName={username}))
+LDAP_USERNAME_ATTRIBUTE=sAMAccountName
+LDAP_EMAIL_ATTRIBUTE=mail
+LDAP_DISPLAY_NAME_ATTRIBUTE=displayName
+```
+
+All LDAP attributes and filters can still be overridden explicitly. By default TLS certificates are verified. For a trusted internal or test server using a self-signed certificate, `LDAP_TLS_VERIFY=false` keeps LDAPS/StartTLS encryption enabled without requiring a custom CA file. Do not disable verification on untrusted networks.
+
+Additional directory options:
+
+```env
+LDAP_EXTERNAL_ID_ATTRIBUTE=entryUUID
+LDAP_EMAIL_REQUIRED=true
+LDAP_LINK_EXISTING_BY_EMAIL=false
+LDAP_TLS_VERIFY=true
+LDAP_CONNECT_TIMEOUT_SECONDS=5
+LDAP_OPERATION_TIMEOUT_SECONDS=10
+```
+
+For Active Directory, the default external identifier is `objectGUID`. Set `LDAP_LINK_EXISTING_BY_EMAIL=true` only during an intentional migration of existing local or legacy LDAP accounts; otherwise an e-mail collision is rejected.
+
+### Test LDAP on 10.87.2.6
+
+```bash
+cd docker/ldap
+docker compose up -d
+```
+
+Test users:
+
+- `mateusz` / `test1234`
+- `anna` / `test1234`
+
+phpLDAPadmin: `http://10.87.2.6:8088`
+
+Administrator: `cn=admin,dc=example,dc=org` / `admin`

@@ -180,6 +180,7 @@ async fn home(State(state): State<SharedState>) -> Response {
         include_str!("../static/home.html"),
         &state.asset_version,
         state.registration_enabled,
+        state.ldap.is_some(),
         &state.frontend_log_level,
         state.upload_max_size_bytes,
         "home",
@@ -195,6 +196,7 @@ async fn pad(State(state): State<SharedState>, Path(slug): Path<String>) -> Resp
                 &html,
                 &state.asset_version,
                 state.registration_enabled,
+                state.ldap.is_some(),
                 &state.frontend_log_level,
                 state.upload_max_size_bytes,
                 "pad",
@@ -222,6 +224,7 @@ async fn public_page(State(state): State<SharedState>, Path(token): Path<String>
             include_str!("../static/public.html"),
             &state.asset_version,
             state.registration_enabled,
+            state.ldap.is_some(),
             &state.frontend_log_level,
             state.upload_max_size_bytes,
             "public",
@@ -254,6 +257,7 @@ async fn workspace(
                 &html,
                 &state.asset_version,
                 state.registration_enabled,
+                state.ldap.is_some(),
                 &state.frontend_log_level,
                 state.upload_max_size_bytes,
                 "workspace",
@@ -308,6 +312,7 @@ async fn note(
                 &html,
                 &state.asset_version,
                 state.registration_enabled,
+                state.ldap.is_some(),
                 &state.frontend_log_level,
                 state.upload_max_size_bytes,
                 "note",
@@ -387,7 +392,10 @@ fn error_response(
     asset_version: &str,
 ) -> Response {
     let html = include_str!("../static/error.html")
-        .replace("__APP_STYLESHEET__", &assets::stylesheet_tag(asset_version, "styles"))
+        .replace(
+            "__APP_STYLESHEET__",
+            &assets::stylesheet_tag(asset_version, "styles"),
+        )
         .replace("__ERROR_CODE__", &escape_html(code))
         .replace("__ERROR_TITLE__", &escape_html(title))
         .replace("__ERROR_MESSAGE__", &escape_html(message))

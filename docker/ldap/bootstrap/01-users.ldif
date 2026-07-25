@@ -1,0 +1,27 @@
+dn: ou=people,dc=organization,dc=local
+objectClass: organizationalUnit
+ou: people
+
+dn: uid=admin,ou=people,dc=organization,dc=local
+objectClass: inetOrgPerson
+objectClass: organizationalPerson
+objectClass: person
+objectClass: top
+uid: admin
+cn: Organization Administrator
+sn: Administrator
+displayName: Organization Administrator
+mail: admin@organization.local
+userPassword: test1234!
+
+dn: uid=user,ou=people,dc=organization,dc=local
+objectClass: inetOrgPerson
+objectClass: organizationalPerson
+objectClass: person
+objectClass: top
+uid: user
+cn: Organization User
+sn: User
+displayName: Organization User
+mail: user@organization.local
+userPassword: test1234!
