@@ -3,7 +3,6 @@ mod app;
 mod assets;
 mod auth;
 mod config;
-mod ldap_auth;
 mod database;
 mod db;
 mod queries;

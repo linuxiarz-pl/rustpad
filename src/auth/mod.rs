@@ -1,3 +1,6 @@
+pub(crate) mod ldap;
+mod local;
+
 use argon2::{
     Argon2,
     password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
@@ -162,7 +165,9 @@ pub async fn identity(
     Json(req): Json<IdentityRequest>,
 ) -> Result<Json<IdentityResponse>, AuthError> {
     if state.ldap.is_some() && req.session_token.is_none() {
-        return Err(AuthError::unauthorized("Log in with your organization account."));
+        return Err(AuthError::unauthorized(
+            "Log in with your organization account.",
+        ));
     }
     let nickname = validate_nickname(&req.nickname)?;
     debug!(nickname = %nickname, has_session = req.session_token.is_some(), "identity check requested");
@@ -200,7 +205,9 @@ pub async fn register(
     Json(req): Json<RegisterRequest>,
 ) -> Result<(StatusCode, Json<RegisterResponse>), AuthError> {
     if state.ldap.is_some() {
-        return Err(AuthError::forbidden("Local registration is disabled while LDAP authentication is enabled."));
+        return Err(AuthError::forbidden(
+            "Local registration is disabled while LDAP authentication is enabled.",
+        ));
     }
     if !state.registration_enabled {
         warn!("registration attempt rejected because registration is disabled");
@@ -330,83 +337,15 @@ pub async fn login(
     State(state): State<SharedState>,
     Json(req): Json<LoginRequest>,
 ) -> Result<Json<SessionResponse>, AuthError> {
-    if let Some(config) = state.ldap.as_ref() {
-        debug!(login = %req.email.trim(), "LDAP login requested");
-        let identity = crate::ldap_auth::authenticate(config, &req.email, &req.password)
+    if state.ldap.is_some() {
+        ldap::login(&state, &req.email, &req.password)
             .await
-            .map_err(|error| {
-                tracing::error!(error = %error, "LDAP authentication error");
-                AuthError::service_unavailable("The organization directory is currently unavailable.")
-            })?
-            .ok_or_else(|| AuthError::unauthorized("Invalid organization login or password."))?;
-        let user = provision_ldap_user(&state, identity).await?;
-        let session = create_session(&state, &user).await?;
-        info!(user_id = user.id, nickname = %user.nickname, "LDAP login successful");
-        return Ok(Json(session));
+            .map(Json)
+    } else {
+        local::login(&state, &req.email, &req.password)
+            .await
+            .map(Json)
     }
-
-    let email = validate_email(&req.email)?;
-    debug!(email_domain = %email_domain(&email), "login requested");
-    let user = find_user_by_email(&state, &email)
-        .await?
-        .ok_or_else(|| AuthError::unauthorized("Invalid e-mail address or password."))?;
-    if !verify_password(&user.password_hash, &req.password) {
-        warn!(user_id = user.id, "login rejected: invalid password");
-        return Err(AuthError::unauthorized("Invalid e-mail address or password."));
-    }
-    if state.account_confirmation_required && user.confirmed_at.is_none() {
-        return Err(AuthError::forbidden(
-            "Confirm the account using the link sent by e-mail before logging in.",
-        ));
-    }
-    let session = create_session(&state, &user).await?;
-    info!(user_id = user.id, nickname = %user.nickname, "login successful");
-    Ok(Json(session))
-}
-
-async fn provision_ldap_user(
-    state: &SharedState,
-    identity: crate::ldap_auth::LdapIdentity,
-) -> Result<User, AuthError> {
-    let email = validate_email(&identity.email)?;
-    if let Some(user) = find_user_by_email(state, &email).await? {
-        return Ok(user);
-    }
-
-    let base = truncate_nickname(&identity.nickname);
-    let mut nickname = base.clone();
-    let mut suffix = 1usize;
-    while find_user_by_nickname(state, &nickname).await?.is_some() {
-        suffix += 1;
-        let marker = format!("-{suffix}");
-        nickname = format!("{}{}", truncate_to_chars(&base, MAX_NICKNAME - marker.chars().count()), marker);
-    }
-    let password_hash = hash_password(&random_token())?;
-    let confirmed_at = Utc::now().to_rfc3339();
-    sqlx::query(queries::get(state.db.kind(), queries::AUTH_INSERT_USER))
-        .bind(&nickname)
-        .bind(normalize(&nickname))
-        .bind(&email)
-        .bind(normalize(&email))
-        .bind(password_hash)
-        .bind(Some(confirmed_at))
-        .execute(state.db.pool())
-        .await
-        .map_err(AuthError::database)?;
-    info!(ldap_username = %identity.username, nickname = %nickname, "provisioned LDAP user");
-    find_user_by_email(state, &email)
-        .await?
-        .ok_or_else(|| AuthError::internal("Failed to provision the organization account."))
-}
-
-fn truncate_nickname(value: &str) -> String {
-    let value = value.trim();
-    let value = if value.is_empty() { "ldap-user" } else { value };
-    truncate_to_chars(value, MAX_NICKNAME)
-}
-
-fn truncate_to_chars(value: &str, max: usize) -> String {
-    value.chars().take(max).collect()
 }
 
 pub async fn confirm_account(
@@ -1329,6 +1268,22 @@ async fn find_user_by_nickname(
     .await
     .map_err(AuthError::database)
 }
+async fn find_user_by_external_id(
+    state: &SharedState,
+    provider: &str,
+    external_id: &str,
+) -> Result<Option<User>, AuthError> {
+    sqlx::query_as::<_, User>(queries::get(
+        state.db.kind(),
+        queries::AUTH_USER_BY_EXTERNAL_ID,
+    ))
+    .bind(provider)
+    .bind(external_id)
+    .fetch_optional(state.db.pool())
+    .await
+    .map_err(AuthError::database)
+}
+
 async fn find_user_by_email(state: &SharedState, email: &str) -> Result<Option<User>, AuthError> {
     sqlx::query_as::<_, User>(queries::get(state.db.kind(), queries::AUTH_USER_BY_EMAIL))
         .bind(normalize(email))
