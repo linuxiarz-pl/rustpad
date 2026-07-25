@@ -33,10 +33,10 @@ export function bindIdentityDialog({ dialog, onIdentity, initialMode = "login" }
 
     title.textContent = resetting ? "Reset password" : registering ? "Register nickname" : "Log in";
     copy.textContent = resetting
-      ? "Enter the e-mail address assigned to your account."
+      ? "Enter the e-mail address assigned to your local account."
       : registering
         ? "Reserve your nickname with an e-mail address and password."
-        : "Use the e-mail address and password assigned to your account.";
+        : "Use your e-mail address or organization login and password.";
 
     nickname.closest("label").hidden = !registering;
     nickname.disabled = !registering;
@@ -197,7 +197,7 @@ function bindLegacyIdentityDialog({ dialog, onIdentity }) {
   dialog.querySelector("#show-reset")?.addEventListener("click", async () => {
     const value = email.value.trim() || await askInput({
       title: "Reset password",
-      message: "Enter the e-mail address assigned to your account.",
+      message: "Enter the e-mail address assigned to your local account.",
       label: "E-mail",
       type: "email",
       autocomplete: "off",

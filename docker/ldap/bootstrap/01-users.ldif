@@ -1,0 +1,27 @@
+dn: ou=people,dc=example,dc=org
+objectClass: organizationalUnit
+ou: people
+
+dn: uid=mateusz,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+objectClass: organizationalPerson
+objectClass: person
+objectClass: top
+uid: mateusz
+cn: Mateusz Testowy
+sn: Testowy
+displayName: Mateusz Testowy
+mail: mateusz@example.org
+userPassword: test1234
+
+dn: uid=anna,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+objectClass: organizationalPerson
+objectClass: person
+objectClass: top
+uid: anna
+cn: Anna Testowa
+sn: Testowa
+displayName: Anna Testowa
+mail: anna@example.org
+userPassword: test1234
