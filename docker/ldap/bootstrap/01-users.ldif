@@ -1,27 +1,15 @@
-dn: ou=people,dc=example,dc=org
+dn: ou=people,dc=organization,dc=local
 objectClass: organizationalUnit
 ou: people
 
-dn: uid=mateusz,ou=people,dc=example,dc=org
+dn: uid=admin,ou=people,dc=organization,dc=local
 objectClass: inetOrgPerson
 objectClass: organizationalPerson
 objectClass: person
 objectClass: top
-uid: mateusz
-cn: Mateusz Testowy
-sn: Testowy
-displayName: Mateusz Testowy
-mail: mateusz@example.org
-userPassword: test1234
-
-dn: uid=anna,ou=people,dc=example,dc=org
-objectClass: inetOrgPerson
-objectClass: organizationalPerson
-objectClass: person
-objectClass: top
-uid: anna
-cn: Anna Testowa
-sn: Testowa
-displayName: Anna Testowa
-mail: anna@example.org
-userPassword: test1234
+uid: admin
+cn: Organization Administrator
+sn: Administrator
+displayName: Organization Administrator
+mail: admin@organization.local
+userPassword: test1234!

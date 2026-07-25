@@ -53,12 +53,25 @@ pub async fn authenticate(
         config.email_attribute.as_str(),
         config.display_name_attribute.as_str(),
     ];
-    let (entries, _) = ldap
-        .search(&config.base_dn, Scope::Subtree, &filter, attributes)
+    let (mut entries, _) = ldap
+        .search(&config.base_dn, Scope::Subtree, &filter, attributes.clone())
         .await
         .map_err(|error| format!("LDAP search failed: {error}"))?
         .success()
         .map_err(|error| format!("LDAP search rejected: {error}"))?;
+
+    // Allow users to sign in with their directory e-mail even when the configured
+    // primary filter searches by uid/sAMAccountName only.
+    if entries.is_empty() && login.trim().contains('@') {
+        let email_filter = format!("({}={})", config.email_attribute, escaped);
+        let (email_entries, _) = ldap
+            .search(&config.base_dn, Scope::Subtree, &email_filter, attributes)
+            .await
+            .map_err(|error| format!("LDAP e-mail search failed: {error}"))?
+            .success()
+            .map_err(|error| format!("LDAP e-mail search rejected: {error}"))?;
+        entries = email_entries;
+    }
 
     if entries.len() != 1 {
         let _ = ldap.unbind().await;

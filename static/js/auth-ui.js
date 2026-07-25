@@ -24,6 +24,7 @@ export function bindIdentityDialog({ dialog, onIdentity, initialMode = "login" }
   const resetButton = dialog.querySelector("#show-reset");
   const backButton = dialog.querySelector("#reset-back");
   const registrationEnabled = document.body.dataset.registrationEnabled === "true";
+  const externalAuth = window.__RUSTPAD_CONFIG__?.externalAuth === true;
   let mode = initialMode;
 
   const setMode = (nextMode) => {
@@ -47,9 +48,12 @@ export function bindIdentityDialog({ dialog, onIdentity, initialMode = "login" }
     submit.textContent = resetting ? "Send reset link" : registering ? "Create account" : "Log in";
     switchMode.hidden = resetting || !registrationEnabled;
     switchMode.textContent = registering ? "Already registered? Log in" : "Create an account";
-    resetButton.hidden = resetting || registering;
+    resetButton.hidden = resetting || registering || externalAuth;
     backButton.hidden = !resetting;
     const loginMode = mode === "login";
+    email.type = externalAuth && loginMode ? "text" : "email";
+    if (externalAuth && loginMode) password.removeAttribute("minlength");
+    else password.minLength = 8;
     form.autocomplete = loginMode ? "on" : "off";
     nickname.autocomplete = "off";
     nickname.dataset.bwignore = "true";
@@ -143,6 +147,7 @@ function bindLegacyIdentityDialog({ dialog, onIdentity }) {
   const backButton = dialog.querySelector("#auth-back");
   const logoutButton = dialog.querySelector("#logout-account");
   const registrationEnabled = document.body.dataset.registrationEnabled === "true";
+  const externalAuth = window.__RUSTPAD_CONFIG__?.externalAuth === true;
   let mode = "login";
 
   const updateActions = () => {
@@ -170,6 +175,9 @@ function bindLegacyIdentityDialog({ dialog, onIdentity }) {
     modeTitle.textContent = mode === "register" ? "Register nickname" : "Log in";
     authSubmit.textContent = mode === "register" ? "Register and continue" : "Log in and continue";
     const loginMode = mode === "login";
+    email.type = externalAuth && loginMode ? "text" : "email";
+    if (externalAuth && loginMode) password.removeAttribute("minlength");
+    else password.minLength = 8;
     form.autocomplete = loginMode ? "on" : "off";
     nickname.autocomplete = "off";
     nickname.dataset.bwignore = "true";
@@ -194,7 +202,9 @@ function bindLegacyIdentityDialog({ dialog, onIdentity }) {
   dialog.addEventListener("close", collapse);
   dialog.addEventListener("cancel", collapse);
 
-  dialog.querySelector("#show-reset")?.addEventListener("click", async () => {
+  const legacyResetButton = dialog.querySelector("#show-reset");
+  if (legacyResetButton) legacyResetButton.hidden = externalAuth;
+  legacyResetButton?.addEventListener("click", async () => {
     const value = email.value.trim() || await askInput({
       title: "Reset password",
       message: "Enter the e-mail address assigned to your local account.",
