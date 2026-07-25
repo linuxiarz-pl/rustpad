@@ -22,6 +22,7 @@ enum ClientMessage {
         access_token: Option<String>,
         nickname: Option<String>,
         session_token: Option<String>,
+        guest_id: Option<String>,
         color: Option<String>,
     },
     Update {
@@ -103,28 +104,31 @@ async fn handle_socket(
         let _ = send_error(&mut socket, "Note not found").await;
         return;
     };
-    let (password, access_token, nickname, session_token, color) = match socket.recv().await {
-        Some(Ok(Message::Text(text))) => match serde_json::from_str::<ClientMessage>(&text) {
-            Ok(ClientMessage::Authenticate {
-                password,
-                access_token,
-                nickname,
-                session_token,
-                color,
-            }) => (
-                password,
-                access_token,
-                clean_nickname(nickname),
-                session_token,
-                clean_color(color),
-            ),
-            _ => {
-                let _ = send_error(&mut socket, "Wymagane uwierzytelnienie").await;
-                return;
-            }
-        },
-        _ => return,
-    };
+    let (password, access_token, nickname, session_token, guest_id, color) =
+        match socket.recv().await {
+            Some(Ok(Message::Text(text))) => match serde_json::from_str::<ClientMessage>(&text) {
+                Ok(ClientMessage::Authenticate {
+                    password,
+                    access_token,
+                    nickname,
+                    session_token,
+                    guest_id,
+                    color,
+                }) => (
+                    password,
+                    access_token,
+                    clean_nickname(nickname),
+                    session_token,
+                    clean_guest_id(guest_id),
+                    clean_color(color),
+                ),
+                _ => {
+                    let _ = send_error(&mut socket, "Wymagane uwierzytelnienie").await;
+                    return;
+                }
+            },
+            _ => return,
+        };
     let nickname = match auth::authorize_nickname(&state, nickname, session_token.clone()).await {
         Ok(value) => value,
         Err(message) => {
@@ -138,7 +142,11 @@ async fn handle_socket(
             .ok()
             .flatten()
             .map(|user| format!("user:{}", user.id)),
-        None => None,
+        None => guest_id.as_ref().and_then(|id| {
+            nickname
+                .as_ref()
+                .map(|name| format!("guest:{id}:{}", name.to_lowercase()))
+        }),
     };
     let permission = auth::resource_permission(
         &state,
@@ -233,6 +241,15 @@ fn clean_nickname(value: Option<String>) -> Option<String> {
     value
         .map(|v| v.trim().chars().take(40).collect::<String>())
         .filter(|v| !v.is_empty())
+}
+fn clean_guest_id(value: Option<String>) -> Option<String> {
+    value
+        .map(|v| v.trim().chars().take(64).collect::<String>())
+        .filter(|v| {
+            v.len() >= 16
+                && v.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        })
 }
 fn clean_color(value: Option<String>) -> Option<String> {
     value.map(|v| v.trim().to_ascii_lowercase()).filter(|v| {
@@ -331,34 +348,37 @@ async fn handle_pad_socket(mut socket: WebSocket, state: SharedState, slug: Stri
         .await;
         return;
     };
-    let (password, access_token, nickname, session_token, color) = match socket.recv().await {
-        Some(Ok(Message::Text(text))) => match serde_json::from_str::<ClientMessage>(&text) {
-            Ok(ClientMessage::Authenticate {
-                password,
-                access_token,
-                nickname,
-                session_token,
-                color,
-            }) => (
-                password,
-                access_token,
-                clean_nickname(nickname),
-                session_token,
-                clean_color(color),
-            ),
-            _ => {
-                let _ = send_pad(
-                    &mut socket,
-                    &PadServerMessage::Error {
-                        message: "Wymagane uwierzytelnienie".into(),
-                    },
-                )
-                .await;
-                return;
-            }
-        },
-        _ => return,
-    };
+    let (password, access_token, nickname, session_token, guest_id, color) =
+        match socket.recv().await {
+            Some(Ok(Message::Text(text))) => match serde_json::from_str::<ClientMessage>(&text) {
+                Ok(ClientMessage::Authenticate {
+                    password,
+                    access_token,
+                    nickname,
+                    session_token,
+                    guest_id,
+                    color,
+                }) => (
+                    password,
+                    access_token,
+                    clean_nickname(nickname),
+                    session_token,
+                    clean_guest_id(guest_id),
+                    clean_color(color),
+                ),
+                _ => {
+                    let _ = send_pad(
+                        &mut socket,
+                        &PadServerMessage::Error {
+                            message: "Wymagane uwierzytelnienie".into(),
+                        },
+                    )
+                    .await;
+                    return;
+                }
+            },
+            _ => return,
+        };
     let nickname = match auth::authorize_nickname(&state, nickname, session_token.clone()).await {
         Ok(value) => value,
         Err(message) => {
@@ -372,7 +392,11 @@ async fn handle_pad_socket(mut socket: WebSocket, state: SharedState, slug: Stri
             .ok()
             .flatten()
             .map(|user| format!("user:{}", user.id)),
-        None => None,
+        None => guest_id.as_ref().and_then(|id| {
+            nickname
+                .as_ref()
+                .map(|name| format!("guest:{id}:{}", name.to_lowercase()))
+        }),
     };
     let permission = auth::resource_permission(
         &state,

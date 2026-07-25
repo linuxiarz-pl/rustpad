@@ -1,6 +1,6 @@
 import { api } from "@rustpad/api";
 import * as sessionStore from "@rustpad/session";
-import { askInput, showMessage } from "./modal.js";
+import { askInput, showMessage } from "@rustpad/modal";
 
 const { getAuthToken, setAuthSession, setNickname } = sessionStore;
 const clearAuthSession = sessionStore.clearAuthSession || (() => {

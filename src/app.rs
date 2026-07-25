@@ -8,7 +8,7 @@ use axum::{
 use tower::{ServiceBuilder, service_fn};
 use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer, trace::TraceLayer};
 
-use crate::{api, auth, db, state::SharedState, websocket};
+use crate::{api, assets, auth, db, state::SharedState, websocket};
 use std::convert::Infallible;
 
 pub fn router(
@@ -176,12 +176,13 @@ async fn health() -> &'static str {
 }
 
 async fn home(State(state): State<SharedState>) -> Response {
-    versioned_html(
+    assets::render_html(
         include_str!("../static/home.html"),
         &state.asset_version,
         state.registration_enabled,
         &state.frontend_log_level,
         state.upload_max_size_bytes,
+        "home",
     )
 }
 
@@ -190,12 +191,13 @@ async fn pad(State(state): State<SharedState>, Path(slug): Path<String>) -> Resp
         Ok(Some(pad)) => {
             let html = include_str!("../static/pad.html")
                 .replace("__PAD_TITLE__", &escape_html(&pad.title));
-            versioned_html(
+            assets::render_html(
                 &html,
                 &state.asset_version,
                 state.registration_enabled,
                 &state.frontend_log_level,
                 state.upload_max_size_bytes,
+                "pad",
             )
         }
         Ok(None) => error_response(
@@ -216,12 +218,13 @@ async fn pad(State(state): State<SharedState>, Path(slug): Path<String>) -> Resp
 
 async fn public_page(State(state): State<SharedState>, Path(token): Path<String>) -> Response {
     match db::find_published_page(&state.db, &token).await {
-        Ok(Some(_)) => versioned_html(
+        Ok(Some(_)) => assets::render_html(
             include_str!("../static/public.html"),
             &state.asset_version,
             state.registration_enabled,
             &state.frontend_log_level,
             state.upload_max_size_bytes,
+            "public",
         ),
         Ok(None) => error_response(
             StatusCode::NOT_FOUND,
@@ -247,12 +250,13 @@ async fn workspace(
         Ok(Some(workspace)) => {
             let html = include_str!("../static/workspace.html")
                 .replace("__WORKSPACE_TITLE__", &escape_html(&workspace.title));
-            versioned_html(
+            assets::render_html(
                 &html,
                 &state.asset_version,
                 state.registration_enabled,
                 &state.frontend_log_level,
                 state.upload_max_size_bytes,
+                "workspace",
             )
         }
         Ok(None) => error_response(
@@ -300,12 +304,13 @@ async fn note(
                 .replace("__NOTE_TITLE__", &escape_html(&note.title))
                 .replace("__WORKSPACE_TITLE__", &escape_html(&workspace.title))
                 .replace("__WORKSPACE_SLUG__", &escape_html(&workspace_slug));
-            versioned_html(
+            assets::render_html(
                 &html,
                 &state.asset_version,
                 state.registration_enabled,
                 &state.frontend_log_level,
                 state.upload_max_size_bytes,
+                "note",
             )
         }
         Ok(None) => error_response(
@@ -382,7 +387,7 @@ fn error_response(
     asset_version: &str,
 ) -> Response {
     let html = include_str!("../static/error.html")
-        .replace("__ASSET_VERSION__", &escape_html(asset_version))
+        .replace("__APP_STYLESHEET__", &assets::stylesheet_tag(asset_version, "styles"))
         .replace("__ERROR_CODE__", &escape_html(code))
         .replace("__ERROR_TITLE__", &escape_html(title))
         .replace("__ERROR_MESSAGE__", &escape_html(message))
@@ -392,41 +397,6 @@ fn error_response(
     let mut response = (status, Html(html)).into_response();
     no_store(&mut response);
     response
-}
-
-fn versioned_html(
-    template: &str,
-    asset_version: &str,
-    registration_enabled: bool,
-    frontend_log_level: &str,
-    upload_max_size_bytes: usize,
-) -> Response {
-    let frontend_config = format!(
-        r#"<script>window.__RUSTPAD_CONFIG__=Object.freeze({{frontendLogLevel:"{}",uploadMaxSizeBytes:{}}});</script>"#,
-        escape_js_string(frontend_log_level),
-        upload_max_size_bytes,
-    );
-    let html = template
-        .replace("__ASSET_VERSION__", asset_version)
-        .replace(
-            "__REGISTRATION_ENABLED__",
-            if registration_enabled {
-                "true"
-            } else {
-                "false"
-            },
-        )
-        .replace("</head>", &format!("{frontend_config}</head>"));
-    let mut response = Html(html).into_response();
-    no_store(&mut response);
-    response
-}
-
-fn escape_js_string(value: &str) -> String {
-    value
-        .replace('\\', "\\\\")
-        .replace('"', "\\\"")
-        .replace('<', "\\u003c")
 }
 
 fn no_store(response: &mut Response) {

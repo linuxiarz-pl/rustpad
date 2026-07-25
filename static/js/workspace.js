@@ -1,17 +1,17 @@
-import { installGlobalDiagnostics, logInfo } from "./logger.js";
+import { installGlobalDiagnostics, logInfo } from "@rustpad/logger";
 installGlobalDiagnostics();
 
 import { api } from "@rustpad/api";
 import { copyText } from "@rustpad/clipboard";
 import { getNickname, getAccessToken, getAuthToken, setAccessToken } from "@rustpad/session";
-import { askConfirm } from "./modal.js";
+import { askConfirm } from "@rustpad/modal";
 
 const parts = location.pathname.split("/").filter(Boolean);
 const slug = parts[1];
 let info;
-const shareToken=new URLSearchParams(location.search).get("share");
-let accessToken=shareToken||getAuthToken()||getAccessToken("workspace",slug);
-if(shareToken)setAccessToken("workspace",slug,shareToken);
+const shareToken = new URLSearchParams(location.search).get("share");
+let accessToken = shareToken || getAuthToken() || getAccessToken("workspace", slug);
+if (shareToken) setAccessToken("workspace", slug, shareToken);
 const dialog = document.querySelector("#password-dialog");
 const notesList = document.querySelector("#notes-list");
 const notesViewKey = `rustpad:workspace:${slug}:notes-view`;

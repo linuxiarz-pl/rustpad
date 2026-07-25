@@ -1,5 +1,6 @@
 mod api;
 mod app;
+mod assets;
 mod auth;
 mod config;
 mod database;

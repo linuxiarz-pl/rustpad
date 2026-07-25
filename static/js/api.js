@@ -1,4 +1,4 @@
-import { logDebug, logError, logWarn } from "./logger.js";
+import { logDebug, logError, logWarn } from "@rustpad/logger";
 
 function formatBytes(bytes) {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(bytes % (1024 * 1024) ? 1 : 0)} MB`;

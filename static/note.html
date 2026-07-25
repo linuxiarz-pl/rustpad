@@ -6,10 +6,9 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="dark">
     <title>__NOTE_TITLE__ · RustPad</title>
-    <link rel="stylesheet" href="/assets/css/styles.css?v=__ASSET_VERSION__">
-    <script
-        type="importmap">{"imports":{"@rustpad/api":"/assets/js/api.js?v=__ASSET_VERSION__","@rustpad/clipboard":"/assets/js/clipboard.js?v=__ASSET_VERSION__","@rustpad/editor-format":"/assets/js/editor-format.js?v=__ASSET_VERSION__","@rustpad/markdown":"/assets/js/markdown.js?v=__ASSET_VERSION__","@rustpad/session":"/assets/js/session.js?v=__ASSET_VERSION__","@rustpad/socket":"/assets/js/socket.js?v=__ASSET_VERSION__","@rustpad/url-state":"/assets/js/url-state.js?v=__ASSET_VERSION__"}}</script>
-    <script type="module" src="/assets/js/note.js?v=__ASSET_VERSION__"></script>
+    __APP_STYLESHEET__
+    __APP_IMPORT_MAP__
+    __APP_ENTRYPOINT__
 </head>
 
 <body class="pad-page" data-registration-enabled="__REGISTRATION_ENABLED__">
@@ -43,6 +42,15 @@
                         data-format="number" title="Numbered list · Ctrl/Cmd+Shift+7">1. List</button><button
                         data-format="task" title="Task list · Ctrl/Cmd+Shift+9">☑ Task</button><button
                         data-format="quote">Quote</button><button data-format="link">Link</button>
+                    <details id="emoji-picker" class="emoji-picker">
+                        <summary title="Insert emoji" aria-label="Insert emoji">😀 Emoji</summary>
+                        <div class="emoji-picker-panel">
+                            <input id="emoji-search" class="emoji-search" type="search" placeholder="Search emoji…" autocomplete="off" aria-label="Search emoji">
+                            <div id="emoji-categories" class="emoji-categories" aria-label="Emoji categories"></div>
+                            <div id="emoji-grid" class="emoji-grid" role="listbox" aria-label="Emoji"></div>
+                            <p id="emoji-empty" class="emoji-empty" hidden>No emoji found.</p>
+                        </div>
+                    </details>
                     <details class="markdown-more">
                         <summary title="Extended Markdown">More</summary>
                         <div class="markdown-more-menu"><button type="button" data-format="details">Collapsible
