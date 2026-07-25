@@ -15,7 +15,7 @@ import { askConfirm } from "@rustpad/modal";
 import { currentShareUrl, readEditorState, writeEditorState } from "@rustpad/url-state";
 
 const parts = location.pathname.split("/").filter(Boolean), workspaceSlug = parts[1], noteSlug = parts[3];
-const editor = document.querySelector("#editor"), preview = document.querySelector("#preview"), editorWorkspace = document.querySelector("#editor-workspace"), gutter = document.querySelector("#line-gutter"), ownerLabels = document.querySelector("#owner-labels"), authorshipLayer = document.querySelector("#authorship-layer"), documentOwnerBadge = document.querySelector("#document-owner-badge");
+const editor = document.querySelector("#editor"), preview = document.querySelector("#preview"), editorWorkspace = document.querySelector("#editor-workspace"), gutter = document.querySelector("#line-gutter"), ownerLabels = document.querySelector("#owner-labels"), authorshipLayer = document.querySelector("#authorship-layer");
 const modeToggle = document.querySelector("#mode-toggle"), passwordDialog = document.querySelector("#password-dialog"), identityDialog = document.querySelector("#identity-dialog");
 const roomDetails = document.querySelector("#room-details"), roomUsers = document.querySelector("#room-users"), roomCount = document.querySelector("#room-count"), socketLatency = document.querySelector("#socket-latency"), chatMessages = document.querySelector("#chat-messages"), chatForm = document.querySelector("#chat-form"), chatInput = document.querySelector("#chat-input"), chatUnread = document.querySelector("#chat-unread");
 let unreadChat = 0;
@@ -56,29 +56,25 @@ function renderGutter() {
   const showSingleOwner = owners.length === 1;
   const showAuthorship = owners.length > 1;
   const authorsByLine = showAuthorship ? lineAuthors(editor.value, authorship) : [];
-  if (documentOwnerBadge) {
-    documentOwnerBadge.hidden = !showSingleOwner;
-    if (showSingleOwner) {
-      documentOwnerBadge.textContent = ownerName(owners[0]);
-      documentOwnerBadge.style.setProperty("--owner", colorFor(owners[0]));
-    } else {
-      documentOwnerBadge.textContent = "";
-      documentOwnerBadge.style.removeProperty("--owner");
-    }
-  }
   authorshipLayer.hidden = !showAuthorship;
-  ownerLabels.hidden = !showAuthorship;
+  ownerLabels.hidden = !(showSingleOwner || showAuthorship);
   const style = getComputedStyle(editor), lineHeight = parseFloat(style.lineHeight) || 29, paddingTop = parseFloat(style.paddingTop) || 24, paddingBottom = parseFloat(style.paddingBottom) || 24;
   gutter.style.paddingTop = `${paddingTop}px`; gutter.style.paddingBottom = `${paddingBottom}px`; gutter.style.lineHeight = `${lineHeight}px`;
   gutter.innerHTML = lines.map((_, i) => `<div style="height:${lineHeight}px">${i + 1}</div>`).join("");
   ownerLabels.style.setProperty("--editor-line-height", `${lineHeight}px`);
-  ownerLabels.innerHTML = lines.map((_, i) => {
-    const authors = authorsByLine[i] || [];
-    if (!authors.length) return "";
-    const top = paddingTop + i * lineHeight - editor.scrollTop;
-    const badges = authors.map(owner => `<span class="owner-label" style="--owner:${colorFor(owner)}">${escapeHtml(ownerName(owner))}</span>`).join("");
-    return `<span class="owner-line" style="top:${top}px;--owner:${colorFor(authors[0])}"></span><span class="owner-label-group" style="top:${top}px">${badges}</span>`;
-  }).join("");
+  if (showSingleOwner) {
+    const owner = owners[0];
+    const top = paddingTop - editor.scrollTop;
+    ownerLabels.innerHTML = `<span class="owner-label-group" style="top:${top}px"><span class="owner-label" style="--owner:${colorFor(owner)}">${escapeHtml(ownerName(owner))}</span></span>`;
+  } else {
+    ownerLabels.innerHTML = lines.map((_, i) => {
+      const authors = authorsByLine[i] || [];
+      if (!authors.length) return "";
+      const top = paddingTop + i * lineHeight - editor.scrollTop;
+      const badges = authors.map(owner => `<span class="owner-label" style="--owner:${colorFor(owner)}">${escapeHtml(ownerName(owner))}</span>`).join("");
+      return `<span class="owner-line" style="top:${top}px;--owner:${colorFor(authors[0])}"></span><span class="owner-label-group" style="top:${top}px">${badges}</span>`;
+    }).join("");
+  }
   if (showAuthorship) renderAuthorshipLayer(authorshipLayer, editor, authorship, colorFor);
   else authorshipLayer.replaceChildren();
   document.body.classList.toggle("hide-editor-line-numbers", !lineToggle.checked);
