@@ -5,6 +5,7 @@ use axum::{
 
 const MODULES: &[&str] = &[
     "api",
+    "authorship",
     "auth-ui",
     "clipboard",
     "editor-format",
