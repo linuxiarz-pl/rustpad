@@ -45,6 +45,7 @@ pub fn router(
         .route("/w/{workspace_slug}/n/{note_slug}", get(note))
         .route("/errors/private-workspace", get(private_workspace_error))
         .route("/health", get(health))
+        .route("/robots.txt", get(robots_txt))
         .route("/f/{token}/{filename}", get(api::download_file))
         .route(
             "/files/{directory}/{filename}",
@@ -173,6 +174,15 @@ async fn private_workspace_error(State(state): State<SharedState>) -> Response {
 
 async fn health() -> &'static str {
     "ok"
+}
+
+async fn robots_txt() -> Response {
+    let mut response = "User-agent: *\nDisallow: /f/\nDisallow: /files/\n".into_response();
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/plain; charset=utf-8"),
+    );
+    response
 }
 
 async fn home(State(state): State<SharedState>) -> Response {

@@ -148,21 +148,26 @@ async fn handle_socket(
                 .map(|name| format!("guest:{id}:{}", name.to_lowercase()))
         }),
     };
+    let supplied_token = session_token.as_deref().or(access_token.as_deref());
     let permission = auth::resource_permission(
         &state,
         "workspace",
         &workspace_slug,
-        session_token.as_deref().or(access_token.as_deref()),
+        supplied_token,
     )
     .await
     .ok()
     .flatten();
+    let anonymous_token_ok = permission.is_none()
+        && crate::api::verify_resource_access_token(&state, "workspace", &workspace_slug, supplied_token)
+            .await
+            .unwrap_or(false);
     let password_ok = db::verify_workspace_password(&workspace, password.as_deref());
-    if workspace.is_private != 0 && permission.is_none() {
+    if workspace.is_private != 0 && permission.is_none() && !anonymous_token_ok {
         let _ = send_error(&mut socket, "This workspace is private").await;
         return;
     }
-    if workspace.password_hash.is_some() && !password_ok && permission.is_none() {
+    if workspace.password_hash.is_some() && !password_ok && permission.is_none() && !anonymous_token_ok {
         warn!(
             workspace_id = workspace.id,
             note_id = note.id,
@@ -171,7 +176,10 @@ async fn handle_socket(
         let _ = send_error(&mut socket, "Invalid password").await;
         return;
     }
-    let write_allowed = password_ok || permission.as_deref() != Some("ro");
+    let write_allowed = permission.as_deref() == Some("rw")
+        || anonymous_token_ok
+        || password_ok
+        || (workspace.is_private == 0 && workspace.password_hash.is_none() && permission.is_none());
     info!(workspace_id = workspace.id, note_id = note.id, nickname = ?nickname, "note websocket authenticated");
     if send(
         &mut socket,
@@ -398,17 +406,22 @@ async fn handle_pad_socket(mut socket: WebSocket, state: SharedState, slug: Stri
                 .map(|name| format!("guest:{id}:{}", name.to_lowercase()))
         }),
     };
+    let supplied_token = session_token.as_deref().or(access_token.as_deref());
     let permission = auth::resource_permission(
         &state,
         "pad",
         &slug,
-        session_token.as_deref().or(access_token.as_deref()),
+        supplied_token,
     )
     .await
     .ok()
     .flatten();
+    let anonymous_token_ok = permission.is_none()
+        && crate::api::verify_resource_access_token(&state, "pad", &slug, supplied_token)
+            .await
+            .unwrap_or(false);
     let password_ok = db::verify_pad_password(&pad, password.as_deref());
-    if pad.is_private != 0 && permission.is_none() {
+    if pad.is_private != 0 && permission.is_none() && !anonymous_token_ok {
         let _ = send_pad(
             &mut socket,
             &PadServerMessage::Error {
@@ -418,7 +431,7 @@ async fn handle_pad_socket(mut socket: WebSocket, state: SharedState, slug: Stri
         .await;
         return;
     }
-    if pad.password_hash.is_some() && !password_ok && permission.is_none() {
+    if pad.password_hash.is_some() && !password_ok && permission.is_none() && !anonymous_token_ok {
         warn!(pad_id = pad.id, "pad websocket rejected: invalid password");
         let _ = send_pad(
             &mut socket,
@@ -429,7 +442,10 @@ async fn handle_pad_socket(mut socket: WebSocket, state: SharedState, slug: Stri
         .await;
         return;
     }
-    let write_allowed = password_ok || permission.as_deref() != Some("ro");
+    let write_allowed = permission.as_deref() == Some("rw")
+        || anonymous_token_ok
+        || password_ok
+        || (pad.is_private == 0 && pad.password_hash.is_none() && permission.is_none());
     info!(pad_id = pad.id, nickname = ?nickname, "pad websocket authenticated");
     if send_pad(
         &mut socket,
