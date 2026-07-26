@@ -2658,7 +2658,7 @@ dialog::backdrop {
 }
 
 .footer-action--primary {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
   color: #d9d2ff;
 }
 
