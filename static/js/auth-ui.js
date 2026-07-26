@@ -278,7 +278,9 @@ export async function validateCurrentSession() {
   const token = getAuthToken();
   if (!token) return null;
   try {
-    return await api("/api/auth/me", { headers: { Authorization: `Bearer ${token}` } });
+    const session = await api("/api/auth/me", { headers: { Authorization: `Bearer ${token}` } });
+    setAuthSession(session);
+    return session;
   } catch {
     clearAuthSession();
     return null;
