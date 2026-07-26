@@ -21,6 +21,7 @@ const MODULES: &[&str] = &[
     "session",
     "socket",
     "url-state",
+    "security",
 ];
 
 pub fn render_html(
