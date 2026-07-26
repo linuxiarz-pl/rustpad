@@ -80,6 +80,7 @@
       <div id="footer-account-user" class="home-footer__account" hidden>
         <span id="footer-user-label" class="home-footer__user"></span>
         <button id="footer-resources" class="footer-action footer-action--primary" type="button">My notes</button>
+        <button id="footer-profile" class="footer-action" type="button">Profile</button>
         <button id="footer-logout" class="footer-action" type="button">Log out</button>
       </div>
       <span class="home-footer__author">Author: <a href="https://www.linuxiarz.pl"
@@ -122,6 +123,26 @@
       <p id="resources-error" class="form-message error" role="alert"></p>
     </div>
   </dialog>
+
+  <dialog id="profile-dialog" class="app-dialog">
+    <form id="profile-form" class="dialog-panel identity-panel" autocomplete="off">
+      <button id="close-profile" class="modal-close" type="button" aria-label="Close dialog">×</button>
+      <header class="identity-panel__header"><h2>Profile</h2><p id="profile-copy" class="dialog-copy">Manage your local RustPad account.</p></header>
+      <div class="identity-fields">
+        <label data-directory-profile-field>Full name<input id="profile-directory-name" readonly></label>
+        <label data-directory-profile-field>Organization<input id="profile-directory-organization" readonly></label>
+        <p id="profile-nickname-suggestion" data-directory-profile-field class="profile-suggestion"></p>
+        <label>Nickname<input id="profile-nickname" maxlength="40" required></label>
+        <label data-local-profile-field>New e-mail<input id="profile-email" type="email" maxlength="320" placeholder="Leave empty to keep current"></label>
+        <label data-local-profile-field>New password<input id="profile-new-password" type="password" minlength="8" maxlength="128" placeholder="Leave empty to keep current"></label>
+        <label data-local-profile-field>Current password<input id="profile-password" type="password" minlength="8" maxlength="128" required></label>
+      </div>
+      <button class="primary-button" type="submit">Save profile</button>
+      <button id="profile-delete" data-local-profile-field class="danger-button" type="button">Delete account</button>
+      <p id="profile-message" class="form-message" role="status"></p>
+    </form>
+  </dialog>
+
 </body>
 
 </html>

@@ -48,6 +48,7 @@ enum ServerMessage {
         note_title: String,
         content: String,
         owner_map: String,
+        access_level: String,
     },
     Document {
         content: String,
@@ -188,6 +189,7 @@ async fn handle_socket(
             note_title: note.title.clone(),
             content: note.content.clone(),
             owner_map: note.owner_map.clone(),
+            access_level: if write_allowed { "full".into() } else { "read_only".into() },
         },
     )
     .await
@@ -314,6 +316,7 @@ enum PadServerMessage {
         title: String,
         content: String,
         owner_map: String,
+        access_level: String,
     },
     Document {
         content: String,
@@ -453,6 +456,7 @@ async fn handle_pad_socket(mut socket: WebSocket, state: SharedState, slug: Stri
             title: pad.title.clone(),
             content: pad.content.clone(),
             owner_map: pad.owner_map.clone(),
+            access_level: if write_allowed { "full".into() } else { "read_only".into() },
         },
     )
     .await
