@@ -259,6 +259,7 @@ if (identityDialog) {
     renderAccount(null);
   });
 
+  window.addEventListener("rustpad:session-expired", () => renderAccount(null));
   renderAccount(null);
   validateCurrentSession().then(renderAccount);
 }
