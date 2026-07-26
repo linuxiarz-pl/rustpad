@@ -1385,6 +1385,8 @@ dialog::backdrop {
 }
 
 .home-header {
+  background: transparent;
+  width: min(1040px, calc(100% - 32px));
   border-bottom-color: rgba(195, 91, 54, .28);
   background: linear-gradient(135deg, rgba(126, 48, 27, .28), rgba(51, 25, 18, .08) 58%, transparent);
 }
@@ -1499,10 +1501,6 @@ dialog::backdrop {
   }
 }
 
-/* The rust gradient belongs only to the wordmark. */
-.home-header {
-  background: transparent;
-}
 
 /* Editor display preferences and author overlay */
 .editor-shell {
