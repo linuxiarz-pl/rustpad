@@ -15,11 +15,11 @@ async fn inserted_id(
     table: &str,
 ) -> Result<i64, sqlx::Error> {
     let query = match kind {
-        DatabaseKind::Sqlite => queries::SQLITE_LAST_INSERT_ID,
-        DatabaseKind::MySql => queries::MYSQL_LAST_INSERT_ID,
+        DatabaseKind::Sqlite => queries::get(kind, queries::SQLITE_LAST_INSERT_ID),
+        DatabaseKind::MySql => queries::get(kind, queries::MYSQL_LAST_INSERT_ID),
         DatabaseKind::Postgres => match table {
-            "note_revisions" => queries::POSTGRES_NOTE_REVISION_LAST_INSERT_ID,
-            "revisions" => queries::POSTGRES_PAD_REVISION_LAST_INSERT_ID,
+            "note_revisions" => queries::get(kind, queries::POSTGRES_NOTE_REVISION_LAST_INSERT_ID),
+            "revisions" => queries::get(kind, queries::POSTGRES_PAD_REVISION_LAST_INSERT_ID),
             _ => unreachable!("unsupported identity table"),
         },
     };
@@ -142,7 +142,7 @@ pub fn verify_workspace_password(workspace: &Workspace, password: Option<&str>) 
 
 pub async fn list_notes(pool: &Database, workspace_id: i64) -> Result<Vec<Note>, sqlx::Error> {
     if pool.kind() == DatabaseKind::Sqlite {
-        return Ok(sqlx::query_as::<_, SqliteNote>(queries::Q003)
+        return Ok(sqlx::query_as::<_, SqliteNote>(queries::get(pool.kind(), queries::Q003))
             .bind(workspace_id)
             .fetch_all(pool.pool())
             .await?
@@ -162,7 +162,7 @@ pub async fn find_note(
     slug: &str,
 ) -> Result<Option<Note>, sqlx::Error> {
     if pool.kind() == DatabaseKind::Sqlite {
-        return Ok(sqlx::query_as::<_, SqliteNote>(queries::Q004)
+        return Ok(sqlx::query_as::<_, SqliteNote>(queries::get(pool.kind(), queries::Q004))
             .bind(workspace_id)
             .bind(slug)
             .fetch_optional(pool.pool())
@@ -500,7 +500,7 @@ pub async fn find_published_page(
 ) -> Result<Option<PublishedPage>, sqlx::Error> {
     if pool.kind() == DatabaseKind::Postgres {
         return Ok(
-            sqlx::query_as::<_, PostgresPublishedPageRow>(queries::Q021_POSTGRES)
+            sqlx::query_as::<_, PostgresPublishedPageRow>(queries::get(pool.kind(), queries::Q021))
                 .bind(token)
                 .fetch_optional(pool.pool())
                 .await?
@@ -518,7 +518,7 @@ pub async fn find_published_page(
 
 pub async fn pad_public_task_updates(pool: &Database, pad_id: i64) -> Result<bool, sqlx::Error> {
     if pool.kind() == DatabaseKind::Postgres {
-        return Ok(sqlx::query_scalar::<_, bool>(queries::Q044_POSTGRES)
+        return Ok(sqlx::query_scalar::<_, bool>(queries::get(pool.kind(), queries::Q044))
             .bind(pad_id)
             .fetch_optional(pool.pool())
             .await?
@@ -534,7 +534,7 @@ pub async fn pad_public_task_updates(pool: &Database, pad_id: i64) -> Result<boo
 
 pub async fn note_public_task_updates(pool: &Database, note_id: i64) -> Result<bool, sqlx::Error> {
     if pool.kind() == DatabaseKind::Postgres {
-        return Ok(sqlx::query_scalar::<_, bool>(queries::Q045_POSTGRES)
+        return Ok(sqlx::query_scalar::<_, bool>(queries::get(pool.kind(), queries::Q045))
             .bind(note_id)
             .fetch_optional(pool.pool())
             .await?
@@ -790,11 +790,11 @@ pub async fn list_note_files(pool: &Database, note_id: i64) -> Result<Vec<NoteFi
 
 async fn list_files(
     pool: &Database,
-    query: &'static str,
+    query: queries::Query,
     owner_id: i64,
 ) -> Result<Vec<NoteFile>, sqlx::Error> {
     if pool.kind() == DatabaseKind::Sqlite {
-        return Ok(sqlx::query_as::<_, SqliteNoteFile>(query)
+        return Ok(sqlx::query_as::<_, SqliteNoteFile>(queries::get(pool.kind(), query))
             .bind(owner_id)
             .fetch_all(pool.pool())
             .await?
@@ -875,7 +875,7 @@ pub async fn find_note_file(
     file_id: i64,
 ) -> Result<Option<NoteFile>, sqlx::Error> {
     if pool.kind() == DatabaseKind::Sqlite {
-        return Ok(sqlx::query_as::<_, SqliteNoteFile>(queries::Q038)
+        return Ok(sqlx::query_as::<_, SqliteNoteFile>(queries::get(pool.kind(), queries::Q038))
             .bind(file_id)
             .bind(note_id)
             .fetch_optional(pool.pool())
@@ -908,7 +908,7 @@ pub async fn find_pad_file(
     file_id: i64,
 ) -> Result<Option<NoteFile>, sqlx::Error> {
     if pool.kind() == DatabaseKind::Sqlite {
-        return Ok(sqlx::query_as::<_, SqliteNoteFile>(queries::Q046)
+        return Ok(sqlx::query_as::<_, SqliteNoteFile>(queries::get(pool.kind(), queries::Q046))
             .bind(file_id)
             .bind(pad_id)
             .fetch_optional(pool.pool())

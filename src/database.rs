@@ -26,13 +26,13 @@ impl Database {
             .await?;
         if kind == DatabaseKind::Sqlite {
             debug!("applying SQLite connection pragmas");
-            sqlx::query(queries::SQLITE_FOREIGN_KEYS_ON)
+            sqlx::query(queries::get(kind, queries::SQLITE_FOREIGN_KEYS_ON))
                 .execute(&pool)
                 .await?;
-            sqlx::query(queries::SQLITE_JOURNAL_WAL)
+            sqlx::query(queries::get(kind, queries::SQLITE_JOURNAL_WAL))
                 .execute(&pool)
                 .await?;
-            sqlx::query(queries::SQLITE_BUSY_TIMEOUT)
+            sqlx::query(queries::get(kind, queries::SQLITE_BUSY_TIMEOUT))
                 .execute(&pool)
                 .await?;
         }
