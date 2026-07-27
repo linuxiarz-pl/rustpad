@@ -41,7 +41,6 @@ pub struct Workspace {
 pub struct Note {
     pub id: i64,
     #[serde(skip_serializing)]
-    #[sqlx(rename = "workspace_id")]
     pub _workspace_id: i64,
     pub slug: String,
     pub title: String,

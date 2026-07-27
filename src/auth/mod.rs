@@ -20,7 +20,7 @@ use lettre::{
 use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sqlx::{any::AnyRow, FromRow, Row};
+use sqlx::{any::AnyRow, Row};
 use tracing::{debug, info, warn};
 
 use crate::{
@@ -109,7 +109,6 @@ pub struct ResourceItem {
     title: String,
     protected: i64,
     updated_at: String,
-    #[sqlx(rename = "private")]
     #[serde(rename = "private")]
     private_resource: i64,
     owned: i64,
