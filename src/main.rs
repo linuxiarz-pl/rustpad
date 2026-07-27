@@ -1,3 +1,4 @@
+mod row_decode;
 mod api;
 mod app;
 mod assets;

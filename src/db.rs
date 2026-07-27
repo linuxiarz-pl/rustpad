@@ -7,32 +7,7 @@ use chrono::{DateTime, NaiveDateTime, Utc};
 use rand_core::{OsRng, RngCore};
 use serde::Serialize;
 use sqlx::FromRow;
-use sqlx::{Any, Row, Transaction, any::AnyRow};
-
-fn any_text(row: &AnyRow, column: &str) -> Result<String, sqlx::Error> {
-    match row.try_get::<String, _>(column) {
-        Ok(value) => Ok(value),
-        Err(string_error) => match row.try_get::<Vec<u8>, _>(column) {
-            Ok(value) => {
-                String::from_utf8(value).map_err(|error| sqlx::Error::Decode(Box::new(error)))
-            }
-            Err(_) => Err(string_error),
-        },
-    }
-}
-
-fn any_optional_text(row: &AnyRow, column: &str) -> Result<Option<String>, sqlx::Error> {
-    match row.try_get::<Option<String>, _>(column) {
-        Ok(value) => Ok(value),
-        Err(string_error) => match row.try_get::<Option<Vec<u8>>, _>(column) {
-            Ok(Some(value)) => String::from_utf8(value)
-                .map(Some)
-                .map_err(|error| sqlx::Error::Decode(Box::new(error))),
-            Ok(None) => Ok(None),
-            Err(_) => Err(string_error),
-        },
-    }
-}
+use sqlx::{any::AnyRow, Any, Row, Transaction};
 
 async fn inserted_id(
     kind: DatabaseKind,
@@ -51,7 +26,7 @@ async fn inserted_id(
     sqlx::query_scalar(query).fetch_one(&mut **tx).await
 }
 
-#[derive(Debug, Clone, FromRow)]
+#[derive(Debug, Clone)]
 pub struct Workspace {
     pub id: i64,
     pub slug: String,
@@ -62,19 +37,7 @@ pub struct Workspace {
     pub is_private: i64,
 }
 
-fn workspace_from_any_row(row: AnyRow) -> Result<Workspace, sqlx::Error> {
-    Ok(Workspace {
-        id: row.try_get("id")?,
-        slug: any_text(&row, "slug")?,
-        title: any_text(&row, "title")?,
-        password_hash: any_optional_text(&row, "password_hash")?,
-        created_at: any_text(&row, "created_at")?,
-        updated_at: any_text(&row, "updated_at")?,
-        is_private: row.try_get("is_private")?,
-    })
-}
-
-#[derive(Debug, Clone, Serialize, FromRow)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Note {
     pub id: i64,
     #[serde(skip_serializing)]
@@ -122,22 +85,7 @@ impl From<SqliteNote> for Note {
     }
 }
 
-fn note_from_any_row(row: AnyRow) -> Result<Note, sqlx::Error> {
-    Ok(Note {
-        id: row.try_get("id")?,
-        _workspace_id: row.try_get("workspace_id")?,
-        slug: any_text(&row, "slug")?,
-        title: any_text(&row, "title")?,
-        content: any_text(&row, "content")?,
-        created_at: any_text(&row, "created_at")?,
-        updated_at: any_text(&row, "updated_at")?,
-        owner_map: any_text(&row, "owner_map")?,
-        protected: row.try_get("protected")?,
-        created_by: any_optional_text(&row, "created_by")?,
-    })
-}
-
-#[derive(Debug, Serialize, FromRow)]
+#[derive(Debug, Serialize)]
 pub struct Revision {
     pub id: i64,
     pub content: String,
@@ -146,25 +94,7 @@ pub struct Revision {
     pub owner_map: String,
 }
 
-fn revision_from_any_row(row: AnyRow) -> Result<Revision, sqlx::Error> {
-    Ok(Revision {
-        id: row.try_get("id")?,
-        content: any_text(&row, "content")?,
-        created_at: any_text(&row, "created_at")?,
-        author: any_optional_text(&row, "author")?,
-        owner_map: any_text(&row, "owner_map")?,
-    })
-}
-
 pub async fn find_workspace(pool: &Database, slug: &str) -> Result<Option<Workspace>, sqlx::Error> {
-    if pool.kind() == DatabaseKind::MySql {
-        return sqlx::query(queries::get(pool.kind(), queries::Q001))
-            .bind(slug)
-            .fetch_optional(pool.pool())
-            .await?
-            .map(workspace_from_any_row)
-            .transpose();
-    }
     sqlx::query_as::<_, Workspace>(queries::get(pool.kind(), queries::Q001))
         .bind(slug)
         .fetch_optional(pool.pool())
@@ -187,14 +117,6 @@ pub async fn create_workspace(
         .execute(pool.pool())
         .await?;
 
-    if pool.kind() == DatabaseKind::MySql {
-        return workspace_from_any_row(
-            sqlx::query(queries::get(pool.kind(), queries::Q001))
-                .bind(slug)
-                .fetch_one(pool.pool())
-                .await?,
-        );
-    }
     sqlx::query_as::<_, Workspace>(queries::get(pool.kind(), queries::Q001))
         .bind(slug)
         .fetch_one(pool.pool())
@@ -229,15 +151,6 @@ pub async fn list_notes(pool: &Database, workspace_id: i64) -> Result<Vec<Note>,
             .map(Note::from)
             .collect());
     }
-    if pool.kind() == DatabaseKind::MySql {
-        return sqlx::query(queries::get(pool.kind(), queries::Q003))
-            .bind(workspace_id)
-            .fetch_all(pool.pool())
-            .await?
-            .into_iter()
-            .map(note_from_any_row)
-            .collect();
-    }
     sqlx::query_as::<_, Note>(queries::get(pool.kind(), queries::Q003))
         .bind(workspace_id)
         .fetch_all(pool.pool())
@@ -256,15 +169,6 @@ pub async fn find_note(
             .fetch_optional(pool.pool())
             .await?
             .map(Note::from));
-    }
-    if pool.kind() == DatabaseKind::MySql {
-        return sqlx::query(queries::get(pool.kind(), queries::Q004))
-            .bind(workspace_id)
-            .bind(slug)
-            .fetch_optional(pool.pool())
-            .await?
-            .map(note_from_any_row)
-            .transpose();
     }
     sqlx::query_as::<_, Note>(queries::get(pool.kind(), queries::Q004))
         .bind(workspace_id)
@@ -331,15 +235,6 @@ pub async fn save_revision(
 }
 
 pub async fn list_revisions(pool: &Database, note_id: i64) -> Result<Vec<Revision>, sqlx::Error> {
-    if pool.kind() == DatabaseKind::MySql {
-        return sqlx::query(queries::get(pool.kind(), queries::Q010))
-            .bind(note_id)
-            .fetch_all(pool.pool())
-            .await?
-            .into_iter()
-            .map(revision_from_any_row)
-            .collect();
-    }
     sqlx::query_as::<_, Revision>(queries::get(pool.kind(), queries::Q010))
         .bind(note_id)
         .fetch_all(pool.pool())
@@ -406,7 +301,7 @@ pub fn normalize_timestamp(value: &str) -> String {
     value.to_string()
 }
 
-#[derive(Debug, Clone, FromRow)]
+#[derive(Debug, Clone)]
 pub struct Pad {
     pub id: i64,
     pub slug: String,
@@ -419,29 +314,7 @@ pub struct Pad {
     pub is_private: i64,
 }
 
-fn pad_from_any_row(row: AnyRow) -> Result<Pad, sqlx::Error> {
-    Ok(Pad {
-        id: row.try_get("id")?,
-        slug: any_text(&row, "slug")?,
-        title: any_text(&row, "title")?,
-        content: any_text(&row, "content")?,
-        password_hash: any_optional_text(&row, "password_hash")?,
-        created_at: any_text(&row, "created_at")?,
-        updated_at: any_text(&row, "updated_at")?,
-        owner_map: any_text(&row, "owner_map")?,
-        is_private: row.try_get("is_private")?,
-    })
-}
-
 pub async fn find_pad(pool: &Database, slug: &str) -> Result<Option<Pad>, sqlx::Error> {
-    if pool.kind() == DatabaseKind::MySql {
-        return sqlx::query(queries::get(pool.kind(), queries::Q011))
-            .bind(slug)
-            .fetch_optional(pool.pool())
-            .await?
-            .map(pad_from_any_row)
-            .transpose();
-    }
     sqlx::query_as::<_, Pad>(queries::get(pool.kind(), queries::Q011))
         .bind(slug)
         .fetch_optional(pool.pool())
@@ -464,14 +337,6 @@ pub async fn create_pad(
         .execute(pool.pool())
         .await?;
 
-    if pool.kind() == DatabaseKind::MySql {
-        return pad_from_any_row(
-            sqlx::query(queries::get(pool.kind(), queries::Q011))
-                .bind(slug)
-                .fetch_one(pool.pool())
-                .await?,
-        );
-    }
     sqlx::query_as::<_, Pad>(queries::get(pool.kind(), queries::Q011))
         .bind(slug)
         .fetch_one(pool.pool())
@@ -530,15 +395,6 @@ pub async fn list_pad_revisions(
     pool: &Database,
     pad_id: i64,
 ) -> Result<Vec<Revision>, sqlx::Error> {
-    if pool.kind() == DatabaseKind::MySql {
-        return sqlx::query(queries::get(pool.kind(), queries::Q016))
-            .bind(pad_id)
-            .fetch_all(pool.pool())
-            .await?
-            .into_iter()
-            .map(revision_from_any_row)
-            .collect();
-    }
     sqlx::query_as::<_, Revision>(queries::get(pool.kind(), queries::Q016))
         .bind(pad_id)
         .fetch_all(pool.pool())
@@ -556,7 +412,7 @@ pub struct PublishedPage {
     pub updated_at: String,
 }
 
-#[derive(Debug, Clone, FromRow)]
+#[derive(Debug, Clone)]
 struct PublishedPageRow {
     token: String,
     pad_id: Option<i64>,
@@ -567,7 +423,7 @@ struct PublishedPageRow {
     updated_at: String,
 }
 
-#[derive(Debug, Clone, FromRow)]
+#[derive(Debug, Clone)]
 struct PostgresPublishedPageRow {
     token: String,
     pad_id: Option<i64>,
@@ -863,7 +719,7 @@ pub async fn find_file_owner(
     Ok(None)
 }
 
-#[derive(Debug, Clone, Serialize, FromRow)]
+#[derive(Debug, Clone, Serialize)]
 pub struct NoteFile {
     pub id: i64,
     pub filename: String,
@@ -1078,4 +934,36 @@ pub async fn delete_pad_file(
         .execute(pool.pool())
         .await?;
     Ok(())
+}
+
+
+impl<'r> sqlx::FromRow<'r, AnyRow> for Workspace {
+    fn from_row(row: &'r AnyRow) -> Result<Self, sqlx::Error> {
+        Ok(Self { id: row.try_get("id")?, slug: crate::row_decode::text(row, "slug")?, title: crate::row_decode::text(row, "title")?, password_hash: crate::row_decode::optional_text(row, "password_hash")?, created_at: crate::row_decode::text(row, "created_at")?, updated_at: crate::row_decode::text(row, "updated_at")?, is_private: row.try_get("is_private")? })
+    }
+}
+impl<'r> sqlx::FromRow<'r, AnyRow> for Note {
+    fn from_row(row: &'r AnyRow) -> Result<Self, sqlx::Error> {
+        let protected: i64 = row.try_get("protected")?;
+        Ok(Self { id: row.try_get("id")?, _workspace_id: row.try_get("workspace_id")?, slug: crate::row_decode::text(row, "slug")?, title: crate::row_decode::text(row, "title")?, content: crate::row_decode::text(row, "content")?, created_at: crate::row_decode::text(row, "created_at")?, updated_at: crate::row_decode::text(row, "updated_at")?, owner_map: crate::row_decode::text(row, "owner_map")?, protected: protected != 0, created_by: crate::row_decode::optional_text(row, "created_by")? })
+    }
+}
+impl<'r> sqlx::FromRow<'r, AnyRow> for Revision {
+    fn from_row(row: &'r AnyRow) -> Result<Self, sqlx::Error> {
+        Ok(Self { id: row.try_get("id")?, content: crate::row_decode::text(row, "content")?, created_at: crate::row_decode::text(row, "created_at")?, author: crate::row_decode::optional_text(row, "author")?, owner_map: crate::row_decode::text(row, "owner_map")? })
+    }
+}
+impl<'r> sqlx::FromRow<'r, AnyRow> for Pad {
+    fn from_row(row: &'r AnyRow) -> Result<Self, sqlx::Error> {
+        Ok(Self { id: row.try_get("id")?, slug: crate::row_decode::text(row, "slug")?, title: crate::row_decode::text(row, "title")?, content: crate::row_decode::text(row, "content")?, password_hash: crate::row_decode::optional_text(row, "password_hash")?, created_at: crate::row_decode::text(row, "created_at")?, updated_at: crate::row_decode::text(row, "updated_at")?, owner_map: crate::row_decode::text(row, "owner_map")?, is_private: row.try_get("is_private")? })
+    }
+}
+impl<'r> sqlx::FromRow<'r, AnyRow> for PublishedPageRow {
+    fn from_row(row: &'r AnyRow) -> Result<Self, sqlx::Error> { Ok(Self { token: crate::row_decode::text(row,"token")?, pad_id: row.try_get("pad_id")?, note_id: row.try_get("note_id")?, allow_task_updates: row.try_get("allow_task_updates")?, title: crate::row_decode::text(row,"title")?, content: crate::row_decode::text(row,"content")?, updated_at: crate::row_decode::text(row,"updated_at")? }) }
+}
+impl<'r> sqlx::FromRow<'r, AnyRow> for PostgresPublishedPageRow {
+    fn from_row(row: &'r AnyRow) -> Result<Self, sqlx::Error> { Ok(Self { token: crate::row_decode::text(row,"token")?, pad_id: row.try_get("pad_id")?, note_id: row.try_get("note_id")?, allow_task_updates: row.try_get("allow_task_updates")?, title: crate::row_decode::text(row,"title")?, content: crate::row_decode::text(row,"content")?, updated_at: crate::row_decode::text(row,"updated_at")? }) }
+}
+impl<'r> sqlx::FromRow<'r, AnyRow> for NoteFile {
+    fn from_row(row: &'r AnyRow) -> Result<Self, sqlx::Error> { let attached:i64=row.try_get("is_attached")?; Ok(Self { id:row.try_get("id")?, filename:crate::row_decode::text(row,"filename")?, url:crate::row_decode::text(row,"url")?, mime_type:crate::row_decode::text(row,"mime_type")?, size_bytes:row.try_get("size_bytes")?, created_at:crate::row_decode::text(row,"created_at")?, is_attached:attached!=0, detached_at:crate::row_decode::optional_text(row,"detached_at")? }) }
 }
