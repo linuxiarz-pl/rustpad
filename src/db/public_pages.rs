@@ -1,102 +1,4 @@
-#[derive(Debug, Clone)]
-pub struct Pad {
-    pub id: i64,
-    pub slug: String,
-    pub title: String,
-    pub content: String,
-    pub password_hash: Option<String>,
-    pub created_at: String,
-    pub updated_at: String,
-    pub owner_map: String,
-    pub is_private: i64,
-}
-
-pub async fn find_pad(pool: &Database, slug: &str) -> Result<Option<Pad>, sqlx::Error> {
-    sqlx::query_as::<_, Pad>(queries::get(pool.kind(), queries::Q011))
-        .bind(slug)
-        .fetch_optional(pool.pool())
-        .await
-}
-
-pub async fn create_pad(
-    pool: &Database,
-    slug: &str,
-    title: &str,
-    password: Option<&str>,
-) -> Result<Pad, sqlx::Error> {
-    let password_hash = password
-        .filter(|value| !value.is_empty())
-        .map(hash_password);
-    sqlx::query(queries::get(pool.kind(), queries::Q012))
-        .bind(slug)
-        .bind(title)
-        .bind(password_hash)
-        .execute(pool.pool())
-        .await?;
-
-    sqlx::query_as::<_, Pad>(queries::get(pool.kind(), queries::Q011))
-        .bind(slug)
-        .fetch_one(pool.pool())
-        .await
-}
-
-pub fn verify_pad_password(pad: &Pad, password: Option<&str>) -> bool {
-    match (
-        &pad.password_hash,
-        password.filter(|value| !value.is_empty()),
-    ) {
-        (None, _) => true,
-        (Some(hash), Some(password)) => PasswordHash::new(hash)
-            .ok()
-            .and_then(|parsed| {
-                Argon2::default()
-                    .verify_password(password.as_bytes(), &parsed)
-                    .ok()
-            })
-            .is_some(),
-        (Some(_), None) => false,
-    }
-}
-
-pub async fn save_pad_revision(
-    pool: &Database,
-    pad_id: i64,
-    content: &str,
-    author: Option<&str>,
-    owner_map: &str,
-) -> Result<(i64, String), sqlx::Error> {
-    let mut tx = pool.pool().begin().await?;
-    sqlx::query(queries::get(pool.kind(), queries::Q013))
-        .bind(content)
-        .bind(owner_map)
-        .bind(pad_id)
-        .execute(&mut *tx)
-        .await?;
-    sqlx::query(queries::get(pool.kind(), queries::Q014))
-        .bind(pad_id)
-        .bind(content)
-        .bind(author)
-        .bind(owner_map)
-        .execute(&mut *tx)
-        .await?;
-    let revision_id = inserted_id(pool.kind(), &mut tx, "revisions").await?;
-    let updated_at: String = sqlx::query_scalar(queries::get(pool.kind(), queries::Q015))
-        .bind(pad_id)
-        .fetch_one(&mut *tx)
-        .await?;
-    tx.commit().await?;
-    Ok((revision_id, updated_at))
-}
-
-pub async fn list_pad_revisions(
-    pool: &Database,
-    pad_id: i64,
-) -> Result<Vec<Revision>, sqlx::Error> {
-    sqlx::query_as::<_, Revision>(queries::get(pool.kind(), queries::Q016))
-        .bind(pad_id)
-        .fetch_all(pool.pool())
-        .await
-}
+use super::*;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PublishedPage {
@@ -197,13 +99,14 @@ pub async fn find_published_page(
     token: &str,
 ) -> Result<Option<PublishedPage>, sqlx::Error> {
     if pool.kind() == DatabaseKind::Postgres {
-        return Ok(
-            sqlx::query_as::<_, PostgresPublishedPageRow>(queries::get(pool.kind(), queries::Q021))
-                .bind(token)
-                .fetch_optional(pool.pool())
-                .await?
-                .map(Into::into),
-        );
+        return Ok(sqlx::query_as::<_, PostgresPublishedPageRow>(queries::get(
+            pool.kind(),
+            queries::Q021,
+        ))
+        .bind(token)
+        .fetch_optional(pool.pool())
+        .await?
+        .map(Into::into));
     }
     Ok(
         sqlx::query_as::<_, PublishedPageRow>(queries::get(pool.kind(), queries::Q021))
@@ -216,11 +119,13 @@ pub async fn find_published_page(
 
 pub async fn pad_public_task_updates(pool: &Database, pad_id: i64) -> Result<bool, sqlx::Error> {
     if pool.kind() == DatabaseKind::Postgres {
-        return Ok(sqlx::query_scalar::<_, bool>(queries::get(pool.kind(), queries::Q044))
-            .bind(pad_id)
-            .fetch_optional(pool.pool())
-            .await?
-            .unwrap_or(false));
+        return Ok(
+            sqlx::query_scalar::<_, bool>(queries::get(pool.kind(), queries::Q044))
+                .bind(pad_id)
+                .fetch_optional(pool.pool())
+                .await?
+                .unwrap_or(false),
+        );
     }
     let value = sqlx::query_scalar::<_, i64>(queries::get(pool.kind(), queries::Q044))
         .bind(pad_id)
@@ -232,11 +137,13 @@ pub async fn pad_public_task_updates(pool: &Database, pad_id: i64) -> Result<boo
 
 pub async fn note_public_task_updates(pool: &Database, note_id: i64) -> Result<bool, sqlx::Error> {
     if pool.kind() == DatabaseKind::Postgres {
-        return Ok(sqlx::query_scalar::<_, bool>(queries::get(pool.kind(), queries::Q045))
-            .bind(note_id)
-            .fetch_optional(pool.pool())
-            .await?
-            .unwrap_or(false));
+        return Ok(
+            sqlx::query_scalar::<_, bool>(queries::get(pool.kind(), queries::Q045))
+                .bind(note_id)
+                .fetch_optional(pool.pool())
+                .await?
+                .unwrap_or(false),
+        );
     }
     let value = sqlx::query_scalar::<_, i64>(queries::get(pool.kind(), queries::Q045))
         .bind(note_id)
@@ -377,3 +284,30 @@ pub async fn note_file_token(pool: &Database, note_id: i64) -> Result<String, sq
         .await
 }
 
+
+impl<'r> sqlx::FromRow<'r, AnyRow> for PublishedPageRow {
+    fn from_row(row: &'r AnyRow) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            token: crate::row_decode::text(row, "token")?,
+            pad_id: row.try_get("pad_id")?,
+            note_id: row.try_get("note_id")?,
+            allow_task_updates: row.try_get("allow_task_updates")?,
+            title: crate::row_decode::text(row, "title")?,
+            content: crate::row_decode::text(row, "content")?,
+            updated_at: crate::row_decode::text(row, "updated_at")?,
+        })
+    }
+}
+impl<'r> sqlx::FromRow<'r, AnyRow> for PostgresPublishedPageRow {
+    fn from_row(row: &'r AnyRow) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            token: crate::row_decode::text(row, "token")?,
+            pad_id: row.try_get("pad_id")?,
+            note_id: row.try_get("note_id")?,
+            allow_task_updates: row.try_get("allow_task_updates")?,
+            title: crate::row_decode::text(row, "title")?,
+            content: crate::row_decode::text(row, "content")?,
+            updated_at: crate::row_decode::text(row, "updated_at")?,
+        })
+    }
+}

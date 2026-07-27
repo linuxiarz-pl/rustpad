@@ -1,3 +1,5 @@
+use super::*;
+
 #[derive(Debug, Clone, Copy)]
 pub enum FileOwnerKind {
     Pad,
@@ -113,13 +115,15 @@ async fn list_files(
     owner_id: i64,
 ) -> Result<Vec<NoteFile>, sqlx::Error> {
     if pool.kind() == DatabaseKind::Sqlite {
-        return Ok(sqlx::query_as::<_, SqliteNoteFile>(queries::get(pool.kind(), query))
-            .bind(owner_id)
-            .fetch_all(pool.pool())
-            .await?
-            .into_iter()
-            .map(NoteFile::from)
-            .collect());
+        return Ok(
+            sqlx::query_as::<_, SqliteNoteFile>(queries::get(pool.kind(), query))
+                .bind(owner_id)
+                .fetch_all(pool.pool())
+                .await?
+                .into_iter()
+                .map(NoteFile::from)
+                .collect(),
+        );
     }
     sqlx::query_as::<_, NoteFile>(queries::get(pool.kind(), query))
         .bind(owner_id)
@@ -194,12 +198,14 @@ pub async fn find_note_file(
     file_id: i64,
 ) -> Result<Option<NoteFile>, sqlx::Error> {
     if pool.kind() == DatabaseKind::Sqlite {
-        return Ok(sqlx::query_as::<_, SqliteNoteFile>(queries::get(pool.kind(), queries::Q038))
-            .bind(file_id)
-            .bind(note_id)
-            .fetch_optional(pool.pool())
-            .await?
-            .map(NoteFile::from));
+        return Ok(
+            sqlx::query_as::<_, SqliteNoteFile>(queries::get(pool.kind(), queries::Q038))
+                .bind(file_id)
+                .bind(note_id)
+                .fetch_optional(pool.pool())
+                .await?
+                .map(NoteFile::from),
+        );
     }
     sqlx::query_as::<_, NoteFile>(queries::get(pool.kind(), queries::Q038))
         .bind(file_id)
@@ -227,12 +233,14 @@ pub async fn find_pad_file(
     file_id: i64,
 ) -> Result<Option<NoteFile>, sqlx::Error> {
     if pool.kind() == DatabaseKind::Sqlite {
-        return Ok(sqlx::query_as::<_, SqliteNoteFile>(queries::get(pool.kind(), queries::Q046))
-            .bind(file_id)
-            .bind(pad_id)
-            .fetch_optional(pool.pool())
-            .await?
-            .map(NoteFile::from));
+        return Ok(
+            sqlx::query_as::<_, SqliteNoteFile>(queries::get(pool.kind(), queries::Q046))
+                .bind(file_id)
+                .bind(pad_id)
+                .fetch_optional(pool.pool())
+                .await?
+                .map(NoteFile::from),
+        );
     }
     sqlx::query_as::<_, NoteFile>(queries::get(pool.kind(), queries::Q046))
         .bind(file_id)
@@ -255,33 +263,18 @@ pub async fn delete_pad_file(
 }
 
 
-impl<'r> sqlx::FromRow<'r, AnyRow> for Workspace {
-    fn from_row(row: &'r AnyRow) -> Result<Self, sqlx::Error> {
-        Ok(Self { id: row.try_get("id")?, slug: crate::row_decode::text(row, "slug")?, title: crate::row_decode::text(row, "title")?, password_hash: crate::row_decode::optional_text(row, "password_hash")?, created_at: crate::row_decode::text(row, "created_at")?, updated_at: crate::row_decode::text(row, "updated_at")?, is_private: row.try_get("is_private")? })
-    }
-}
-impl<'r> sqlx::FromRow<'r, AnyRow> for Note {
-    fn from_row(row: &'r AnyRow) -> Result<Self, sqlx::Error> {
-        let protected: i64 = row.try_get("protected")?;
-        Ok(Self { id: row.try_get("id")?, _workspace_id: row.try_get("workspace_id")?, slug: crate::row_decode::text(row, "slug")?, title: crate::row_decode::text(row, "title")?, content: crate::row_decode::text(row, "content")?, created_at: crate::row_decode::text(row, "created_at")?, updated_at: crate::row_decode::text(row, "updated_at")?, owner_map: crate::row_decode::text(row, "owner_map")?, protected: protected != 0, created_by: crate::row_decode::optional_text(row, "created_by")? })
-    }
-}
-impl<'r> sqlx::FromRow<'r, AnyRow> for Revision {
-    fn from_row(row: &'r AnyRow) -> Result<Self, sqlx::Error> {
-        Ok(Self { id: row.try_get("id")?, content: crate::row_decode::text(row, "content")?, created_at: crate::row_decode::text(row, "created_at")?, author: crate::row_decode::optional_text(row, "author")?, owner_map: crate::row_decode::text(row, "owner_map")? })
-    }
-}
-impl<'r> sqlx::FromRow<'r, AnyRow> for Pad {
-    fn from_row(row: &'r AnyRow) -> Result<Self, sqlx::Error> {
-        Ok(Self { id: row.try_get("id")?, slug: crate::row_decode::text(row, "slug")?, title: crate::row_decode::text(row, "title")?, content: crate::row_decode::text(row, "content")?, password_hash: crate::row_decode::optional_text(row, "password_hash")?, created_at: crate::row_decode::text(row, "created_at")?, updated_at: crate::row_decode::text(row, "updated_at")?, owner_map: crate::row_decode::text(row, "owner_map")?, is_private: row.try_get("is_private")? })
-    }
-}
-impl<'r> sqlx::FromRow<'r, AnyRow> for PublishedPageRow {
-    fn from_row(row: &'r AnyRow) -> Result<Self, sqlx::Error> { Ok(Self { token: crate::row_decode::text(row,"token")?, pad_id: row.try_get("pad_id")?, note_id: row.try_get("note_id")?, allow_task_updates: row.try_get("allow_task_updates")?, title: crate::row_decode::text(row,"title")?, content: crate::row_decode::text(row,"content")?, updated_at: crate::row_decode::text(row,"updated_at")? }) }
-}
-impl<'r> sqlx::FromRow<'r, AnyRow> for PostgresPublishedPageRow {
-    fn from_row(row: &'r AnyRow) -> Result<Self, sqlx::Error> { Ok(Self { token: crate::row_decode::text(row,"token")?, pad_id: row.try_get("pad_id")?, note_id: row.try_get("note_id")?, allow_task_updates: row.try_get("allow_task_updates")?, title: crate::row_decode::text(row,"title")?, content: crate::row_decode::text(row,"content")?, updated_at: crate::row_decode::text(row,"updated_at")? }) }
-}
 impl<'r> sqlx::FromRow<'r, AnyRow> for NoteFile {
-    fn from_row(row: &'r AnyRow) -> Result<Self, sqlx::Error> { let attached:i64=row.try_get("is_attached")?; Ok(Self { id:row.try_get("id")?, filename:crate::row_decode::text(row,"filename")?, url:crate::row_decode::text(row,"url")?, mime_type:crate::row_decode::text(row,"mime_type")?, size_bytes:row.try_get("size_bytes")?, created_at:crate::row_decode::text(row,"created_at")?, is_attached:attached!=0, detached_at:crate::row_decode::optional_text(row,"detached_at")? }) }
+    fn from_row(row: &'r AnyRow) -> Result<Self, sqlx::Error> {
+        let attached: i64 = row.try_get("is_attached")?;
+        Ok(Self {
+            id: row.try_get("id")?,
+            filename: crate::row_decode::text(row, "filename")?,
+            url: crate::row_decode::text(row, "url")?,
+            mime_type: crate::row_decode::text(row, "mime_type")?,
+            size_bytes: row.try_get("size_bytes")?,
+            created_at: crate::row_decode::text(row, "created_at")?,
+            is_attached: attached != 0,
+            detached_at: crate::row_decode::optional_text(row, "detached_at")?,
+        })
+    }
 }

@@ -1,3 +1,5 @@
+use super::*;
+
 #[derive(Debug, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum PadServerMessage {
@@ -99,15 +101,10 @@ async fn handle_pad_socket(mut socket: WebSocket, state: SharedState, slug: Stri
         }),
     };
     let supplied_token = session_token.as_deref().or(access_token.as_deref());
-    let permission = auth::resource_permission(
-        &state,
-        "pad",
-        &slug,
-        supplied_token,
-    )
-    .await
-    .ok()
-    .flatten();
+    let permission = auth::resource_permission(&state, "pad", &slug, supplied_token)
+        .await
+        .ok()
+        .flatten();
     let anonymous_token_ok = permission.is_none()
         && crate::api::verify_resource_access_token(&state, "pad", &slug, supplied_token)
             .await
@@ -145,7 +142,11 @@ async fn handle_pad_socket(mut socket: WebSocket, state: SharedState, slug: Stri
             title: pad.title.clone(),
             content: pad.content.clone(),
             owner_map: pad.owner_map.clone(),
-            access_level: if write_allowed { "full".into() } else { "read_only".into() },
+            access_level: if write_allowed {
+                "full".into()
+            } else {
+                "read_only".into()
+            },
         },
     )
     .await

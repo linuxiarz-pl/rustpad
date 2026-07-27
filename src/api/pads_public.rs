@@ -1,3 +1,5 @@
+use super::*;
+
 #[derive(Debug, Deserialize)]
 pub struct CreatePadRequest {
     name: String,
@@ -343,7 +345,7 @@ pub async fn pad_restore(
     Ok(Json(serde_json::json!({"ok": true})))
 }
 
-async fn authorized_pad(
+pub(super) async fn authorized_pad(
     state: &SharedState,
     slug: &str,
     password: Option<&str>,

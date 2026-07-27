@@ -1,3 +1,6 @@
+use super::*;
+use super::pads_public::authorized_pad;
+
 pub async fn upload_pad_file(
     State(state): State<SharedState>,
     headers: HeaderMap,
@@ -463,15 +466,6 @@ async fn serve_token_file(
         .expect("valid file cache-control header"),
     );
     Ok(response)
-}
-
-fn bearer_token(headers: &HeaderMap) -> Option<&str> {
-    headers
-        .get(header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "))
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
 }
 
 fn sanitize_filename(value: &str) -> String {
