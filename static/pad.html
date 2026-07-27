@@ -13,22 +13,29 @@
 
 <body class="pad-page" data-registration-enabled="__REGISTRATION_ENABLED__">
     <header class="app-header">
-        <div class="app-header__main"><a class="brand" href="/">RustPad</a><span class="header-divider"></span>
+        <div class="app-header__main"><a class="brand home-brand" href="/">RustPad</a><span class="header-divider"></span>
             <div class="document-heading">
                 <h1 id="pad-title">__PAD_TITLE__</h1>
                 <p id="pad-url" class="document-url"></p>
             </div>
         </div>
-        <div class="header-actions"><span class="user-color-control"><button id="current-user" class="user-chip"
-                    type="button" title="Change your color"><span class="user-chip__dot" aria-hidden="true"></span><span
-                        class="user-chip__name"></span></button><input id="user-color-picker" class="user-color-picker"
-                    type="color" aria-label="Choose your color"></span><button id="copy-link"
-                class="secondary-button">Copy link</button><button id="publish-page"
-                class="secondary-button">Page</button><label class="public-task-toggle"
-                title="Allow visitors to update task checkboxes on the published page"><input id="public-task-updates"
-                    type="checkbox"> Editable tasks on Page</label><button id="files-button"
-                class="secondary-button">Files</button><button id="history-button"
-                class="secondary-button">History</button></div>
+        <span class="header-user-control user-color-control"><button id="current-user" class="user-chip"
+                type="button" title="Change your color"><span class="user-chip__dot" aria-hidden="true"></span><span
+                    class="user-chip__name"></span></button><input id="user-color-picker" class="user-color-picker"
+                type="color" aria-label="Override color for this note"><button id="use-global-color" class="use-global-color" type="button" title="Use global profile color" aria-label="Use global profile color" hidden>↺</button></span>
+        <div class="header-navigation">
+            <button id="header-menu-toggle" class="header-menu-toggle" type="button" aria-expanded="false"
+                aria-controls="header-actions" aria-label="Open navigation menu">
+                <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
+            </button>
+            <div id="header-actions" class="header-actions"><button id="copy-link"
+                    class="secondary-button">Copy link</button><button id="publish-page"
+                    class="secondary-button">Page</button><label class="public-task-toggle"
+                    title="Allow visitors to update task checkboxes on the published page"><input id="public-task-updates"
+                        type="checkbox"> Editable tasks on Page</label><button id="files-button"
+                    class="secondary-button">Files</button><button id="history-button"
+                    class="secondary-button">History</button></div>
+        </div>
     </header>
     <main class="editor-layout">
         <section class="editor-panel">
@@ -129,7 +136,7 @@
                         </div>
                     </details>
                 </div><span class="footer-right"><button id="shortcuts-button" class="footer-link" type="button"
-                        aria-haspopup="dialog">Shortcuts</button> · <button id="footer-files" class="footer-link"
+                        aria-haspopup="dialog">Shortcuts</button> · <span id="access-level" class="footer-access">Access: checking…</span> · <button id="footer-files" class="footer-link"
                         type="button">0 files</button> · <span id="save-state">Changes are saved
                         automatically</span></span>
             </footer>
