@@ -133,6 +133,7 @@
         <label data-directory-profile-field>Organization<input id="profile-directory-organization" readonly></label>
         <p id="profile-nickname-suggestion" data-directory-profile-field class="profile-suggestion"></p>
         <label>Nickname<input id="profile-nickname" maxlength="40" required></label>
+        <label data-local-profile-field>Current e-mail<input id="profile-current-email" type="email" readonly></label>
         <label data-local-profile-field>New e-mail<input id="profile-email" type="email" maxlength="320" placeholder="Leave empty to keep current"></label>
         <label data-local-profile-field>New password<input id="profile-new-password" type="password" minlength="8" maxlength="128" placeholder="Leave empty to keep current"></label>
         <label data-local-profile-field>Current password<input id="profile-password" type="password" minlength="8" maxlength="128" required></label>
@@ -142,6 +143,7 @@
       <p id="profile-message" class="form-message" role="status"></p>
     </form>
   </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 </body>
 
