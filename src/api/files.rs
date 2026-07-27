@@ -454,10 +454,6 @@ async fn serve_token_file(
         HeaderValue::from_static("noindex, nofollow, noarchive, nosnippet"),
     );
     response.headers_mut().insert(
-        header::REFERRER_POLICY,
-        HeaderValue::from_static("no-referrer"),
-    );
-    response.headers_mut().insert(
         header::CACHE_CONTROL,
         HeaderValue::from_str(&format!(
             "public, max-age={}",
