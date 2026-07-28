@@ -344,6 +344,11 @@ export async function handleAccountConfirmationToken() {
   const token = mailActionToken("/auth/confirm", "confirm_token");
   if (!token) return false;
   clearMailActionUrl();
+  const confirmed = await askConfirm(
+    "Confirm activation of this RustPad account.",
+    { title: "Confirm account", confirmText: "Activate account" },
+  );
+  if (!confirmed) return true;
   try {
     const result = await api("/api/auth/confirm-account", { method: "POST", body: JSON.stringify({ token }) });
     await showMessage(result.message, { title: "Account confirmed" });
@@ -374,6 +379,25 @@ export async function handleResetToken() {
     await showMessage("Password changed. The reset link has been used and cannot be opened again.", { title: "Password changed" });
   } catch (error) {
     await showMessage(error.message, { title: "Password reset failed" });
+  }
+  return true;
+}
+
+export async function handleShareInvitationToken() {
+  const token = mailActionToken("/share-invitations", "share_invitation_token");
+  if (!token || !location.pathname.endsWith("/accept")) return false;
+  clearMailActionUrl();
+
+  const confirmed = await askConfirm(
+    "Accept this sharing invitation?",
+    { title: "Sharing invitation", confirmText: "Accept invitation" },
+  );
+  if (!confirmed) return true;
+  try {
+    const result = await api(`/share-invitations/${encodeURIComponent(token)}/accept`, { method: "POST" });
+    window.location.assign(result.url);
+  } catch (error) {
+    await showMessage(error.message, { title: "Invitation failed" });
   }
   return true;
 }
