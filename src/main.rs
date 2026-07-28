@@ -23,6 +23,10 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    rustls::crypto::ring::default_provider()
+        .install_default()
+        .map_err(|_| "failed to install rustls ring CryptoProvider")?;
+
     dotenvy::dotenv().ok();
     let cli = parse_command()?;
     init_tracing();

@@ -1,6 +1,6 @@
 [package]
 name = "rustpad"
-version = "0.1.16"
+version = "0.1.17"
 edition = "2024"
 rust-version = "1.94"
 description = "Collaborative Markdown notepad built with Axum, WebSockets and SQLite, PostgreSQL and MySQL"
@@ -21,6 +21,7 @@ lettre = { version = "0.11", default-features = false, features = ["builder", "s
 ldap3 = { version = "0.12", default-features = false, features = ["tls-rustls-ring"] }
 sha2 = "0.10"
 rand_core = { version = "0.6", features = ["getrandom"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 slug = "0.1.6"
