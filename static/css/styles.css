@@ -1998,7 +1998,7 @@ dialog::backdrop {
 
 .notes-table table {
   width: 100%;
-  min-width: 680px;
+  min-width: 980px;
   border-collapse: collapse;
 }
 
