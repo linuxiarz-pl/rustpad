@@ -300,6 +300,7 @@ async fn provision_ldap_user(
     .bind(&identity.external_id)
     .bind(&identity.external_dn)
     .bind(&identity.display_name)
+    .bind(&identity.username)
     .execute(state.db.pool())
     .await
     .map_err(AuthError::database)?;
@@ -328,6 +329,7 @@ async fn sync_directory_user(
     .bind(&identity.external_id)
     .bind(&identity.external_dn)
     .bind(&identity.display_name)
+    .bind(&identity.username)
     .bind(Utc::now().to_rfc3339())
     .bind(user.id)
     .execute(state.db.pool())
