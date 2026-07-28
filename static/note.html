@@ -117,10 +117,9 @@
                 </div>
             </div>
             <footer class="editor-footer">
-                <div class="footer-left"><span id="characters">0 characters</span> · <span id="words">0 words</span> ·
-                    <span class="footer-status status"><span id="status-dot" class="status__dot"></span><span
-                            id="status-text">Connecting…</span></span> · <span id="socket-latency"
-                        title="WebSocket round-trip time">— ms</span> · <details id="room-details" class="room-details">
+                <div class="footer-left"><span id="characters">0 characters</span> · <span id="words">0 words</span><span class="footer-connection-block"> · <span class="footer-status status"><span id="status-dot" class="status__dot"></span><span
+                            id="status-text">Connecting…</span></span> · <span id="socket-latency" class="footer-socket-latency"
+                        title="WebSocket round-trip time">— ms</span></span> · <details id="room-details" class="room-details">
                         <summary><span id="room-count">0 users</span><span id="chat-unread" class="chat-unread"
                                 hidden></span></summary>
                         <div class="room-popover">
@@ -210,6 +209,15 @@
                 class="dialog-link" href="/">Cancel</a>
         </form>
     </dialog>
+    <div id="mobile-editor-bubble" class="mobile-editor-bubble" aria-label="Quick editor actions">
+        <button id="mobile-bubble-drag" class="mobile-bubble-drag" type="button" title="Move quick actions" aria-label="Move quick actions">⋮⋮</button>
+        <button id="mobile-files-button" type="button" title="Files" aria-label="Open files">📎</button>
+        <button id="mobile-color-button" type="button" title="Editor color" aria-label="Change editor color"><span class="mobile-color-dot" aria-hidden="true"></span></button>
+        <button id="mobile-chat-button" class="mobile-chat-button" type="button" title="Chat" aria-label="Open chat">💬<span id="mobile-chat-unread" class="mobile-chat-unread" hidden></span></button>
+        <button id="mobile-time-button" class="mobile-time-button" type="button" title="Current time" aria-label="Show current time">🕒</button>
+        <span id="mobile-time-preview" class="mobile-time-preview" role="status" hidden></span>
+        <span id="mobile-connection-status" class="mobile-connection-status" title="WebSocket status"><span id="mobile-status-dot" class="status__dot"></span><span id="mobile-status-text">Connecting…</span></span>
+    </div>
     <div id="toast" class="toast"></div>
 </body>
 

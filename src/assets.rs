@@ -20,6 +20,7 @@ const MODULES: &[&str] = &[
     "note-files",
     "session",
     "socket",
+    "toast",
     "url-state",
     "security",
 ];
