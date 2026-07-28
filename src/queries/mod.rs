@@ -132,6 +132,10 @@ pub enum Query {
     Q043,
     Q044,
     Q045,
+    Q048,
+    Q049,
+    Q050,
+    Q051,
 }
 
 pub fn get(kind: DatabaseKind, query: Query) -> &'static str {
@@ -267,6 +271,10 @@ pub const Q042: Query = Query::Q042;
 pub const Q043: Query = Query::Q043;
 pub const Q044: Query = Query::Q044;
 pub const Q045: Query = Query::Q045;
+pub const Q048: Query = Query::Q048;
+pub const Q049: Query = Query::Q049;
+pub const Q050: Query = Query::Q050;
+pub const Q051: Query = Query::Q051;
 
 #[cfg(test)]
 mod tests {

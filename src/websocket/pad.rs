@@ -114,7 +114,7 @@ async fn handle_pad_socket(mut socket: WebSocket, state: SharedState, slug: Stri
         let _ = send_pad(
             &mut socket,
             &PadServerMessage::Error {
-                message: "This note is private".into(),
+                message: "Note not found".into(),
             },
         )
         .await;

@@ -127,5 +127,10 @@ pub fn get(query: Query) -> &'static str {
         Query::Q043 => r#"UPDATE notes SET content = $1, updated_at = (CURRENT_TIMESTAMP::text) WHERE id = $2"#,
         Query::Q044 => r#"SELECT allow_task_updates FROM published_pages WHERE pad_id = $1"#,
         Query::Q045 => r#"SELECT allow_task_updates FROM published_pages WHERE note_id = $1"#,
+
+        Query::Q048 => r#"SELECT unprotected FROM published_pages WHERE pad_id = $1"#,
+        Query::Q049 => r#"SELECT unprotected FROM published_pages WHERE note_id = $1"#,
+        Query::Q050 => r#"UPDATE published_pages SET unprotected = $1 WHERE pad_id = $2"#,
+        Query::Q051 => r#"UPDATE published_pages SET unprotected = $1 WHERE note_id = $2"#,
     }
 }

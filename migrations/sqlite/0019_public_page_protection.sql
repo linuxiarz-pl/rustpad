@@ -1,0 +1,1 @@
+ALTER TABLE published_pages ADD COLUMN unprotected INTEGER NOT NULL DEFAULT 0;

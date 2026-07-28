@@ -279,11 +279,6 @@ pub async fn identity(
     State(state): State<SharedState>,
     Json(req): Json<IdentityRequest>,
 ) -> Result<Json<IdentityResponse>, AuthError> {
-    if state.ldap.is_some() && req.session_token.is_none() {
-        return Err(AuthError::unauthorized(
-            "Log in with your organization account.",
-        ));
-    }
     let nickname = validate_nickname(&req.nickname)?;
     debug!(nickname = %nickname, has_session = req.session_token.is_some(), "identity check requested");
     match find_user_by_nickname(&state, &nickname).await? {
