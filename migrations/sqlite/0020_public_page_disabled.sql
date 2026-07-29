@@ -1,0 +1,2 @@
+ALTER TABLE pads ADD COLUMN public_page_disabled INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE notes ADD COLUMN public_page_disabled INTEGER NOT NULL DEFAULT 0;

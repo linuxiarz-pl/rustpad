@@ -118,6 +118,7 @@ pub fn router(
             "/api/pads/{slug}/editor-color",
             get(api::pad_editor_color).post(api::set_pad_editor_color),
         )
+        .route("/api/pads/{slug}/editor-settings", post(api::set_pad_editor_settings))
         .route("/api/pads/{slug}/publish", post(api::publish_pad_page))
         .route("/api/pads/{slug}/restore", post(api::pad_restore))
         .route(
@@ -146,6 +147,7 @@ pub fn router(
             "/api/workspaces/{workspace_slug}/notes/{note_slug}/editor-color",
             get(api::note_editor_color).post(api::set_note_editor_color),
         )
+        .route("/api/workspaces/{workspace_slug}/notes/{note_slug}/editor-settings", post(api::set_note_editor_settings))
         .route(
             "/api/workspaces/{workspace_slug}/notes/{note_slug}/publish",
             post(api::publish_note_page),
