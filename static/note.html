@@ -20,19 +20,33 @@
                 <p id="note-url" class="document-url"></p>
             </div>
         </div>
-        <span class="header-user-control user-color-control"><button id="current-user" class="user-chip"
-                type="button" title="Change your color"><span class="user-chip__dot" aria-hidden="true"></span><span
+        <span class="header-user-control user-color-control"><button id="current-user" class="user-chip" type="button"
+                title="Change your color"><span class="user-chip__dot" aria-hidden="true"></span><span
                     class="user-chip__name"></span></button><input id="user-color-picker" class="user-color-picker"
-                type="color" aria-label="Override color for this note"><button id="use-global-color" class="use-global-color" type="button" title="Use global profile color" aria-label="Use global profile color" hidden>↺</button></span>
+                type="color" aria-label="Override color for this note"><button id="use-global-color"
+                class="use-global-color" type="button" title="Use global profile color"
+                aria-label="Use global profile color" hidden>↺</button></span>
         <div class="header-navigation">
             <button id="header-menu-toggle" class="header-menu-toggle" type="button" aria-expanded="false"
                 aria-controls="header-actions" aria-label="Open navigation menu">
                 <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
             </button>
-            <div id="header-actions" class="header-actions"><button id="copy-link"
-                    class="secondary-button">Copy link</button><button id="publish-page" class="secondary-button">Page</button><details class="page-settings"><summary class="secondary-button">Page settings</summary><div class="page-settings-menu"><label class="public-task-toggle" title="Enable or disable the published page"><input id="public-page-enabled" type="checkbox"> Enable Page</label><label class="public-task-toggle" title="Allow visitors to update task checkboxes on the published page"><input id="public-task-updates" type="checkbox"> Editable tasks</label><label class="public-task-toggle" title="Allow the published page to open without the resource password or private access"><input id="unprotect-public-page" type="checkbox"> Unprotect Page</label></div></details><button id="files-button"
-                    class="secondary-button">Files</button><button id="delete-note" class="secondary-button danger-button"
-                    hidden>Delete</button><button id="history-button" class="secondary-button">History</button></div>
+            <div id="header-actions" class="header-actions"><button id="copy-link" class="secondary-button">Copy
+                    link</button><button id="publish-page" class="secondary-button">Page</button>
+                <details class="page-settings">
+                    <summary class="secondary-button">Page settings</summary>
+                    <div class="page-settings-menu"><label class="public-task-toggle"
+                            title="Enable or disable the published page"><input id="public-page-enabled"
+                                type="checkbox"> Enable Page</label><label class="public-task-toggle"
+                            title="Allow visitors to update task checkboxes on the published page"><input
+                                id="public-task-updates" type="checkbox"> Editable tasks</label><label
+                            class="public-task-toggle"
+                            title="Allow the published page to open without the resource password or private access"><input
+                                id="unprotect-public-page" type="checkbox"> Unprotect Page</label></div>
+                </details><button id="files-button" class="secondary-button">Files</button><button id="delete-note"
+                    class="secondary-button danger-button" hidden>Delete</button><button id="history-button"
+                    class="secondary-button">History</button>
+            </div>
         </div>
     </header>
     <main class="editor-layout">
@@ -49,7 +63,8 @@
                     <details id="emoji-picker" class="emoji-picker">
                         <summary title="Insert emoji" aria-label="Insert emoji">😀 Emoji</summary>
                         <div class="emoji-picker-panel">
-                            <input id="emoji-search" class="emoji-search" type="search" placeholder="Search emoji…" autocomplete="off" aria-label="Search emoji">
+                            <input id="emoji-search" class="emoji-search" type="search" placeholder="Search emoji…"
+                                autocomplete="off" aria-label="Search emoji">
                             <div id="emoji-categories" class="emoji-categories" aria-label="Emoji categories"></div>
                             <div id="emoji-grid" class="emoji-grid" role="listbox" aria-label="Emoji"></div>
                             <p id="emoji-empty" class="emoji-empty" hidden>No emoji found.</p>
@@ -101,10 +116,24 @@
             </div>
             <div id="editor-workspace" class="workspace view-split">
                 <div class="editor-column">
-                    <div class="column-label editor-column-label"><span>Editor</span><div class="authorship-controls"><label class="switch-control authorship-colors-switch" title="Show or hide author coloring"><input id="authorship-colors-toggle" type="checkbox" checked><span class="switch-control__track" aria-hidden="true"></span><span id="authorship-colors-label">Colors on</span></label><div class="authorship-mode-control" role="group" aria-label="Authorship display"><button type="button" data-authorship-mode="simple" class="active">Simple</button><button type="button" data-authorship-mode="full">Full</button></div><button id="save-editor-settings" class="secondary-button compact-button editor-settings-save" type="button">Save</button></div></div><div id="participant-badges" class="participant-badges" aria-label="Participants"></div>
+                    <div class="column-label editor-column-label"><span>Editor</span>
+                        <div class="authorship-controls"><label class="switch-control authorship-colors-switch"
+                                title="Show or hide author coloring"><input id="authorship-colors-toggle"
+                                    type="checkbox" checked><span class="switch-control__track"
+                                    aria-hidden="true"></span><span id="authorship-colors-label">Colors
+                                    on</span></label>
+                            <div class="authorship-mode-control" role="group" aria-label="Authorship display"><button
+                                    type="button" data-authorship-mode="simple" class="active">Simple</button><button
+                                    type="button" data-authorship-mode="full">Full</button></div><button
+                                id="save-editor-settings" class="secondary-button compact-button editor-settings-save"
+                                type="button">Save</button>
+                        </div>
+                    </div>
+                    <div id="participant-badges" class="participant-badges" aria-label="Participants"></div>
                     <div class="editor-shell">
                         <div id="line-gutter" class="line-gutter" aria-hidden="true"></div>
-                        <div id="authorship-layer" class="authorship-layer" aria-hidden="true"></div><div id="owner-labels" class="owner-labels" aria-hidden="true"></div><textarea id="editor"
+                        <div id="authorship-layer" class="authorship-layer" aria-hidden="true"></div>
+                        <div id="owner-labels" class="owner-labels" aria-hidden="true"></div><textarea id="editor"
                             wrap="off" placeholder="Start writing…" spellcheck="false"></textarea>
                     </div>
                 </div>
@@ -114,9 +143,12 @@
                 </div>
             </div>
             <footer class="editor-footer">
-                <div class="footer-left"><span id="characters">0 characters</span> · <span id="words">0 words</span><span class="footer-connection-block"> · <span class="footer-status status"><span id="status-dot" class="status__dot"></span><span
-                            id="status-text">Connecting…</span></span> · <span id="socket-latency" class="footer-socket-latency"
-                        title="WebSocket round-trip time">— ms</span></span> · <details id="room-details" class="room-details">
+                <div class="footer-left"><span id="characters">0 characters</span> · <span id="words">0
+                        words</span><span class="footer-connection-block"> · <span class="footer-status status"><span
+                                id="status-dot" class="status__dot"></span><span
+                                id="status-text">Connecting…</span></span> · <span id="socket-latency"
+                            class="footer-socket-latency" title="WebSocket round-trip time">— ms</span></span> ·
+                    <details id="room-details" class="room-details">
                         <summary><span id="room-count">0 users</span><span id="chat-unread" class="chat-unread"
                                 hidden></span></summary>
                         <div class="room-popover">
@@ -134,7 +166,8 @@
                         </div>
                     </details>
                 </div><span class="footer-right"><button id="shortcuts-button" class="footer-link" type="button"
-                        aria-haspopup="dialog">Shortcuts</button> · <span id="access-level" class="footer-access">Access: checking…</span> · <button id="footer-files" class="footer-link"
+                        aria-haspopup="dialog">Shortcuts</button> · <span id="access-level"
+                        class="footer-access">Access: checking…</span> · <button id="footer-files" class="footer-link"
                         type="button">0 files</button> · <span id="save-state">Changes are saved
                         automatically</span></span>
             </footer>
@@ -185,8 +218,8 @@
                     guest</button><button id="show-register" class="text-button" type="button">Register</button><button
                     id="show-login" class="text-button" type="button">Log in</button></div>
             <section id="auth-panel" class="auth-panel" hidden>
-                <h3 id="auth-mode-title">Log in</h3><label id="auth-email-field">E-mail / organization login<input id="auth-email"
-                        name="username" type="email" maxlength="320" autocomplete="username"
+                <h3 id="auth-mode-title">Log in</h3><label id="auth-email-field">E-mail / organization login<input
+                        id="auth-email" name="username" type="email" maxlength="320" autocomplete="username"
                         placeholder="you@example.com"></label><label>Password<input id="auth-password" name="password"
                         type="password" minlength="8" maxlength="128" autocomplete="current-password"></label><button
                     id="auth-submit" class="primary-button" type="submit">Log in and continue</button>
@@ -207,13 +240,16 @@
         </form>
     </dialog>
     <div id="mobile-editor-bubble" class="mobile-editor-bubble" aria-label="Quick editor actions">
-        <button id="mobile-bubble-drag" class="mobile-bubble-drag" type="button" title="Move quick actions" aria-label="Move quick actions">⋮⋮</button>
+        <button id="mobile-bubble-drag" class="mobile-bubble-drag" type="button" title="Move quick actions"
+            aria-label="Move quick actions">⋮⋮</button>
         <button id="mobile-files-button" type="button" title="Files" aria-label="Open files">📎</button>
-        <button id="mobile-color-button" type="button" title="Editor color" aria-label="Change editor color"><span class="mobile-color-dot" aria-hidden="true"></span></button>
-        <button id="mobile-chat-button" class="mobile-chat-button" type="button" title="Chat" aria-label="Open chat">💬<span id="mobile-chat-unread" class="mobile-chat-unread" hidden></span></button>
-        <button id="mobile-time-button" class="mobile-time-button" type="button" title="Current time" aria-label="Show current time">🕒</button>
-        <span id="mobile-time-preview" class="mobile-time-preview" role="status" hidden></span>
-        <span id="mobile-connection-status" class="mobile-connection-status" title="WebSocket status"><span id="mobile-status-dot" class="status__dot"></span><span id="mobile-status-text">Connecting…</span></span>
+        <button id="mobile-color-button" type="button" title="Editor color" aria-label="Change editor color"><span
+                class="mobile-color-dot" aria-hidden="true"></span></button>
+        <button id="mobile-chat-button" class="mobile-chat-button" type="button" title="Chat"
+            aria-label="Open chat">💬<span id="mobile-chat-unread" class="mobile-chat-unread" hidden></span></button>
+        <span id="mobile-connection-status" class="mobile-connection-status" title="WebSocket status"><span
+                id="mobile-status-dot" class="status__dot"></span><span
+                id="mobile-status-text">Connecting…</span></span>
     </div>
     <div id="toast" class="toast"></div>
 </body>

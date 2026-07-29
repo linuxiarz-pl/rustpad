@@ -32,9 +32,20 @@
                 <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
             </button>
             <div id="header-actions" class="header-actions"><button id="copy-link" class="secondary-button">Copy
-                    link</button><button id="publish-page" class="secondary-button">Page</button><details class="page-settings"><summary class="secondary-button">Page settings</summary><div class="page-settings-menu"><label class="public-task-toggle" title="Enable or disable the published page"><input id="public-page-enabled" type="checkbox"> Enable Page</label><label class="public-task-toggle" title="Allow visitors to update task checkboxes on the published page"><input id="public-task-updates" type="checkbox"> Editable tasks</label><label class="public-task-toggle" title="Allow the published page to open without the resource password or private access"><input id="unprotect-public-page" type="checkbox"> Unprotect Page</label></div></details><button
-                    id="files-button" class="secondary-button">Files</button><button id="history-button"
-                    class="secondary-button">History</button></div>
+                    link</button><button id="publish-page" class="secondary-button">Page</button>
+                <details class="page-settings">
+                    <summary class="secondary-button">Page settings</summary>
+                    <div class="page-settings-menu"><label class="public-task-toggle"
+                            title="Enable or disable the published page"><input id="public-page-enabled"
+                                type="checkbox"> Enable Page</label><label class="public-task-toggle"
+                            title="Allow visitors to update task checkboxes on the published page"><input
+                                id="public-task-updates" type="checkbox"> Editable tasks</label><label
+                            class="public-task-toggle"
+                            title="Allow the published page to open without the resource password or private access"><input
+                                id="unprotect-public-page" type="checkbox"> Unprotect Page</label></div>
+                </details><button id="files-button" class="secondary-button">Files</button><button id="history-button"
+                    class="secondary-button">History</button>
+            </div>
         </div>
     </header>
     <main class="editor-layout">
@@ -104,7 +115,20 @@
             </div>
             <div id="editor-workspace" class="workspace view-split">
                 <div class="editor-column">
-                    <div class="column-label editor-column-label"><span>Editor</span><div class="authorship-controls"><label class="switch-control authorship-colors-switch" title="Show or hide author coloring"><input id="authorship-colors-toggle" type="checkbox" checked><span class="switch-control__track" aria-hidden="true"></span><span id="authorship-colors-label">Colors on</span></label><div class="authorship-mode-control" role="group" aria-label="Authorship display"><button type="button" data-authorship-mode="simple" class="active">Simple</button><button type="button" data-authorship-mode="full">Full</button></div><button id="save-editor-settings" class="secondary-button compact-button editor-settings-save" type="button">Save</button></div></div><div id="participant-badges" class="participant-badges" aria-label="Participants"></div>
+                    <div class="column-label editor-column-label"><span>Editor</span>
+                        <div class="authorship-controls"><label class="switch-control authorship-colors-switch"
+                                title="Show or hide author coloring"><input id="authorship-colors-toggle"
+                                    type="checkbox" checked><span class="switch-control__track"
+                                    aria-hidden="true"></span><span id="authorship-colors-label">Colors
+                                    on</span></label>
+                            <div class="authorship-mode-control" role="group" aria-label="Authorship display"><button
+                                    type="button" data-authorship-mode="simple" class="active">Simple</button><button
+                                    type="button" data-authorship-mode="full">Full</button></div><button
+                                id="save-editor-settings" class="secondary-button compact-button editor-settings-save"
+                                type="button">Save</button>
+                        </div>
+                    </div>
+                    <div id="participant-badges" class="participant-badges" aria-label="Participants"></div>
                     <div class="editor-shell">
                         <div id="line-gutter" class="line-gutter" aria-hidden="true"></div>
                         <div id="authorship-layer" class="authorship-layer" aria-hidden="true"></div>
@@ -168,7 +192,8 @@
             <div class="shortcut-grid">
                 <kbd>Ctrl/Cmd+Z</kbd><span>Undo</span><kbd>Ctrl/Cmd+B</kbd><span>Bold</span><kbd>Ctrl/Cmd+I</kbd><span>Italic</span><kbd>Ctrl/Cmd+Shift+X</kbd><span>Strikethrough</span><kbd>Ctrl/Cmd+K</kbd><span>Link</span><kbd>Ctrl/Cmd+Shift+7</kbd><span>Numbered
                     list</span><kbd>Ctrl/Cmd+Shift+8</kbd><span>Bullet list</span><kbd>Ctrl/Cmd+Shift+9</kbd><span>Task
-                    list</span><kbd>Alt+1…4</kbd><span>Headings H1–H4</span><kbd>Alt+Enter</kbd><span>New line while editing Preview</span><kbd>Esc</kbd><span>Edit raw Markdown of current Preview line</span>
+                    list</span><kbd>Alt+1…4</kbd><span>Headings H1–H4</span><kbd>Alt+Enter</kbd><span>New line while
+                    editing Preview</span><kbd>Esc</kbd><span>Edit raw Markdown of current Preview line</span>
             </div>
         </div>
     </dialog>
@@ -223,9 +248,6 @@
                 class="mobile-color-dot" aria-hidden="true"></span></button>
         <button id="mobile-chat-button" class="mobile-chat-button" type="button" title="Chat"
             aria-label="Open chat">💬<span id="mobile-chat-unread" class="mobile-chat-unread" hidden></span></button>
-        <button id="mobile-time-button" class="mobile-time-button" type="button" title="Current time"
-            aria-label="Show current time">🕒</button>
-        <span id="mobile-time-preview" class="mobile-time-preview" role="status" hidden></span>
         <span id="mobile-connection-status" class="mobile-connection-status" title="WebSocket status"><span
                 id="mobile-status-dot" class="status__dot"></span><span
                 id="mobile-status-text">Connecting…</span></span>
