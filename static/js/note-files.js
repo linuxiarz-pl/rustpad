@@ -31,7 +31,17 @@ function formatDate(value) {
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleString("pl-PL");
 }
 
-export function bindNoteFiles({ editor, endpoints, getAccessToken, canDelete, toast }) {
+function aliasCode(filename, label, mimeType) {
+  const kind = String(mimeType || "").startsWith("image/") ? "image" : "file";
+  const safeLabel = String(label || filename).replace(/\]/g, ")").replace(/[\r\n]+/g, " ").trim() || filename;
+  return `[${kind}=${filename},${safeLabel}]`;
+}
+
+function markdownCode(url, label, mimeType) {
+  return String(mimeType || "").startsWith("image/") ? `![${label}](${url})` : `[${label}](${url})`;
+}
+
+export function bindNoteFiles({ editor, endpoints, getAccessToken, canDelete, toast, onFilesChanged = () => {} }) {
   const dialog = document.querySelector("#files-dialog");
   const list = document.querySelector("#files-list");
   const input = document.querySelector("#file-input");
@@ -50,12 +60,14 @@ export function bindNoteFiles({ editor, endpoints, getAccessToken, canDelete, to
           </div>
           <div class="file-actions">
             <button class="action-button action-button--secondary compact-button" data-show-file-code="link" data-url="${escapeHtml(file.url)}" data-name="${escapeHtml(file.filename)}" data-mime="${escapeHtml(file.mime_type)}">Link</button>
+            <button class="action-button action-button--primary compact-button" data-show-file-code="alias" data-url="${escapeHtml(file.url)}" data-name="${escapeHtml(file.filename)}" data-mime="${escapeHtml(file.mime_type)}">Alias</button>
             <button class="action-button action-button--primary compact-button" data-show-file-code="markdown" data-url="${escapeHtml(file.url)}" data-name="${escapeHtml(file.filename)}" data-mime="${escapeHtml(file.mime_type)}">Markdown</button>
             <button class="action-button action-button--primary compact-button" data-add-file-to-note data-url="${escapeHtml(file.url)}" data-name="${escapeHtml(file.filename)}" data-mime="${escapeHtml(file.mime_type)}">Add to note</button>
             ${canDelete() ? `<button class="action-button action-button--danger compact-button" data-delete-file="${file.id}" data-file-name="${escapeHtml(file.filename)}">Delete</button>` : ""}
           </div>
           <div class="file-code" hidden><textarea readonly aria-label="Generated file code"></textarea><button class="action-button action-button--primary compact-button" data-copy-generated>Copy</button></div>
         </div>`).join("") : '<p class="dialog-copy">No files uploaded.</p>';
+      onFilesChanged(files);
       if (open && !dialog.open) dialog.showModal();
     } catch (error) {
       if (open) toast(error.message);
@@ -95,8 +107,7 @@ export function bindNoteFiles({ editor, endpoints, getAccessToken, canDelete, to
         });
         if (completed) return;
         completed = true;
-        const fileUrl = safeAppUrl(result.url);
-        const text = file.type.startsWith("image/") ? `![${file.name}](${fileUrl})` : `[${file.name}](${fileUrl})`;
+        const text = aliasCode(result.name, file.name, result.mime_type || file.type);
         editor.setRangeText(text, editor.selectionStart, editor.selectionEnd, "end");
         editor.dispatchEvent(new Event("input", { bubbles: true }));
         uploadToast.success();
@@ -117,8 +128,7 @@ export function bindNoteFiles({ editor, endpoints, getAccessToken, canDelete, to
   list.addEventListener("click", async event => {
     const addButton = event.target.closest("[data-add-file-to-note]");
     if (addButton) {
-      const relative = safeAppUrl(addButton.dataset.url);
-      const text = addButton.dataset.mime?.startsWith("image/") ? `![${addButton.dataset.name}](${relative})` : `[${addButton.dataset.name}](${relative})`;
+      const text = aliasCode(addButton.dataset.name, addButton.dataset.name, addButton.dataset.mime);
       editor.setRangeText(text, editor.selectionStart, editor.selectionEnd, "end");
       editor.dispatchEvent(new Event("input", { bubbles: true }));
       toast("Added to note");
@@ -130,9 +140,11 @@ export function bindNoteFiles({ editor, endpoints, getAccessToken, canDelete, to
       const output = panel.querySelector("textarea");
       const absolute = new URL(safeAppUrl(showButton.dataset.url), location.origin).href;
       let text = absolute;
-      if (showButton.dataset.showFileCode === "markdown") {
+      if (showButton.dataset.showFileCode === "alias") {
+        text = aliasCode(showButton.dataset.name, showButton.dataset.name, showButton.dataset.mime);
+      } else if (showButton.dataset.showFileCode === "markdown") {
         const relative = safeAppUrl(showButton.dataset.url);
-        text = showButton.dataset.mime?.startsWith("image/") ? `![${showButton.dataset.name}](${relative})` : `[${showButton.dataset.name}](${relative})`;
+        text = markdownCode(relative, showButton.dataset.name, showButton.dataset.mime);
       }
       output.value = text; panel.hidden = false; output.focus(); output.select(); return;
     }

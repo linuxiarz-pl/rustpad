@@ -11,6 +11,7 @@ mod api;
 mod app;
 mod assets;
 mod auth;
+mod cache;
 mod config;
 mod database;
 mod db;

@@ -18,9 +18,11 @@ use serde::Serialize;
 use sqlx::FromRow;
 use sqlx::{Any, Row, Transaction, any::AnyRow};
 
+mod editor_preferences;
 mod files;
 mod public_pages;
 
+pub use editor_preferences::*;
 pub use files::*;
 pub use public_pages::*;
 

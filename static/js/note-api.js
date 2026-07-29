@@ -21,7 +21,7 @@ export function createPadAdapter() {
 
   return {
     access: { kind: "pad", key: slug },
-    addressSelector: "#pad-url",
+    addressSelector: "#document-url",
     title: info => `${info.title} · RustPad`,
     loadInfo: headers => api(base, { headers }),
     loadColor: headers => api(`${base}/editor-color`, { headers }),
@@ -62,7 +62,7 @@ export function createWorkspaceNoteAdapter() {
 
   return {
     access: { kind: "workspace", key: workspaceSlug },
-    addressSelector: "#note-url",
+    addressSelector: "#document-url",
     title: info => `${info.title} · ${info.workspace_title}`,
     loadInfo: headers => api(base, { headers }),
     loadColor: headers => api(`${base}/editor-color`, { headers }),

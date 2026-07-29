@@ -5,19 +5,20 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="dark">
-    <title>__NOTE_TITLE__ · RustPad</title>
+    <title>__DOCUMENT_TITLE__ · __PARENT_TITLE__</title>
     __APP_STYLESHEET__
     __APP_IMPORT_MAP__
     __APP_ENTRYPOINT__
 </head>
 
-<body class="pad-page" data-registration-enabled="__REGISTRATION_ENABLED__">
+<body class="pad-page" data-resource-kind="__RESOURCE_KIND__" data-registration-enabled="__REGISTRATION_ENABLED__">
     <header class="app-header">
-        <div class="app-header__main"><a id="workspace-link" class="brand"
-                href="/w/__WORKSPACE_SLUG__">__WORKSPACE_TITLE__</a><span class="header-divider"></span>
-            <div class="document-heading">
-                <h1 id="note-title">__NOTE_TITLE__</h1>
-                <p id="note-url" class="document-url"></p>
+        <div class="app-header__main"><a id="resource-parent-link" class="brand __PARENT_CLASS__"
+                href="__PARENT_URL__">__PARENT_TITLE__</a><span class="header-divider"></span>
+            <div id="document-link-copy" class="document-heading document-heading--copy" role="button" tabindex="0"
+                title="Copy this link" aria-label="Copy this link">
+                <h1 id="document-title">__DOCUMENT_TITLE__</h1>
+                <p id="document-url" class="document-url"></p>
             </div>
         </div>
         <span class="header-user-control user-color-control"><button id="current-user" class="user-chip" type="button"
@@ -120,14 +121,12 @@
                     <div class="column-label editor-column-label"><span>Editor</span>
                         <div class="authorship-controls"><label class="switch-control authorship-colors-switch"
                                 title="Show or hide author coloring"><input id="authorship-colors-toggle"
-                                    type="checkbox" checked><span class="switch-control__track"
+                                    type="checkbox" checked disabled><span class="switch-control__track"
                                     aria-hidden="true"></span><span id="authorship-colors-label">Colors
                                     on</span></label>
                             <div class="authorship-mode-control" role="group" aria-label="Authorship display"><button
-                                    type="button" data-authorship-mode="simple" class="active">Simple</button><button
-                                    type="button" data-authorship-mode="full">Full</button></div><button
-                                id="save-editor-settings" class="secondary-button compact-button editor-settings-save"
-                                type="button">Save</button>
+                                    type="button" data-authorship-mode="simple" class="active" disabled>Simple</button><button
+                                    type="button" data-authorship-mode="full" disabled>Full</button></div>
                         </div>
                     </div>
                     <div id="participant-badges" class="participant-badges" aria-label="Participants"></div>
@@ -194,7 +193,7 @@
             <div class="shortcut-grid">
                 <kbd>Ctrl/Cmd+Z</kbd><span>Undo</span><kbd>Ctrl/Cmd+B</kbd><span>Bold</span><kbd>Ctrl/Cmd+I</kbd><span>Italic</span><kbd>Ctrl/Cmd+Shift+X</kbd><span>Strikethrough</span><kbd>Ctrl/Cmd+K</kbd><span>Link</span><kbd>Ctrl/Cmd+Shift+7</kbd><span>Numbered
                     list</span><kbd>Ctrl/Cmd+Shift+8</kbd><span>Bullet list</span><kbd>Ctrl/Cmd+Shift+9</kbd><span>Task
-                    list</span><kbd>Alt+1…4</kbd><span>Headings H1–H4</span>
+                    list</span><kbd>Alt+1…4</kbd><span>Headings H1–H4</span>__EXTRA_SHORTCUTS__
             </div>
         </div>
     </dialog>
@@ -221,9 +220,10 @@
             <section id="auth-panel" class="auth-panel" hidden>
                 <h3 id="auth-mode-title">Log in</h3><label id="auth-email-field">E-mail / organization login<input
                         id="auth-email" name="username" type="email" maxlength="320" autocomplete="username"
-                        placeholder="you@example.com"></label><label>Password<input id="auth-password" name="password"
-                        type="password" minlength="8" maxlength="128" autocomplete="current-password"></label><button
-                    id="auth-submit" class="primary-button" type="submit">Log in and continue</button>
+                        placeholder="you@example.com"></label><label>Password<input
+                        id="auth-password" name="password" type="password" minlength="8" maxlength="128"
+                        autocomplete="current-password"></label><button id="auth-submit" class="primary-button"
+                    type="submit">Log in and continue</button>
                 <div class="identity-links"><button id="show-reset" class="text-button" type="button">Forgot
                         password?</button><button id="auth-back" class="text-button" type="button">Back to
                         nickname</button><button id="logout-account" class="text-button" type="button">Log out saved
@@ -234,8 +234,8 @@
     </dialog>
     <dialog id="password-dialog">
         <form id="password-form" class="dialog-panel">
-            <h2>Protected workspace</h2><input id="open-password" type="password" autocomplete="current-password"
-                required placeholder="Password">
+            <h2>Protected __PROTECTED_RESOURCE_LABEL__</h2><input id="open-password" type="password" autocomplete="current-password" required
+                placeholder="Password">
             <p id="password-error" class="form-message error"></p><button class="primary-button">Open</button><a
                 class="dialog-link" href="/">Cancel</a>
         </form>
@@ -244,6 +244,29 @@
         <button id="mobile-bubble-drag" class="mobile-bubble-drag" type="button" title="Move quick actions"
             aria-label="Move quick actions">⋮⋮</button>
         <button id="mobile-files-button" type="button" title="Files" aria-label="Open files">📎</button>
+        <details id="mobile-editor-options" class="mobile-editor-options">
+            <summary title="Editor options" aria-label="Open editor options">⚙</summary>
+            <div class="mobile-editor-options__panel">
+                <label>Font<select id="mobile-font-family">
+                        <option value="mono">Mono</option>
+                        <option value="system">System</option>
+                        <option value="serif">Serif</option>
+                        <option value="arial">Arial</option>
+                        <option value="georgia">Georgia</option>
+                    </select></label>
+                <label>Size<select id="mobile-font-size">
+                        <option value="14">14</option>
+                        <option value="16">16</option>
+                        <option value="18">18</option>
+                        <option value="20">20</option>
+                        <option value="22">22</option>
+                    </select></label>
+                <label class="mobile-option-check"><input id="mobile-line-numbers-toggle" type="checkbox"> Editor lines</label>
+                <label class="mobile-option-check"><input id="mobile-preview-line-numbers-toggle" type="checkbox"> Preview lines</label>
+                <label class="mobile-option-check"><input id="mobile-compact-toggle" type="checkbox"> Compact view</label>
+                <label class="mobile-option-check"><input id="mobile-line-links-toggle" type="checkbox"> Line links</label>
+            </div>
+        </details>
         <label id="mobile-color-button" class="mobile-color-button" title="Editor color"
             aria-label="Change editor color"><span class="mobile-color-dot" aria-hidden="true"></span><input
                 id="mobile-color-picker" type="color" aria-label="Change editor color"></label>
