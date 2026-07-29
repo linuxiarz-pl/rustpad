@@ -1,3 +1,12 @@
+/*
+ * Copyright (C) 2026 Mateusz Gruszczyński @linuxiarz.pl
+ * Source-Available Code / Dual-Licensed.
+ *
+ * Free for non-commercial and evaluation use under terms of BSL/GPLv3.
+ * Commercial or production use requires a valid paid license.
+ * See LICENSE file in repository root for details.
+ */
+
 use chrono::Utc;
 use tracing::{debug, info, warn};
 
@@ -316,7 +325,9 @@ async fn sync_directory_user(
     identity: &LdapIdentity,
     email: &str,
 ) -> Result<User, AuthError> {
-    let nickname = available_directory_nickname(state, &identity.nickname, Some(user.id)).await?;
+    // Nickname is user-managed after provisioning. Directory synchronization must not
+    // overwrite a custom value on every LDAP/AD login.
+    let nickname = user.nickname.clone();
     sqlx::query(queries::get(
         state.db.kind(),
         queries::AUTH_UPDATE_DIRECTORY_USER,

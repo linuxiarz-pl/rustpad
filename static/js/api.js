@@ -1,4 +1,30 @@
+/*
+ * Copyright (C) 2026 Mateusz Gruszczyński @linuxiarz.pl
+ * Source-Available Code / Dual-Licensed.
+ * 
+ * Free for non-commercial and evaluation use under terms of BSL/GPLv3.
+ * Commercial or production use requires a valid paid license.
+ * See LICENSE file in repository root for details.
+ */
+
 import { logDebug, logError, logWarn } from "@rustpad/logger";
+
+const DEFAULT_ERRORS = {
+  400: "Invalid request.",
+  401: "Authentication required.",
+  403: "Access denied.",
+  404: "The requested resource was not found.",
+  405: "This operation is not allowed.",
+  408: "The request timed out. Try again.",
+  409: "The requested change conflicts with existing data.",
+  413: "The selected file exceeds the allowed upload limit.",
+  425: "The request was sent too early. Try again.",
+  429: "Too many requests. Try again later.",
+  500: "Server error. Try again later.",
+  502: "The server returned an invalid response. Try again.",
+  503: "Service temporarily unavailable.",
+  504: "The server took too long to respond. Try again.",
+};
 
 function formatBytes(bytes) {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(bytes % (1024 * 1024) ? 1 : 0)} MB`;
@@ -42,15 +68,33 @@ function validateUploadSize(body) {
   }
 }
 
+function requestHeaders(options, body) {
+  const headers = new Headers(options.headers || {});
+  const authToken = localStorage.getItem("rustpad:auth-token") || sessionStorage.getItem("rustpad:auth-token");
+  if (authToken && !headers.has("authorization")) headers.set("authorization", `Bearer ${authToken}`);
+  if (!(body instanceof FormData) && !headers.has("content-type")) headers.set("content-type", "application/json");
+  return headers;
+}
+
+function requestError(status, data = {}) {
+  const error = new Error(data.error || DEFAULT_ERRORS[status] || `Request failed (${status}).`);
+  error.status = status;
+  return error;
+}
+
+function formDataFileSize(body) {
+  if (!(body instanceof FormData)) return 0;
+  let size = 0;
+  for (const value of body.values()) if (value instanceof File) size += value.size;
+  return size;
+}
+
 export async function api(path, options = {}) {
   validateUploadSize(options.body);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12000);
   try {
-    const headers = new Headers(options.headers || {});
-    const authToken = localStorage.getItem("rustpad:auth-token") || sessionStorage.getItem("rustpad:auth-token");
-    if (authToken && !headers.has("authorization")) headers.set("authorization", `Bearer ${authToken}`);
-    if (!(options.body instanceof FormData) && !headers.has("content-type")) headers.set("content-type", "application/json");
+    const headers = requestHeaders(options, options.body);
     const started = performance.now();
     logDebug("api.request", { method: options.method || "GET", path });
     const response = await fetch(path, { ...options, headers, signal: controller.signal });
@@ -60,19 +104,147 @@ export async function api(path, options = {}) {
     const data = contentType.includes("application/json") ? await response.json().catch(() => ({})) : {};
     if (!response.ok) {
       if (response.status === 401) await clearSessionIfInvalid();
-      const defaults = { 400: "Invalid request.", 401: "Authentication required.", 403: "Access denied.", 404: "The requested resource was not found.", 405: "This operation is not allowed.", 409: "The requested change conflicts with existing data.", 413: "The selected file exceeds the allowed upload limit.", 429: "Too many requests. Try again later.", 500: "Server error. Try again later.", 503: "Service temporarily unavailable." };
-      const requestError = new Error(data.error || defaults[response.status] || `Request failed (${response.status}).`);
-      requestError.status = response.status;
-      logWarn("api.failed", { method: options.method || "GET", path, status: response.status, message: requestError.message });
-      throw requestError;
+      const error = requestError(response.status, data);
+      logWarn("api.failed", { method: options.method || "GET", path, status: response.status, message: error.message });
+      throw error;
     }
     return data;
   } catch (error) {
-    if (error.name === "AbortError") { logWarn("api.timeout", { method: options.method || "GET", path }); throw new Error("Timed out"); }
+    if (error.name === "AbortError") {
+      logWarn("api.timeout", { method: options.method || "GET", path });
+      throw new Error("Timed out");
+    }
     logError("api.network_error", error, { method: options.method || "GET", path });
     if (options.body instanceof FormData && error instanceof TypeError) {
       throw new Error("Upload failed before the server returned a response. The file may exceed the server or proxy upload limit.");
     }
     throw error;
-  } finally { clearTimeout(timeout); }
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export function uploadWithProgress(path, options = {}) {
+  validateUploadSize(options.body);
+  const method = options.method || "POST";
+  const fallbackTotal = formDataFileSize(options.body);
+  const stallTimeoutMs = Number(options.stallTimeoutMs) > 0 ? Number(options.stallTimeoutMs) : 90000;
+  const responseTimeoutMs = Number(options.responseTimeoutMs) > 0 ? Number(options.responseTimeoutMs) : 120000;
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const headers = requestHeaders(options, options.body);
+    const started = performance.now();
+    let lastAt = started;
+    let lastLoaded = 0;
+    let speed = 0;
+    let stallTimer = null;
+    let responseTimer = null;
+    let stalled = false;
+    let responseTimedOut = false;
+    let externallyAborted = false;
+
+    const clearStallTimer = () => {
+      clearTimeout(stallTimer);
+      stallTimer = null;
+    };
+    const armStallTimer = () => {
+      clearStallTimer();
+      stallTimer = setTimeout(() => {
+        stalled = true;
+        xhr.abort();
+      }, stallTimeoutMs);
+    };
+    const cleanup = () => {
+      clearStallTimer();
+      clearTimeout(responseTimer);
+      responseTimer = null;
+      options.signal?.removeEventListener("abort", abortFromSignal);
+    };
+    const abortFromSignal = () => {
+      externallyAborted = true;
+      xhr.abort();
+    };
+    const fail = error => {
+      cleanup();
+      reject(error);
+    };
+
+    xhr.open(method, path, true);
+    xhr.responseType = "text";
+    for (const [name, value] of headers.entries()) xhr.setRequestHeader(name, value);
+
+    xhr.upload.addEventListener("loadstart", () => {
+      armStallTimer();
+      options.onProgress?.({ loaded: 0, total: fallbackTotal, speed: 0, percent: 0 });
+    });
+    xhr.upload.addEventListener("progress", event => {
+      const now = performance.now();
+      const elapsedSeconds = Math.max((now - lastAt) / 1000, 0.001);
+      const deltaBytes = Math.max(0, event.loaded - lastLoaded);
+      const instantaneousSpeed = deltaBytes / elapsedSeconds;
+      speed = speed > 0 ? speed * 0.72 + instantaneousSpeed * 0.28 : instantaneousSpeed;
+      lastAt = now;
+      lastLoaded = event.loaded;
+      const total = event.lengthComputable ? event.total : fallbackTotal;
+      const percent = total > 0 ? Math.min(100, (event.loaded / total) * 100) : null;
+      options.onProgress?.({ loaded: event.loaded, total, speed, percent });
+      if (total > 0 && event.loaded >= total) clearStallTimer();
+      else armStallTimer();
+    });
+    xhr.upload.addEventListener("load", event => {
+      clearStallTimer();
+      clearTimeout(responseTimer);
+      responseTimer = setTimeout(() => {
+        responseTimedOut = true;
+        xhr.abort();
+      }, responseTimeoutMs);
+      const total = event.lengthComputable ? event.total : fallbackTotal;
+      options.onProgress?.({ loaded: total || lastLoaded, total, speed, percent: total > 0 ? 100 : null, phase: "processing" });
+    });
+
+    xhr.addEventListener("load", () => {
+      cleanup();
+      const durationMs = Math.round(performance.now() - started);
+      logDebug("api.response", { method, path, status: xhr.status, durationMs });
+      let data = {};
+      try { data = xhr.responseText ? JSON.parse(xhr.responseText) : {}; } catch { }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(data);
+        return;
+      }
+      if (xhr.status === 401) void clearSessionIfInvalid();
+      const error = requestError(xhr.status, data);
+      logWarn("api.failed", { method, path, status: xhr.status, message: error.message });
+      reject(error);
+    });
+    xhr.addEventListener("error", () => {
+      const error = new Error("Upload failed before the server returned a response. Check the connection and try again.");
+      logError("api.network_error", error, { method, path });
+      fail(error);
+    });
+    xhr.addEventListener("abort", () => {
+      const error = new Error(stalled
+        ? "Upload stopped making progress. Check the connection and try again."
+        : responseTimedOut ? "The file was sent, but the server did not finish processing it. Try again."
+          : externallyAborted ? "Upload cancelled." : "Upload interrupted. Try again.");
+      error.name = externallyAborted ? "AbortError" : "UploadError";
+      logWarn(stalled ? "api.upload_stalled" : responseTimedOut ? "api.upload_response_timeout" : "api.upload_aborted", { method, path });
+      fail(error);
+    });
+
+    if (options.signal) {
+      if (options.signal.aborted) {
+        externallyAborted = true;
+        const error = new Error("Upload cancelled.");
+        error.name = "AbortError";
+        fail(error);
+        return;
+      }
+      options.signal.addEventListener("abort", abortFromSignal, { once: true });
+    }
+
+    logDebug("api.request", { method, path });
+    xhr.send(options.body ?? null);
+  });
 }

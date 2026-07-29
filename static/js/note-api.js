@@ -1,3 +1,12 @@
+/*
+ * Copyright (C) 2026 Mateusz Gruszczyński @linuxiarz.pl
+ * Source-Available Code / Dual-Licensed.
+ * 
+ * Free for non-commercial and evaluation use under terms of BSL/GPLv3.
+ * Commercial or production use requires a valid paid license.
+ * See LICENSE file in repository root for details.
+ */
+
 import { api } from "@rustpad/api";
 import { askConfirm } from "@rustpad/modal";
 import { NoteSocket, PadSocket } from "@rustpad/socket";
@@ -40,7 +49,7 @@ export function createPadAdapter() {
       method: "POST",
       body: JSON.stringify({ access_token: accessToken || null, revision_id: revisionId }),
     }),
-    configureView() {},
+    configureView() { },
     deleteNote: null,
   };
 }

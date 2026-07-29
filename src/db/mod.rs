@@ -1,3 +1,12 @@
+/*
+ * Copyright (C) 2026 Mateusz Gruszczyński @linuxiarz.pl
+ * Source-Available Code / Dual-Licensed.
+ *
+ * Free for non-commercial and evaluation use under terms of BSL/GPLv3.
+ * Commercial or production use requires a valid paid license.
+ * See LICENSE file in repository root for details.
+ */
+
 use crate::{
     database::{Database, DatabaseKind},
     queries,
@@ -465,7 +474,6 @@ pub async fn list_pad_revisions(
         .fetch_all(pool.pool())
         .await
 }
-
 
 impl<'r> sqlx::FromRow<'r, AnyRow> for Workspace {
     fn from_row(row: &'r AnyRow) -> Result<Self, sqlx::Error> {

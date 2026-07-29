@@ -1,19 +1,62 @@
+/*
+ * Copyright (C) 2026 Mateusz Gruszczyński @linuxiarz.pl
+ * Source-Available Code / Dual-Licensed.
+ *
+ * Free for non-commercial and evaluation use under terms of BSL/GPLv3.
+ * Commercial or production use requires a valid paid license.
+ * See LICENSE file in repository root for details.
+ */
+
 use std::{collections::HashMap, env, path::Path};
 
 const KNOWN_CONFIG_KEYS: &[&str] = &[
-    "APP_HOST", "APP_PORT", "DATABASE_URL", "DATABASE_MAX_CONNECTIONS",
-    "STATIC_DIR", "FILES_DIR", "STORAGE_DRIVER", "UPLOAD_MAX_SIZE_MB",
-    "ASSET_CACHE_MAX_AGE_SECONDS", "FILE_CACHE_MAX_AGE_SECONDS",
-    "REGISTRATION_ENABLED", "ACCOUNT_CONFIRMATION_REQUIRED", "SHARE_CONFIRMATION_REQUIRED",
-    "FRONTEND_LOG_LEVEL", "ANONYMOUS_ACCESS_TOKEN_TTL_DAYS", "USER_SESSION_TTL_DAYS",
-    "UNCONFIRMED_ACCOUNT_TTL_DAYS", "AUTHORIZATION_TYPE",
-    "S3_ENDPOINT", "S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY", "S3_SECRET_KEY",
-    "S3_FORCE_PATH_STYLE", "SMTP_HOST", "SMTP_PORT", "SMTP_SECURITY", "SMTP_USERNAME", "SMTP_PASSWORD",
-    "SMTP_FROM", "PUBLIC_URL", "LDAP_URL", "LDAP_STARTTLS", "LDAP_BIND_DN",
-    "LDAP_BIND_PASSWORD", "LDAP_BASE_DN", "LDAP_USER_FILTER", "LDAP_USERNAME_ATTRIBUTE",
-    "LDAP_EMAIL_ATTRIBUTE", "LDAP_DISPLAY_NAME_ATTRIBUTE", "LDAP_EXTERNAL_ID_ATTRIBUTE",
-    "LDAP_ORGANIZATION", "LDAP_EMAIL_REQUIRED", "LDAP_LINK_EXISTING_BY_EMAIL",
-    "LDAP_TLS_VERIFY", "LDAP_CONNECT_TIMEOUT_SECONDS", "LDAP_OPERATION_TIMEOUT_SECONDS",
+    "APP_HOST",
+    "APP_PORT",
+    "DATABASE_URL",
+    "DATABASE_MAX_CONNECTIONS",
+    "STATIC_DIR",
+    "FILES_DIR",
+    "STORAGE_DRIVER",
+    "UPLOAD_MAX_SIZE_MB",
+    "ASSET_CACHE_MAX_AGE_SECONDS",
+    "FILE_CACHE_MAX_AGE_SECONDS",
+    "REGISTRATION_ENABLED",
+    "ACCOUNT_CONFIRMATION_REQUIRED",
+    "SHARE_CONFIRMATION_REQUIRED",
+    "FRONTEND_LOG_LEVEL",
+    "ANONYMOUS_ACCESS_TOKEN_TTL_DAYS",
+    "USER_SESSION_TTL_DAYS",
+    "UNCONFIRMED_ACCOUNT_TTL_DAYS",
+    "AUTHORIZATION_TYPE",
+    "S3_ENDPOINT",
+    "S3_REGION",
+    "S3_BUCKET",
+    "S3_ACCESS_KEY",
+    "S3_SECRET_KEY",
+    "S3_FORCE_PATH_STYLE",
+    "SMTP_HOST",
+    "SMTP_PORT",
+    "SMTP_SECURITY",
+    "SMTP_USERNAME",
+    "SMTP_PASSWORD",
+    "SMTP_FROM",
+    "PUBLIC_URL",
+    "LDAP_URL",
+    "LDAP_STARTTLS",
+    "LDAP_BIND_DN",
+    "LDAP_BIND_PASSWORD",
+    "LDAP_BASE_DN",
+    "LDAP_USER_FILTER",
+    "LDAP_USERNAME_ATTRIBUTE",
+    "LDAP_EMAIL_ATTRIBUTE",
+    "LDAP_DISPLAY_NAME_ATTRIBUTE",
+    "LDAP_EXTERNAL_ID_ATTRIBUTE",
+    "LDAP_ORGANIZATION",
+    "LDAP_EMAIL_REQUIRED",
+    "LDAP_LINK_EXISTING_BY_EMAIL",
+    "LDAP_TLS_VERIFY",
+    "LDAP_CONNECT_TIMEOUT_SECONDS",
+    "LDAP_OPERATION_TIMEOUT_SECONDS",
 ];
 
 #[derive(Default)]
@@ -23,7 +66,9 @@ pub(super) struct ConfigValues {
 
 impl ConfigValues {
     pub(super) fn load(path: Option<&Path>) -> Result<Self, Box<dyn std::error::Error>> {
-        let Some(path) = path else { return Ok(Self::default()); };
+        let Some(path) = path else {
+            return Ok(Self::default());
+        };
         let content = std::fs::read_to_string(path)
             .map_err(|error| format!("cannot read config file {}: {error}", path.display()))?;
         let file = parse_yaml_config(&content)
@@ -37,26 +82,50 @@ impl ConfigValues {
     }
 
     pub(super) fn get(&self, name: &str, default: &str) -> String {
-        env::var(name).ok().or_else(|| self.file.get(name).cloned()).unwrap_or_else(|| default.to_owned())
+        env::var(name)
+            .ok()
+            .or_else(|| self.file.get(name).cloned())
+            .unwrap_or_else(|| default.to_owned())
     }
 
     pub(super) fn optional(&self, name: &str) -> Option<String> {
-        env::var(name).ok().or_else(|| self.file.get(name).cloned()).filter(|value| !value.trim().is_empty())
+        env::var(name)
+            .ok()
+            .or_else(|| self.file.get(name).cloned())
+            .filter(|value| !value.trim().is_empty())
     }
 
-    pub(super) fn required(&self, name: &str, context: &str) -> Result<String, Box<dyn std::error::Error>> {
-        self.optional(name).ok_or_else(|| format!("{name} is required when {context}").into())
+    pub(super) fn required(
+        &self,
+        name: &str,
+        context: &str,
+    ) -> Result<String, Box<dyn std::error::Error>> {
+        self.optional(name)
+            .ok_or_else(|| format!("{name} is required when {context}").into())
     }
 
-    pub(super) fn bool(&self, name: &str, default: bool) -> Result<bool, Box<dyn std::error::Error>> {
-        match self.get(name, if default { "true" } else { "false" }).trim().to_ascii_lowercase().as_str() {
+    pub(super) fn bool(
+        &self,
+        name: &str,
+        default: bool,
+    ) -> Result<bool, Box<dyn std::error::Error>> {
+        match self
+            .get(name, if default { "true" } else { "false" })
+            .trim()
+            .to_ascii_lowercase()
+            .as_str()
+        {
             "1" | "true" | "yes" | "on" => Ok(true),
             "0" | "false" | "no" | "off" => Ok(false),
             _ => Err(format!("{name} must be true or false").into()),
         }
     }
 
-    pub(super) fn log_level(&self, name: &str, default: &str) -> Result<String, Box<dyn std::error::Error>> {
+    pub(super) fn log_level(
+        &self,
+        name: &str,
+        default: &str,
+    ) -> Result<String, Box<dyn std::error::Error>> {
         let value = self.get(name, default).trim().to_ascii_lowercase();
         match value.as_str() {
             "off" | "error" | "warn" | "info" | "debug" => Ok(value),
@@ -64,20 +133,44 @@ impl ConfigValues {
         }
     }
 
-    pub(super) fn positive_i64(&self, name: &str, default: i64) -> Result<i64, Box<dyn std::error::Error>> {
-        let value: i64 = self.get(name, &default.to_string()).parse().map_err(|_| format!("{name} must be an integer"))?;
-        if value <= 0 { return Err(format!("{name} must be greater than 0").into()); }
+    pub(super) fn positive_i64(
+        &self,
+        name: &str,
+        default: i64,
+    ) -> Result<i64, Box<dyn std::error::Error>> {
+        let value: i64 = self
+            .get(name, &default.to_string())
+            .parse()
+            .map_err(|_| format!("{name} must be an integer"))?;
+        if value <= 0 {
+            return Err(format!("{name} must be greater than 0").into());
+        }
         Ok(value)
     }
 
-    pub(super) fn positive_u64(&self, name: &str, default: u64) -> Result<u64, Box<dyn std::error::Error>> {
-        let value: u64 = self.get(name, &default.to_string()).parse().map_err(|_| format!("{name} must be a non-negative integer"))?;
-        if value == 0 { return Err(format!("{name} must be greater than 0").into()); }
+    pub(super) fn positive_u64(
+        &self,
+        name: &str,
+        default: u64,
+    ) -> Result<u64, Box<dyn std::error::Error>> {
+        let value: u64 = self
+            .get(name, &default.to_string())
+            .parse()
+            .map_err(|_| format!("{name} must be a non-negative integer"))?;
+        if value == 0 {
+            return Err(format!("{name} must be greater than 0").into());
+        }
         Ok(value)
     }
 
-    pub(super) fn nonnegative_u64(&self, name: &str, default: u64) -> Result<u64, Box<dyn std::error::Error>> {
-        self.get(name, &default.to_string()).parse().map_err(|_| format!("{name} must be a non-negative integer").into())
+    pub(super) fn nonnegative_u64(
+        &self,
+        name: &str,
+        default: u64,
+    ) -> Result<u64, Box<dyn std::error::Error>> {
+        self.get(name, &default.to_string())
+            .parse()
+            .map_err(|_| format!("{name} must be a non-negative integer").into())
     }
 }
 
@@ -88,7 +181,9 @@ fn parse_yaml_config(content: &str) -> Result<HashMap<String, String>, String> {
     for (index, original) in content.lines().enumerate() {
         let line_number = index + 1;
         if original.contains('\t') {
-            return Err(format!("line {line_number}: tabs are not allowed for indentation"));
+            return Err(format!(
+                "line {line_number}: tabs are not allowed for indentation"
+            ));
         }
         let without_comment = strip_yaml_comment(original);
         if without_comment.trim().is_empty() || without_comment.trim() == "---" {
@@ -100,10 +195,17 @@ fn parse_yaml_config(content: &str) -> Result<HashMap<String, String>, String> {
             .split_once(':')
             .ok_or_else(|| format!("line {line_number}: expected key: value"))?;
         let key = raw_key.trim();
-        if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+        if key.is_empty()
+            || !key
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        {
             return Err(format!("line {line_number}: invalid key {key:?}"));
         }
-        while sections.last().is_some_and(|(section_indent, _)| *section_indent >= indent) {
+        while sections
+            .last()
+            .is_some_and(|(section_indent, _)| *section_indent >= indent)
+        {
             sections.pop();
         }
         let normalized = key.to_ascii_uppercase().replace('-', "_");
@@ -112,14 +214,19 @@ fn parse_yaml_config(content: &str) -> Result<HashMap<String, String>, String> {
             sections.push((indent, normalized));
             continue;
         }
-        if matches!(value.chars().next(), Some('[' | '{' | '|' | '>' | '&' | '*' | '!')) {
-            return Err(format!("line {line_number}: only scalar values and nested mappings are supported"));
+        if matches!(
+            value.chars().next(),
+            Some('[' | '{' | '|' | '>' | '&' | '*' | '!')
+        ) {
+            return Err(format!(
+                "line {line_number}: only scalar values and nested mappings are supported"
+            ));
         }
         let mut path: Vec<&str> = sections.iter().map(|(_, key)| key.as_str()).collect();
         path.push(&normalized);
         let full_key = path.join("_");
-        let parsed_value = parse_yaml_scalar(value)
-            .map_err(|error| format!("line {line_number}: {error}"))?;
+        let parsed_value =
+            parse_yaml_scalar(value).map_err(|error| format!("line {line_number}: {error}"))?;
         if output.insert(full_key.clone(), parsed_value).is_some() {
             return Err(format!("line {line_number}: duplicate key {full_key}"));
         }
@@ -166,4 +273,3 @@ fn parse_yaml_scalar(value: &str) -> Result<String, String> {
     }
     Ok(value.to_owned())
 }
-

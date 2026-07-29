@@ -1,3 +1,12 @@
+/*
+ * Copyright (C) 2026 Mateusz Gruszczyński @linuxiarz.pl
+ * Source-Available Code / Dual-Licensed.
+ *
+ * Free for non-commercial and evaluation use under terms of BSL/GPLv3.
+ * Commercial or production use requires a valid paid license.
+ * See LICENSE file in repository root for details.
+ */
+
 use axum::{
     extract::{Path, State},
     http::{HeaderValue, StatusCode, header},
@@ -66,7 +75,10 @@ pub(super) async fn pad(State(state): State<SharedState>, Path(slug): Path<Strin
     }
 }
 
-pub(super) async fn public_page(State(state): State<SharedState>, Path(token): Path<String>) -> Response {
+pub(super) async fn public_page(
+    State(state): State<SharedState>,
+    Path(token): Path<String>,
+) -> Response {
     match db::find_published_page(&state.db, &token).await {
         Ok(Some(_)) => assets::render_html(
             include_str!("../../static/public.html"),
@@ -99,8 +111,14 @@ pub(super) async fn workspace(
 ) -> Response {
     match db::find_workspace(&state.db, &workspace_slug).await {
         Ok(Some(workspace)) => {
-            let html = include_str!("../../static/workspace.html")
-                .replace("__WORKSPACE_TITLE__", &escape_html(if workspace.is_private != 0 { "Workspace" } else { &workspace.title }));
+            let html = include_str!("../../static/workspace.html").replace(
+                "__WORKSPACE_TITLE__",
+                &escape_html(if workspace.is_private != 0 {
+                    "Workspace"
+                } else {
+                    &workspace.title
+                }),
+            );
             assets::render_html(
                 &html,
                 &state.asset_version,
@@ -153,8 +171,22 @@ pub(super) async fn note(
     match db::find_note(&state.db, workspace.id, &note_slug).await {
         Ok(Some(note)) => {
             let html = include_str!("../../static/note.html")
-                .replace("__NOTE_TITLE__", &escape_html(if workspace.is_private != 0 { "Note" } else { &note.title }))
-                .replace("__WORKSPACE_TITLE__", &escape_html(if workspace.is_private != 0 { "Workspace" } else { &workspace.title }))
+                .replace(
+                    "__NOTE_TITLE__",
+                    &escape_html(if workspace.is_private != 0 {
+                        "Note"
+                    } else {
+                        &note.title
+                    }),
+                )
+                .replace(
+                    "__WORKSPACE_TITLE__",
+                    &escape_html(if workspace.is_private != 0 {
+                        "Workspace"
+                    } else {
+                        &workspace.title
+                    }),
+                )
                 .replace("__WORKSPACE_SLUG__", &escape_html(&workspace_slug));
             assets::render_html(
                 &html,

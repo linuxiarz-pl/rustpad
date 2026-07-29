@@ -1,3 +1,12 @@
+/*
+ * Copyright (C) 2026 Mateusz Gruszczyński @linuxiarz.pl
+ * Source-Available Code / Dual-Licensed.
+ * 
+ * Free for non-commercial and evaluation use under terms of BSL/GPLv3.
+ * Commercial or production use requires a valid paid license.
+ * See LICENSE file in repository root for details.
+ */
+
 :root {
   color-scheme: dark;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -2544,13 +2553,40 @@ dialog::backdrop {
 
 .home-footer__account {
   display: inline-flex;
+  min-width: 0;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .home-footer__user {
+  display: grid;
+  min-width: 0;
+  max-width: min(360px, 42vw);
+  gap: 2px;
   color: var(--text);
   font-weight: 600;
+  line-height: 1.2;
+  text-align: left;
+}
+
+.home-footer__user-primary,
+.home-footer__user-secondary {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-footer__user-secondary {
+  color: var(--muted);
+  font-size: .68rem;
+  font-weight: 400;
+}
+
+.home-footer__user-secondary[hidden] {
+  display: none;
 }
 
 .home-footer__author {
@@ -2670,6 +2706,13 @@ dialog::backdrop {
 
   .home-footer__account {
     justify-content: center;
+    row-gap: 8px;
+  }
+
+  .home-footer__user {
+    flex: 1 1 100%;
+    max-width: 100%;
+    text-align: center;
   }
 
   .home-footer__author {
@@ -4167,7 +4210,9 @@ dialog::backdrop {
     display: flex;
     flex-direction: column;
     min-width: 0;
-    min-height: 100dvh;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
     overflow: hidden;
   }
 
@@ -4287,10 +4332,14 @@ dialog::backdrop {
   }
 
   .pad-page .editor-layout {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     width: 100%;
-    height: auto;
-    min-height: 320px;
+    height: 0;
+    min-height: 0;
+  }
+
+  .pad-page .editor-panel {
+    height: 100%;
   }
 
   .pad-page .editor-toolbar {
@@ -4326,32 +4375,6 @@ dialog::backdrop {
     background: #0d1015;
   }
 
-  .pad-page .view-switch button[data-view="split"] {
-    display: none;
-  }
-
-  .pad-page .workspace,
-  .pad-page .workspace.view-split {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .pad-page .workspace.view-edit .editor-column,
-  .pad-page .workspace.view-preview .preview-column {
-    display: grid;
-    opacity: 1;
-    transform: translateX(0);
-  }
-
-  .pad-page .workspace.view-edit .preview-column,
-  .pad-page .workspace.view-preview .editor-column {
-    display: none;
-    opacity: 0;
-  }
-
-  .pad-page .preview-column {
-    border-left: 0;
-  }
-
   .pad-page textarea,
   .pad-page .preview,
   .pad-page .authorship-layer {
@@ -4371,6 +4394,52 @@ dialog::backdrop {
   .pad-page .footer-left,
   .pad-page .footer-right {
     flex: 0 0 auto;
+  }
+}
+
+@media (max-width: 760px) {
+  .pad-page .editor-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pad-page .view-switch {
+    position: static;
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    box-sizing: border-box;
+  }
+
+  .pad-page .view-switch button {
+    width: 100%;
+  }
+
+  .pad-page .view-switch button[data-view="split"] {
+    display: none;
+  }
+
+  .pad-page .workspace,
+  .pad-page .workspace.view-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pad-page .workspace.view-edit .editor-column,
+  .pad-page .workspace.view-preview .preview-column,
+  .pad-page .workspace.view-split .editor-column {
+    display: grid;
+    opacity: 1;
+    transform: translateX(0);
+  }
+
+  .pad-page .workspace.view-edit .preview-column,
+  .pad-page .workspace.view-preview .editor-column,
+  .pad-page .workspace.view-split .preview-column {
+    display: none;
+    opacity: 0;
+  }
+
+  .pad-page .preview-column {
+    border-left: 0;
   }
 }
 
@@ -5083,5 +5152,150 @@ dialog::backdrop {
 
   .share-link-row .share-link-info {
     grid-column: 1;
+  }
+}
+
+/* Upload progress toast --------------------------------------------------- */
+.toast--interactive {
+  width: min(420px, calc(100vw - 40px));
+  box-sizing: border-box;
+  pointer-events: auto;
+}
+
+.toast--upload {
+  display: grid;
+  gap: 9px;
+  padding: 13px 14px;
+}
+
+.upload-toast__header,
+.upload-toast__heading {
+  min-width: 0;
+}
+
+.upload-toast__heading {
+  display: grid;
+  gap: 2px;
+}
+
+.upload-toast__title {
+  font-size: .82rem;
+  line-height: 1.25;
+}
+
+.upload-toast__filename {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: .73rem;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.upload-toast__progress {
+  position: relative;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #0b0e13;
+}
+
+.upload-toast__progress>span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width .14s linear;
+}
+
+.upload-toast__progress.is-complete>span {
+  background: var(--success, #42b883);
+}
+
+.upload-toast__progress.is-error>span {
+  background: var(--danger);
+}
+
+.upload-toast__progress.is-indeterminate>span {
+  animation: upload-toast-indeterminate 1.2s ease-in-out infinite;
+}
+
+@keyframes upload-toast-indeterminate {
+  0% {
+    transform: translateX(-120%);
+  }
+
+  50% {
+    transform: translateX(180%);
+  }
+
+  100% {
+    transform: translateX(420%);
+  }
+}
+
+.upload-toast__meta {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--muted-2);
+  font-size: .7rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.upload-toast__meta span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.upload-toast__meta span:last-child {
+  flex: 0 0 auto;
+}
+
+.upload-toast__error {
+  margin: 0;
+  color: #ffb6bd;
+  font-size: .73rem;
+  line-height: 1.4;
+}
+
+.upload-toast__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 7px;
+}
+
+.upload-toast__actions[hidden] {
+  display: none;
+}
+
+.upload-toast__actions button {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: .72rem;
+  cursor: pointer;
+}
+
+.upload-toast__actions button:hover {
+  background: var(--surface-3);
+}
+
+.upload-toast__retry {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-strong)) !important;
+}
+
+@media (max-width: 520px) {
+  .pad-page .toast--interactive {
+    right: 10px;
+    left: 10px;
+    width: auto;
   }
 }

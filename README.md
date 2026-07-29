@@ -233,7 +233,7 @@ LDAP_OPERATION_TIMEOUT_SECONDS=10
 
 For Active Directory, the default external identifier is `objectGUID`. Set `LDAP_LINK_EXISTING_BY_EMAIL=true` only during an intentional migration of existing local or legacy LDAP accounts; otherwise an e-mail collision is rejected.
 
-### Test LDAP on 10.87.2.6
+### Test LDAP on 10.0.0.1 (example)
 
 ```bash
 cd docker/ldap

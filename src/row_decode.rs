@@ -1,4 +1,13 @@
-use sqlx::{any::AnyRow, ColumnIndex, Error, Row};
+/*
+ * Copyright (C) 2026 Mateusz Gruszczyński @linuxiarz.pl
+ * Source-Available Code / Dual-Licensed.
+ *
+ * Free for non-commercial and evaluation use under terms of BSL/GPLv3.
+ * Commercial or production use requires a valid paid license.
+ * See LICENSE file in repository root for details.
+ */
+
+use sqlx::{ColumnIndex, Error, Row, any::AnyRow};
 
 pub fn text<I>(row: &AnyRow, index: I) -> Result<String, Error>
 where
