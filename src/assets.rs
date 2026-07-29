@@ -22,6 +22,7 @@ const MODULES: &[&str] = &[
     "emoji-picker",
     "image-upload",
     "logger",
+    "line-links",
     "markdown",
     "modal",
     "note-api",
