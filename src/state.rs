@@ -15,10 +15,19 @@ use std::{
         Arc,
         atomic::{AtomicU64, Ordering},
     },
+    time::{Duration, Instant},
 };
-use tokio::sync::{RwLock, broadcast};
+use tokio::sync::{Mutex, RwLock, broadcast};
 
 const CHANNEL_CAPACITY: usize = 256;
+const MAX_RATE_LIMIT_ENTRIES: usize = 50_000;
+
+#[derive(Debug)]
+struct RateLimitEntry {
+    started_at: Instant,
+    attempts: u32,
+    window: Duration,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SmtpSecurity {
@@ -100,6 +109,7 @@ pub struct AppState {
     channels: RwLock<HashMap<String, broadcast::Sender<RoomEvent>>>,
     presence: RwLock<HashMap<String, HashMap<u64, PresenceConnection>>>,
     next_connection_id: AtomicU64,
+    rate_limits: Mutex<HashMap<String, RateLimitEntry>>,
 }
 
 impl AppState {
@@ -137,8 +147,53 @@ impl AppState {
             channels: RwLock::new(HashMap::new()),
             presence: RwLock::new(HashMap::new()),
             next_connection_id: AtomicU64::new(1),
+            rate_limits: Mutex::new(HashMap::new()),
         }
     }
+    pub async fn check_rate_limit(
+        &self,
+        key: String,
+        max_attempts: u32,
+        window: Duration,
+    ) -> Result<(), u64> {
+        let now = Instant::now();
+        let mut limits = self.rate_limits.lock().await;
+        if !limits.contains_key(&key) && limits.len() >= MAX_RATE_LIMIT_ENTRIES {
+            limits.retain(|_, entry| now.duration_since(entry.started_at) < entry.window);
+            if limits.len() >= MAX_RATE_LIMIT_ENTRIES {
+                if let Some(oldest_key) = limits
+                    .iter()
+                    .min_by_key(|(_, entry)| entry.started_at)
+                    .map(|(key, _)| key.clone())
+                {
+                    limits.remove(&oldest_key);
+                }
+            }
+        }
+        let entry = limits.entry(key).or_insert(RateLimitEntry {
+            started_at: now,
+            attempts: 0,
+            window,
+        });
+        if now.duration_since(entry.started_at) >= entry.window {
+            entry.started_at = now;
+            entry.attempts = 0;
+        }
+        entry.window = window;
+        if entry.attempts >= max_attempts {
+            let remaining = entry
+                .window
+                .saturating_sub(now.duration_since(entry.started_at));
+            return Err(remaining.as_secs().max(1));
+        }
+        entry.attempts += 1;
+        Ok(())
+    }
+
+    pub async fn clear_rate_limit(&self, key: &str) {
+        self.rate_limits.lock().await.remove(key);
+    }
+
     async fn channel_for_key(&self, key: String) -> broadcast::Sender<RoomEvent> {
         if let Some(sender) = self.channels.read().await.get(&key) {
             return sender.clone();

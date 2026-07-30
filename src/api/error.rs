@@ -25,6 +25,12 @@ impl ApiError {
             message: message.into(),
         }
     }
+    pub(crate) fn rate_limited(message: &str) -> Self {
+        Self {
+            status: StatusCode::TOO_MANY_REQUESTS,
+            message: message.into(),
+        }
+    }
     pub(crate) fn payload_too_large(max_bytes: usize) -> Self {
         let max_mb = max_bytes / (1024 * 1024);
         Self {

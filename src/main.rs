@@ -17,6 +17,7 @@ mod database;
 mod db;
 mod queries;
 mod row_decode;
+mod security;
 mod state;
 mod storage;
 mod websocket;

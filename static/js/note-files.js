@@ -74,7 +74,10 @@ export function bindNoteFiles({ editor, endpoints, getAccessToken, canDelete, to
     }
   }
 
-  document.querySelector("#upload-button").addEventListener("click", () => input.click());
+  document.querySelector("#upload-button").addEventListener("click", () => {
+    if (!getAuthToken()) { toast("Log in to upload files."); return; }
+    input.click();
+  });
   input.addEventListener("change", async event => {
     let file = event.target.files[0];
     if (!file) return;
@@ -154,7 +157,7 @@ export function bindNoteFiles({ editor, endpoints, getAccessToken, canDelete, to
     if (!deleteButton) return;
     if (!await askConfirm(`Delete file "${deleteButton.dataset.fileName}" permanently?`, { title: "Delete file", confirmText: "Delete", danger: true })) return;
     try {
-      await api(endpoints.remove(deleteButton.dataset.deleteFile), { method: "DELETE", headers: getAuthToken() ? { Authorization: `Bearer ${getAuthToken()}` } : {}, body: JSON.stringify({ access_token: getAccessToken() || null }) });
+      await api(endpoints.remove(deleteButton.dataset.deleteFile), { method: "DELETE", headers: {}, body: JSON.stringify({ access_token: getAccessToken() || null }) });
       toast("File deleted");
       await loadFiles();
     } catch (error) { toast(error.message); }
