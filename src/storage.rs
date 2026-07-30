@@ -231,7 +231,10 @@ pub async fn delete_url_file(
     owner_id: i64,
     url: &str,
 ) -> Result<(), StorageError> {
-    let parts: Vec<&str> = url.trim_start_matches('/').split('/').collect();
+    let Some(path) = crate::file_urls::canonical_file_path(url) else {
+        return Ok(());
+    };
+    let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
     if parts.len() != 3 || parts[0] != "f" {
         return Ok(());
     }

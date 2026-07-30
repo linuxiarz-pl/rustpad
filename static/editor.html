@@ -116,6 +116,12 @@
                 <div class="view-switch"><button data-view="edit">Edit</button><button data-view="split"
                         class="active">Split</button><button data-view="preview">Preview</button></div>
             </div>
+            <div id="connection-notice" class="connection-notice" role="status" aria-live="polite" hidden>
+                <span class="connection-notice__signal" aria-hidden="true"><span></span><span></span><span></span></span>
+                <span class="connection-notice__content"><strong id="connection-notice-title">Connection
+                        interrupted</strong><span id="connection-notice-message">Trying to reconnect
+                        automatically.</span></span>
+            </div>
             <div id="editor-workspace" class="workspace view-split">
                 <div class="editor-column">
                     <div class="column-label editor-column-label"><span>Editor</span>
