@@ -76,6 +76,44 @@ async fn session_user(
         .map_err(|error| ApiError::forbidden(&error.message))
 }
 
+fn requester_guest_id(headers: &HeaderMap) -> Option<&str> {
+    crate::security::cookie_value(headers, "rustpad_guest_id")
+        .map(str::trim)
+        .filter(|value| {
+            (16..=64).contains(&value.len())
+                && value
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'))
+        })
+}
+
+async fn note_creator_is_requester(
+    state: &SharedState,
+    headers: &HeaderMap,
+    note: &db::Note,
+) -> Result<bool, ApiError> {
+    if let Some(owner_guest_id) = note.created_by_guest_id.as_deref() {
+        return Ok(requester_guest_id(headers)
+            .is_some_and(|requester_guest_id| requester_guest_id == owner_guest_id));
+    }
+    let Some(user) = session_user(state, headers).await? else {
+        return Ok(false);
+    };
+    Ok(note
+        .created_by
+        .as_deref()
+        .is_some_and(|creator| creator == user.nickname))
+}
+
+fn pad_creator_is_requester(headers: &HeaderMap, pad: &db::Pad) -> bool {
+    pad.created_by_guest_id
+        .as_deref()
+        .zip(requester_guest_id(headers))
+        .is_some_and(|(owner_guest_id, requester_guest_id)| {
+            owner_guest_id == requester_guest_id
+        })
+}
+
 async fn has_write_permission(
     state: &SharedState,
     headers: &HeaderMap,
@@ -94,9 +132,21 @@ async fn has_write_permission(
     }
     let session = crate::security::session_cookie_token(headers);
     if session != resource && session != authorization {
-        return Ok(account_token_access_level(state, kind, slug, session).await? >= AccessLevel::Write);
+        if account_token_access_level(state, kind, slug, session).await? >= AccessLevel::Write {
+            return Ok(true);
+        }
     }
-    Ok(false)
+    match kind {
+        "workspace" => Ok(db::find_workspace(&state.db, slug)
+            .await?
+            .is_some_and(|workspace| {
+                workspace.is_private == 0 && workspace.password_hash.is_none()
+            })),
+        "pad" => Ok(db::find_pad(&state.db, slug)
+            .await?
+            .is_some_and(|pad| pad.is_private == 0 && pad.password_hash.is_none())),
+        _ => Ok(false),
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -262,6 +312,7 @@ pub struct NoteInfo {
     created_at: String,
     updated_at: String,
     can_delete_files: bool,
+    can_upload_files: bool,
     global_color: Option<String>,
     note_color: Option<String>,
     authorship_mode: String,
@@ -327,6 +378,7 @@ async fn save_editor_settings(
     settings_kind: &str,
     settings_slug: &str,
     resource: db::EditorPreferenceResource,
+    creator_can_manage_authorship: bool,
     payload: EditorSettingsRequest,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     if !has_write_permission(
@@ -341,10 +393,6 @@ async fn save_editor_settings(
             "Read and write access is required to save editor preferences",
         ));
     }
-    let user = session_user(state, headers)
-        .await?
-        .ok_or_else(|| ApiError::forbidden("Log in to save personal editor preferences"))?;
-
     let wants_personal_update = payload.compact_view.is_some()
         || payload.editor_line_numbers.is_some()
         || payload.preview_line_numbers.is_some()
@@ -355,8 +403,15 @@ async fn save_editor_settings(
     if !wants_personal_update && !wants_global_update {
         return Err(ApiError::bad_request("No editor settings were provided"));
     }
+    let user = session_user(state, headers).await?;
+    if wants_personal_update && user.is_none() {
+        return Err(ApiError::forbidden(
+            "Log in to save personal editor preferences",
+        ));
+    }
     let can_manage_authorship = if wants_global_update {
-        crate::auth::is_resource_owner(
+        creator_can_manage_authorship
+            || crate::auth::is_resource_owner(
             state,
             permission_kind,
             permission_slug,
@@ -374,7 +429,8 @@ async fn save_editor_settings(
     }
 
     let preferences = if wants_personal_update {
-        let mut preferences = db::load_editor_preferences(&state.db, user.id, resource)
+        let user_id = user.as_ref().expect("personal preferences require a user").id;
+        let mut preferences = db::load_editor_preferences(&state.db, user_id, resource)
             .await?
             .unwrap_or_default();
         if let Some(value) = payload.compact_view {
@@ -430,7 +486,7 @@ async fn save_editor_settings(
 
     db::save_editor_configuration(
         &state.db,
-        user.id,
+        user.as_ref().map(|value| value.id),
         resource,
         preferences.as_ref(),
         resource_settings
@@ -583,12 +639,23 @@ pub async fn create_note(
     }
 
     let slug = unique_note_slug(&state, workspace.id, &base).await?;
-    let created_by = payload
-        .created_by
-        .as_deref()
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-        .map(|v| v.chars().take(40).collect::<String>());
+    let account_user = session_user(&state, &headers).await?;
+    let created_by = account_user
+        .as_ref()
+        .map(|user| user.nickname.clone())
+        .or_else(|| {
+            payload
+                .created_by
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(|value| value.chars().take(40).collect::<String>())
+        });
+    let created_by_guest_id = if account_user.is_none() {
+        requester_guest_id(&headers)
+    } else {
+        None
+    };
     let note = db::create_note(
         &state.db,
         workspace.id,
@@ -596,6 +663,7 @@ pub async fn create_note(
         title,
         payload.protect,
         created_by.as_deref(),
+        created_by_guest_id.as_deref(),
     )
     .await?;
     Ok((
@@ -725,9 +793,7 @@ pub async fn note_info(
     .await?;
     let resource_editor_settings =
         db::load_resource_editor_settings(&state.db, "note", &color_slug).await?;
-    let can_save_editor_settings = personal_editor_settings
-        && has_write_permission(&state, &headers, "workspace", &workspace_slug).await?;
-    let can_manage_authorship = crate::auth::is_resource_owner(
+    let workspace_owner = crate::auth::is_resource_owner(
         &state,
         "workspace",
         &workspace_slug,
@@ -735,6 +801,15 @@ pub async fn note_info(
     )
     .await
     .unwrap_or(false);
+    let note_owner = note_creator_is_requester(&state, &headers, &note).await?;
+    let password_write_access =
+        has_password_write_access(&state, &headers, "workspace", &workspace_slug).await?;
+    let can_manage_authorship = workspace_owner || note_owner || password_write_access;
+    let can_delete_files = can_manage_authorship;
+    let can_upload_files = session_user(&state, &headers).await?.is_some()
+        && has_write_permission(&state, &headers, "workspace", &workspace_slug).await?;
+    let can_save_editor_settings = (personal_editor_settings || can_manage_authorship)
+        && has_write_permission(&state, &headers, "workspace", &workspace_slug).await?;
 
     if workspace.is_private == 0
         && !db::note_public_page_disabled(&state.db, note.id).await?
@@ -755,19 +830,8 @@ pub async fn note_info(
         private: workspace.is_private != 0,
         created_at: db::normalize_timestamp(&note.created_at),
         updated_at: db::normalize_timestamp(&note.updated_at),
-        can_delete_files: {
-            let note_owner = session_user(&state, &headers)
-                .await
-                .ok()
-                .flatten()
-                .and_then(|user| {
-                    note.created_by
-                        .as_deref()
-                        .map(|creator| creator == user.nickname)
-                })
-                .unwrap_or(false);
-            can_manage_authorship || note_owner
-        },
+        can_delete_files,
+        can_upload_files,
         global_color,
         note_color,
         authorship_mode: resource_editor_settings.authorship_mode,
@@ -797,6 +861,9 @@ pub async fn set_note_editor_settings(
     let note = db::find_note(&state.db, workspace.id, &note_slug)
         .await?
         .ok_or_else(ApiError::not_found_note)?;
+    let creator_can_manage_authorship =
+        note_creator_is_requester(&state, &headers, &note).await?
+            || has_password_write_access(&state, &headers, "workspace", &workspace_slug).await?;
     save_editor_settings(
         &state,
         &headers,
@@ -805,6 +872,7 @@ pub async fn set_note_editor_settings(
         "note",
         &format!("{workspace_slug}/{note_slug}"),
         db::EditorPreferenceResource::Note(note.id),
+        creator_can_manage_authorship,
         payload,
     )
     .await
@@ -933,6 +1001,23 @@ async fn anonymous_access_token_valid(
     .fetch_one(state.db.pool())
     .await?;
     Ok(count > 0)
+}
+
+async fn has_password_write_access(
+    state: &SharedState,
+    headers: &HeaderMap,
+    kind: &str,
+    slug: &str,
+) -> Result<bool, ApiError> {
+    for token in [
+        crate::security::resource_token(headers, kind, slug),
+        authorization_token(headers),
+    ] {
+        if anonymous_access_token_valid(state, kind, slug, token).await? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 async fn external_token_access_level(
