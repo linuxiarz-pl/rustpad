@@ -2586,7 +2586,7 @@ dialog::backdrop {
 }
 
 .hide-preview-line-numbers .preview {
-  padding-left: 0;
+  padding-left: 24px;
 }
 
 .hide-preview-line-numbers .preview-source-line::before {
@@ -6176,6 +6176,25 @@ dialog::backdrop {
   font-weight: 650;
   letter-spacing: .01em;
   text-decoration: none;
+}
+
+.resource-brand__trail {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: .8rem;
+  white-space: nowrap;
+}
+
+.resource-brand__separator {
+  color: var(--text-muted);
+  font-size: .68rem;
+  line-height: 1;
+  user-select: none;
+}
+
+.resource-brand__kind--current {
+  color: var(--text-heading);
 }
 
 .resource-brand__kind:hover,
