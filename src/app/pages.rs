@@ -28,6 +28,7 @@ fn render_editor_page(
 ) -> Response {
     let html = include_str!("../../static/editor.html")
         .replace("__RESOURCE_KIND__", resource_kind)
+        .replace("__RESOURCE_LABEL__", "Note")
         .replace("__DOCUMENT_TITLE__", &escape_html(document_title))
         .replace("__PARENT_TITLE__", &escape_html(parent_title))
         .replace("__PARENT_URL__", &escape_html(parent_url))
@@ -49,8 +50,71 @@ pub(super) async fn health() -> &'static str {
     "ok"
 }
 
-pub(super) async fn favicon() -> StatusCode {
-    StatusCode::NO_CONTENT
+pub(super) async fn favicon() -> Response {
+    static FAVICON: &[u8] = include_bytes!("../../static/icons/favicon.ico");
+    (
+        [
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("image/x-icon"),
+            ),
+            (
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("public, max-age=604800"),
+            ),
+        ],
+        FAVICON,
+    )
+        .into_response()
+}
+
+pub(super) async fn favicon_svg() -> Response {
+    static FAVICON: &str = include_str!("../../static/icons/favicon.svg");
+    (
+        [
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("image/svg+xml; charset=utf-8"),
+            ),
+            (
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("public, max-age=604800"),
+            ),
+        ],
+        FAVICON,
+    )
+        .into_response()
+}
+
+
+pub(super) async fn favicon_png() -> Response {
+    static FAVICON: &[u8] = include_bytes!("../../static/icons/favicon-32.png");
+    (
+        [
+            (header::CONTENT_TYPE, HeaderValue::from_static("image/png")),
+            (
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("public, max-age=604800"),
+            ),
+        ],
+        FAVICON,
+    )
+        .into_response()
+}
+
+pub(super) async fn apple_touch_icon() -> Response {
+    static ICON: &[u8] = include_bytes!("../../static/icons/apple-touch-icon.png");
+    (
+        [
+            (header::CONTENT_TYPE, HeaderValue::from_static("image/png")),
+            (
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("public, max-age=604800"),
+            ),
+        ],
+        ICON,
+    )
+        .into_response()
 }
 
 pub(super) async fn robots_txt() -> Response {
@@ -201,8 +265,16 @@ pub(super) async fn note(
             &state,
             "note",
             "note",
-            if workspace.is_private != 0 { "Note" } else { &note.title },
-            if workspace.is_private != 0 { "Workspace" } else { &workspace.title },
+            if workspace.is_private != 0 {
+                "Note"
+            } else {
+                &note.title
+            },
+            if workspace.is_private != 0 {
+                "Workspace"
+            } else {
+                &workspace.title
+            },
             &format!("/w/{workspace_slug}"),
             "",
             "workspace",
