@@ -7,7 +7,7 @@
     <meta name="color-scheme" content="dark light">
     <title>__DOCUMENT_TITLE__ · __PARENT_TITLE__</title>
     __APP_THEME_BOOTSTRAP__
-  __APP_STYLESHEET__
+    __APP_STYLESHEET__
     __APP_IMPORT_MAP__
     __APP_ENTRYPOINT__
 </head>
@@ -34,17 +34,23 @@
                 <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
             </button>
             <div id="header-actions" class="header-actions"><button id="copy-link" class="secondary-button">Copy
-                    link</button><button id="publish-page" class="secondary-button">Page</button>
+                    link</button>
                 <details class="page-settings">
-                    <summary class="secondary-button">Page settings</summary>
-                    <div class="page-settings-menu"><label class="public-task-toggle"
+                    <summary class="secondary-button" aria-label="Page options"><span class="page-settings__label"><span
+                                class="page-settings__status" aria-hidden="true"></span>Page</span><span
+                            class="page-settings__chevron" aria-hidden="true">▾</span></summary>
+                    <div class="page-settings-menu"><button id="publish-page" class="page-settings-action"
+                            type="button"><span>Open page</span><small>Copy its link and open it in a new
+                                tab</small></button>
+                        <div class="page-settings-divider" role="separator"></div><label class="public-task-toggle"
                             title="Enable or disable the published page"><input id="public-page-enabled"
                                 type="checkbox"> Enable Page</label><label class="public-task-toggle"
                             title="Allow visitors to update task checkboxes on the published page"><input
                                 id="public-task-updates" type="checkbox"> Editable tasks</label><label
                             class="public-task-toggle"
                             title="Allow the published page to open without the resource password or private access"><input
-                                id="unprotect-public-page" type="checkbox"> Unprotect Page</label></div>
+                                id="unprotect-public-page" type="checkbox"> Unprotect Page</label>
+                    </div>
                 </details><button id="files-button" class="secondary-button">Files</button><button id="delete-note"
                     class="secondary-button danger-button" hidden>Delete</button><button id="history-button"
                     class="secondary-button">History</button>
@@ -118,7 +124,8 @@
                         class="active">Split</button><button data-view="preview">Preview</button></div>
             </div>
             <div id="connection-notice" class="connection-notice" role="status" aria-live="polite" hidden>
-                <span class="connection-notice__signal" aria-hidden="true"><span></span><span></span><span></span></span>
+                <span class="connection-notice__signal"
+                    aria-hidden="true"><span></span><span></span><span></span></span>
                 <span class="connection-notice__content"><strong id="connection-notice-title">Connection
                         interrupted</strong><span id="connection-notice-message">Trying to reconnect
                         automatically.</span></span>
@@ -199,7 +206,8 @@
                 </div><button id="close-shortcuts" class="icon-button" type="button">×</button>
             </div>
             <div class="shortcut-grid">
-                <kbd>Ctrl/Cmd+Z</kbd><span>Undo</span><kbd>Ctrl/Cmd+B</kbd><span>Bold</span><kbd>Ctrl/Cmd+I</kbd><span>Italic</span><kbd>Ctrl/Cmd+Shift+X</kbd><span>Strikethrough</span><kbd>Ctrl/Cmd+K</kbd><span>Link</span><kbd>Ctrl/Cmd+Shift+7</kbd><span>Numbered
+                <kbd>Ctrl/Cmd+Z</kbd><span>Undo last
+                    change</span><kbd>Ctrl/Cmd+Shift+Z</kbd><span>Redo</span><kbd>Ctrl/Cmd+B</kbd><span>Bold</span><kbd>Ctrl/Cmd+I</kbd><span>Italic</span><kbd>Ctrl/Cmd+Shift+X</kbd><span>Strikethrough</span><kbd>Ctrl/Cmd+K</kbd><span>Link</span><kbd>Ctrl/Cmd+Shift+7</kbd><span>Numbered
                     list</span><kbd>Ctrl/Cmd+Shift+8</kbd><span>Bullet list</span><kbd>Ctrl/Cmd+Shift+9</kbd><span>Task
                     list</span><kbd>Alt+1…4</kbd><span>Headings H1–H4</span>__EXTRA_SHORTCUTS__
             </div>
