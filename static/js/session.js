@@ -7,6 +7,8 @@
  * See LICENSE file in repository root for details.
  */
 
+import { applySessionTheme } from "@rustpad/theme";
+
 const ACCESS_STORAGE_VERSION_KEY = "rustpad:access-storage-version";
 const ACCESS_STORAGE_VERSION = "http-only-cookie-v1";
 
@@ -77,6 +79,7 @@ export function getAuthToken() { return localStorage.getItem(AUTH_STATE_KEY) ? "
 export function setAuthSession(session) {
   localStorage.setItem(AUTH_STATE_KEY, "1");
   setNickname(session.nickname);
+  applySessionTheme(session);
 }
 export function clearAuthSession() {
   localStorage.removeItem(AUTH_STATE_KEY);

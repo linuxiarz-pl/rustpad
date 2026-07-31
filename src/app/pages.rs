@@ -282,6 +282,7 @@ pub(super) fn error_response(
     asset_version: &str,
 ) -> Response {
     let html = include_str!("../../static/error.html")
+        .replace("__APP_THEME_BOOTSTRAP__", assets::theme_bootstrap())
         .replace(
             "__APP_STYLESHEET__",
             &assets::stylesheet_tag(asset_version, "styles"),
