@@ -4976,8 +4976,13 @@ dialog::backdrop {
   }
 
   .pad-page .workspace.view-edit .editor-column,
-  .pad-page .workspace.view-preview .preview-column,
   .pad-page .workspace.view-split .editor-column {
+    display: flex;
+    opacity: 1;
+    transform: translateX(0);
+  }
+
+  .pad-page .workspace.view-preview .preview-column {
     display: grid;
     opacity: 1;
     transform: translateX(0);
