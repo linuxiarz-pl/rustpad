@@ -43,11 +43,11 @@ export function bindIdentityDialog({ dialog, onIdentity, initialMode = "login" }
     const resetting = mode === "reset";
     const registering = mode === "register";
 
-    title.textContent = resetting ? "Reset password" : registering ? "Register nickname" : "Log in";
+    title.textContent = resetting ? "Reset password" : registering ? "Register" : "Log in";
     copy.textContent = resetting
       ? "Enter the e-mail address assigned to your local account."
       : registering
-        ? "Reserve your nickname with an e-mail address and password."
+        ? "Register your account with an e-mail address and password."
         : "Use your e-mail address or organization login and password.";
 
     nickname.closest("label").hidden = !registering;
@@ -202,7 +202,7 @@ function bindLegacyIdentityDialog({ dialog, onIdentity }) {
     nickname.required = mode === "register";
     emailField.hidden = false;
     email.disabled = false;
-    modeTitle.textContent = mode === "register" ? "Register nickname" : "Log in";
+    modeTitle.textContent = mode === "register" ? "Register" : "Log in";
     authSubmit.textContent = mode === "register" ? "Register and continue" : "Log in and continue";
     const loginMode = mode === "login";
     email.type = externalAuth && loginMode ? "text" : "email";
