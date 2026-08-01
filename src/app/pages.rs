@@ -76,7 +76,7 @@ pub(super) async fn favicon() -> Response {
             ),
             (
                 header::CACHE_CONTROL,
-                HeaderValue::from_static("public, max-age=604800"),
+                HeaderValue::from_static("public, max-age=604800, must-revalidate"),
             ),
         ],
         FAVICON,
