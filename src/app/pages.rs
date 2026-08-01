@@ -94,14 +94,13 @@ pub(super) async fn favicon_svg() -> Response {
             ),
             (
                 header::CACHE_CONTROL,
-                HeaderValue::from_static("public, max-age=604800"),
+                HeaderValue::from_static("public, max-age=604800, must-revalidate"),
             ),
         ],
         FAVICON,
     )
         .into_response()
 }
-
 
 pub(super) async fn favicon_png() -> Response {
     static FAVICON: &[u8] = include_bytes!("../../static/icons/favicon-32.png");
@@ -110,7 +109,7 @@ pub(super) async fn favicon_png() -> Response {
             (header::CONTENT_TYPE, HeaderValue::from_static("image/png")),
             (
                 header::CACHE_CONTROL,
-                HeaderValue::from_static("public, max-age=604800"),
+                HeaderValue::from_static("public, max-age=604800, must-revalidate"),
             ),
         ],
         FAVICON,
@@ -125,7 +124,7 @@ pub(super) async fn apple_touch_icon() -> Response {
             (header::CONTENT_TYPE, HeaderValue::from_static("image/png")),
             (
                 header::CACHE_CONTROL,
-                HeaderValue::from_static("public, max-age=604800"),
+                HeaderValue::from_static("public, max-age=604800, must-revalidate"),
             ),
         ],
         ICON,
