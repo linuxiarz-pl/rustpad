@@ -173,7 +173,7 @@
                             <div class="connection-diagnostics-popover">
                                 <strong>Connection diagnostics</strong>
                                 <dl class="connection-diagnostics-grid">
-                                    <div>
+                                    <div class="connection-diagnostics-grid__wide">
                                         <dt>Quality</dt>
                                         <dd data-connection-diagnostic="quality">Waiting</dd>
                                     </div>
@@ -193,25 +193,9 @@
                                         <dt>Reconnects</dt>
                                         <dd data-connection-diagnostic="reconnects">0</dd>
                                     </div>
-                                    <div>
-                                        <dt>Transport</dt>
-                                        <dd data-connection-diagnostic="transport">WebSocket</dd>
-                                    </div>
-                                    <div>
-                                        <dt>Heartbeat</dt>
-                                        <dd data-connection-diagnostic="heartbeat">—</dd>
-                                    </div>
-                                    <div>
-                                        <dt>Network</dt>
-                                        <dd data-connection-diagnostic="network">—</dd>
-                                    </div>
-                                    <div>
+                                    <div class="connection-diagnostics-grid__wide">
                                         <dt>Client</dt>
                                         <dd data-connection-diagnostic="client">—</dd>
-                                    </div>
-                                    <div>
-                                        <dt>Server</dt>
-                                        <dd data-connection-diagnostic="server">—</dd>
                                     </div>
                                     <div class="connection-diagnostics-grid__wide">
                                         <dt>Last event</dt>
@@ -292,9 +276,9 @@
                     guest</button><button id="show-register" class="text-button" type="button">Register</button><button
                     id="show-login" class="text-button" type="button">Log in</button></div>
             <section id="auth-panel" class="auth-panel" hidden>
-                <h3 id="auth-mode-title">Log in</h3><label id="auth-email-field">E-mail / LDAP or AD Username<input
+                <h3 id="auth-mode-title">Log in</h3><label id="auth-email-field"><span id="auth-email-label">E-mail</span><input
                         id="auth-email" name="username" type="email" maxlength="320" autocomplete="username"
-                        placeholder="you@example.com or name.second-name"></label><label>Password<input
+                        placeholder="you@example.com"></label><label>Password<input
                         id="auth-password" name="password" type="password" minlength="8" maxlength="128"
                         autocomplete="current-password"></label><button id="auth-submit" class="primary-button"
                     type="submit">Log in and continue</button>
@@ -357,7 +341,7 @@
             <div class="connection-diagnostics-popover mobile-connection-diagnostics-popover">
                 <strong>Connection diagnostics</strong>
                 <dl class="connection-diagnostics-grid">
-                    <div>
+                    <div class="connection-diagnostics-grid__wide">
                         <dt>Quality</dt>
                         <dd data-connection-diagnostic="quality">Waiting</dd>
                     </div>
@@ -377,25 +361,9 @@
                         <dt>Reconnects</dt>
                         <dd data-connection-diagnostic="reconnects">0</dd>
                     </div>
-                    <div>
-                        <dt>Transport</dt>
-                        <dd data-connection-diagnostic="transport">WebSocket</dd>
-                    </div>
-                    <div>
-                        <dt>Heartbeat</dt>
-                        <dd data-connection-diagnostic="heartbeat">—</dd>
-                    </div>
-                    <div>
-                        <dt>Network</dt>
-                        <dd data-connection-diagnostic="network">—</dd>
-                    </div>
-                    <div>
+                    <div class="connection-diagnostics-grid__wide">
                         <dt>Client</dt>
                         <dd data-connection-diagnostic="client">—</dd>
-                    </div>
-                    <div>
-                        <dt>Server</dt>
-                        <dd data-connection-diagnostic="server">—</dd>
                     </div>
                     <div class="connection-diagnostics-grid__wide">
                         <dt>Last event</dt>

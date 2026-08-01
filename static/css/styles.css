@@ -2809,7 +2809,7 @@ dialog::backdrop {
   z-index: 55;
   left: 0;
   bottom: calc(100% + 9px);
-  width: min(430px, calc(100vw - 24px));
+  width: min(400px, calc(100vw - 24px));
   padding: 12px;
   border: 1px solid var(--border-strong);
   border-radius: 10px;
@@ -5297,7 +5297,7 @@ dialog::backdrop {
     right: 12px;
     bottom: calc(64px + env(safe-area-inset-bottom, 0px));
     left: auto;
-    width: min(430px, calc(100vw - 24px));
+    width: min(400px, calc(100vw - 24px));
     max-height: calc(100dvh - 88px);
     overflow-y: auto;
     overscroll-behavior: contain;

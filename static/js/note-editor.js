@@ -249,20 +249,8 @@ export function startNoteEditor(adapter) {
       ? formatDiagnosticDuration(runtime.uptime_ms)
       : runtime.last_connection_uptime_ms ? `last ${formatDiagnosticDuration(runtime.last_connection_uptime_ms)}` : "—");
     setDiagnosticField("reconnects", `${runtime.total_reconnects || 0}${runtime.reconnect_attempt ? ` · attempt ${runtime.reconnect_attempt}` : ""}`);
-    const scheme = client.request_scheme ? `${client.request_scheme.toUpperCase()} / ` : "";
-    setDiagnosticField("transport", `${scheme}${server.transport || "WebSocket"}`);
-    setDiagnosticField("heartbeat", server.heartbeat_interval_ms
-      ? `${Math.round(server.heartbeat_interval_ms / 1000)}s ping · ${Math.round(server.heartbeat_timeout_ms / 1000)}s timeout`
-      : "Waiting for server policy");
-    const network = runtime.network || {};
-    const networkParts = [network.effective_type || client.effective_type];
-    if (Number.isFinite(network.downlink_mbps ?? client.downlink_mbps)) networkParts.push(`${network.downlink_mbps ?? client.downlink_mbps} Mb/s`);
-    if (Number.isFinite(network.rtt_ms ?? client.network_rtt_ms)) networkParts.push(`system RTT ${Math.round(network.rtt_ms ?? client.network_rtt_ms)} ms`);
-    if ((network.save_data ?? client.save_data) === true) networkParts.push("data saver");
-    setDiagnosticField("network", networkParts.filter(Boolean).join(" · ") || (runtime.online === false ? "Offline" : "Not exposed by browser"));
     const clientParts = [client.platform, client.timezone, client.language || client.accept_language, client.id ? `id ${client.id}` : null, client.user_agent];
     setDiagnosticField("client", clientParts.filter(Boolean).join(" · ") || "Waiting for server data");
-    setDiagnosticField("server", server.server_version ? `RustPad ${server.server_version} · connection ${server.connection_id}` : "Waiting for server data");
     const lastEvent = runtime.last_close
       ? `Closed ${runtime.last_close.code}${runtime.last_close.reason ? `: ${runtime.last_close.reason}` : ""}`
       : runtime.last_message_at ? `Message ${new Date(runtime.last_message_at).toLocaleTimeString()}` : "No messages yet";
