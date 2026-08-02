@@ -105,13 +105,25 @@ pub async fn verify_resource_access_token(
     let Some(token) = token.map(str::trim).filter(|value| !value.is_empty()) else {
         return Ok(false);
     };
-    if crate::auth::share_link_permission(state, kind, slug, Some(token))
+    if crate::auth::share_access_permission(state, kind, slug, Some(token))
         .await
         .map_err(|error| ApiError::forbidden(&error.message))?
         .is_some()
     {
         return Ok(true);
     }
+    verify_password_access_token(state, kind, slug, Some(token)).await
+}
+
+pub(crate) async fn verify_password_access_token(
+    state: &SharedState,
+    kind: &str,
+    slug: &str,
+    token: Option<&str>,
+) -> Result<bool, ApiError> {
+    let Some(token) = token.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(false);
+    };
     let count: i64 = sqlx::query_scalar(queries::get(
         state.db.kind(),
         queries::RESOURCE_ACCESS_TOKENS_VALID_COUNT,

@@ -50,6 +50,15 @@ pub fn resource_token<'a>(headers: &'a HeaderMap, kind: &str, slug: &str) -> Opt
     cookie_value(headers, &name)
 }
 
+pub fn share_session_token<'a>(
+    headers: &'a HeaderMap,
+    kind: &str,
+    slug: &str,
+) -> Option<&'a str> {
+    let name = share_session_cookie_name(kind, slug);
+    cookie_value(headers, &name)
+}
+
 pub fn session_cookie(token: &str, ttl_days: i64) -> HeaderValue {
     secure_cookie(SESSION_COOKIE, token, ttl_days.saturating_mul(86_400))
 }
@@ -102,6 +111,23 @@ pub fn resource_cookie(kind: &str, slug: &str, token: &str, ttl_days: i64) -> He
         token,
         ttl_days.saturating_mul(86_400),
     )
+}
+
+pub fn share_session_cookie(
+    kind: &str,
+    slug: &str,
+    token: &str,
+    max_age_seconds: i64,
+) -> HeaderValue {
+    secure_cookie(
+        &share_session_cookie_name(kind, slug),
+        token,
+        max_age_seconds,
+    )
+}
+
+pub fn clear_share_session_cookie(kind: &str, slug: &str) -> HeaderValue {
+    clear_cookie(&share_session_cookie_name(kind, slug))
 }
 
 pub fn client_key(headers: &HeaderMap) -> String {
@@ -159,6 +185,11 @@ pub fn websocket_origin_allowed(headers: &HeaderMap) -> bool {
 fn resource_cookie_name(kind: &str, slug: &str) -> String {
     let digest = Sha256::digest(format!("{kind}:{slug}").as_bytes());
     format!("__Host-rustpad_access_{}", hex::encode(&digest[..12]))
+}
+
+fn share_session_cookie_name(kind: &str, slug: &str) -> String {
+    let digest = Sha256::digest(format!("{kind}:{slug}").as_bytes());
+    format!("__Host-rustpad_share_{}", hex::encode(&digest[..12]))
 }
 
 pub fn cookie_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
@@ -316,6 +347,24 @@ mod tests {
         assert!(value.contains("Secure"));
         assert!(value.contains("SameSite=Lax"));
         assert!(value.starts_with("__Host-rustpad_session=abc123;"));
+    }
+
+    #[test]
+    fn share_sessions_use_separate_scoped_opaque_cookies() {
+        let value = share_session_cookie("workspace", "private-space", "opaque", 600)
+            .to_str()
+            .unwrap();
+        assert!(value.starts_with("__Host-rustpad_share_"));
+        assert!(value.contains("=opaque;"));
+        assert!(value.contains("Max-Age=600"));
+        assert!(value.contains("HttpOnly"));
+        assert!(value.contains("Secure"));
+        assert!(value.contains("SameSite=Lax"));
+
+        let cleared = clear_share_session_cookie("workspace", "private-space")
+            .to_str()
+            .unwrap();
+        assert!(cleared.contains("Max-Age=0"));
     }
 
     #[test]
