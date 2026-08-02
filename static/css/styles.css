@@ -5945,6 +5945,9 @@ dialog::backdrop {
 .toast--interactive {
   width: min(420px, calc(100vw - 40px));
   box-sizing: border-box;
+}
+
+.toast--interactive.visible {
   pointer-events: auto;
 }
 
