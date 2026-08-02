@@ -133,7 +133,7 @@ pub(super) async fn apple_touch_icon() -> Response {
 }
 
 pub(super) async fn robots_txt() -> Response {
-    let mut response = "User-agent: *\nDisallow: /f/\nDisallow: /files/\n".into_response();
+    let mut response = "User-agent: *\nDisallow: /f/\n".into_response();
     response.headers_mut().insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static("text/plain; charset=utf-8"),
