@@ -122,7 +122,7 @@
                     Preview lines</label><label class="line-toggle"><input id="compact-toggle" type="checkbox" checked>
                     Compact</label><label class="line-toggle"><input id="line-links-toggle" type="checkbox">
                     Line links</label>
-                <div class="toolbar-fill"></div><button id="mode-toggle" class="markdown-toggle active"
+                <div class="toolbar-fill"></div><button id="mode-toggle" class="toolbar-action active"
                     aria-pressed="true">Markdown</button>
                 <div class="view-switch"><button data-view="edit">Edit</button><button data-view="split"
                         class="active">Split</button><button data-view="preview">Preview</button></div>
@@ -153,7 +153,7 @@
                         <div id="line-gutter" class="line-gutter" aria-hidden="true"></div>
                         <div id="authorship-layer" class="authorship-layer" aria-hidden="true"></div>
                         <div id="owner-labels" class="owner-labels" aria-hidden="true"></div><textarea id="editor"
-                            wrap="off" placeholder="Start writing…" spellcheck="false"></textarea>
+                            wrap="off" placeholder="Start writing…" spellcheck="false" readonly></textarea>
                     </div>
                 </div>
                 <div class="preview-column">
@@ -251,7 +251,8 @@
                 <kbd>Ctrl/Cmd+Z</kbd><span>Undo last
                     change</span><kbd>Ctrl/Cmd+Shift+Z</kbd><span>Redo</span><kbd>Ctrl/Cmd+B</kbd><span>Bold</span><kbd>Ctrl/Cmd+I</kbd><span>Italic</span><kbd>Ctrl/Cmd+Shift+X</kbd><span>Strikethrough</span><kbd>Ctrl/Cmd+K</kbd><span>Link</span><kbd>Ctrl/Cmd+Shift+7</kbd><span>Numbered
                     list</span><kbd>Ctrl/Cmd+Shift+8</kbd><span>Bullet list</span><kbd>Ctrl/Cmd+Shift+9</kbd><span>Task
-                    list</span><kbd>Alt+1…4</kbd><span>Headings H1–H4</span>__EXTRA_SHORTCUTS__
+                    list</span><kbd>Alt+1…4</kbd><span>Headings H1–H4</span><kbd>Tab</kbd><span>Indent by 2
+                    spaces</span><kbd>Shift+Tab</kbd><span>Remove indentation</span>__EXTRA_SHORTCUTS__
             </div>
         </div>
     </dialog>

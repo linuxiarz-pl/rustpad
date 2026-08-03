@@ -261,7 +261,7 @@ export function alignPreviewLineNumbers(root) {
   const targetLeft = parseFloat(styles.paddingLeft || "0") - 50;
   const rootLeft = root.getBoundingClientRect().left;
   root.querySelectorAll(".preview-source-line").forEach(line => {
-    const lineLeft = line.getBoundingClientRect().left - rootLeft;
+    const lineLeft = line.getBoundingClientRect().left - rootLeft + root.scrollLeft;
     line.style.setProperty("--preview-line-left", `${targetLeft - lineLeft}px`);
   });
 }
