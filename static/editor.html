@@ -123,9 +123,15 @@
                     Compact</label><label class="line-toggle"><input id="line-links-toggle" type="checkbox">
                     Line links</label>
                 <div class="toolbar-fill"></div><button id="mode-toggle" class="toolbar-action active"
-                    aria-pressed="true">Markdown</button>
-                <div class="view-switch"><button data-view="edit">Edit</button><button data-view="split"
-                        class="active">Split</button><button data-view="preview">Preview</button></div>
+                    aria-pressed="true" aria-label="Markdown" title="Markdown"><span class="control-label-full">Markdown</span><span
+                        class="control-label-short" aria-hidden="true">M</span></button>
+                <div class="view-switch" aria-label="Editor view"><button data-view="edit" aria-label="Edit" title="Edit"><span
+                            class="control-label-full">Edit</span><span class="control-label-short"
+                            aria-hidden="true">E</span></button><button data-view="split" class="active" aria-label="Split"
+                        title="Split"><span class="control-label-full">Split</span><span class="control-label-short"
+                            aria-hidden="true">S</span></button><button data-view="preview" aria-label="Preview" title="Preview"><span
+                            class="control-label-full">Preview</span><span class="control-label-short"
+                            aria-hidden="true">P</span></button></div>
             </div>
             <div id="connection-notice" class="connection-notice" role="status" aria-live="polite" hidden>
                 <span class="connection-notice__signal"

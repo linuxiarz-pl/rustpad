@@ -858,9 +858,13 @@ export function startNoteEditor(adapter) {
       button.setAttribute("aria-pressed", String(active));
     });
     const markdown = uiState.mode === "markdown";
+    const modeName = markdown ? "Markdown" : "Text";
     modeToggle.classList.toggle("active", markdown);
     modeToggle.setAttribute("aria-pressed", String(markdown));
-    modeToggle.textContent = markdown ? "Markdown" : "Text";
+    modeToggle.title = modeName;
+    modeToggle.setAttribute("aria-label", modeName);
+    modeToggle.querySelector(".control-label-full").textContent = modeName;
+    modeToggle.querySelector(".control-label-short").textContent = markdown ? "M" : "T";
     render();
     if (write) writeEditorState(uiState, { replace });
     updateAddressLabel();
