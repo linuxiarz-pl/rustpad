@@ -126,10 +126,6 @@ pub fn share_session_cookie(
     )
 }
 
-pub fn clear_share_session_cookie(kind: &str, slug: &str) -> HeaderValue {
-    clear_cookie(&share_session_cookie_name(kind, slug))
-}
-
 pub fn client_key(headers: &HeaderMap) -> String {
     let forwarded_ip = header_ip(headers, "cf-connecting-ip")
         .or_else(|| header_ip(headers, "x-real-ip"))
@@ -360,11 +356,6 @@ mod tests {
         assert!(value.contains("HttpOnly"));
         assert!(value.contains("Secure"));
         assert!(value.contains("SameSite=Lax"));
-
-        let cleared = clear_share_session_cookie("workspace", "private-space")
-            .to_str()
-            .unwrap();
-        assert!(cleared.contains("Max-Age=0"));
     }
 
     #[test]

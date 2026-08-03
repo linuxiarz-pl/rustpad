@@ -86,7 +86,6 @@ async fn share_session_redirect(
             kind,
             slug,
             share,
-            crate::security::share_session_token(headers, kind, slug),
             &client_key,
         )
         .await

@@ -218,7 +218,6 @@ async fn handle_pad_socket(
         .await;
         return;
     }
-    let public_unprotected = pad.is_private == 0 && pad.password_hash.is_none();
     let (_, write_allowed) = current_resource_access(
         &state,
         "pad",
@@ -226,7 +225,6 @@ async fn handle_pad_socket(
         &external_tokens,
         session_token.as_deref(),
         password_ok,
-        public_unprotected,
     )
     .await;
     info!(pad_id = pad.id, nickname = ?nickname, "pad websocket authenticated");
@@ -286,7 +284,6 @@ async fn handle_pad_socket(
                             &external_tokens,
                             session_token.as_deref(),
                             password_ok,
-                            public_unprotected,
                         ).await;
                         if !read_allowed { let _=send_pad_split(&mut sender,&PadServerMessage::Error{message:"Access expired or revoked".into()}).await;break; }
                         if !current_write_allowed{let _=send_pad_split(&mut sender,&PadServerMessage::Error{message:"Read-only access".into()}).await;continue;}
@@ -317,7 +314,6 @@ async fn handle_pad_socket(
                     &external_tokens,
                     session_token.as_deref(),
                     password_ok,
-                    public_unprotected,
                 ).await;
                 if !read_allowed {
                     let _=send_pad_split(&mut sender,&PadServerMessage::Error{message:"Access expired or revoked".into()}).await;
@@ -332,7 +328,6 @@ async fn handle_pad_socket(
                     &external_tokens,
                     session_token.as_deref(),
                     password_ok,
-                    public_unprotected,
                 ).await;
                 if !read_allowed {
                     let _=send_pad_split(&mut sender,&PadServerMessage::Error{message:"Access expired or revoked".into()}).await;

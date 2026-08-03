@@ -1,4 +1,3 @@
-UPDATE resource_share_links SET token = NULL;
 CREATE TABLE resource_share_sessions (
  session_token_hash TEXT PRIMARY KEY,
  share_token_hash TEXT NOT NULL REFERENCES resource_share_links(token_hash) ON DELETE CASCADE,

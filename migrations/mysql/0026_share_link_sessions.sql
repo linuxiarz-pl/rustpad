@@ -1,4 +1,3 @@
-UPDATE resource_share_links SET token = NULL;
 CREATE TABLE resource_share_sessions (
  session_token_hash VARCHAR(64) PRIMARY KEY,
  share_token_hash VARCHAR(64) NOT NULL,
