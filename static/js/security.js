@@ -30,6 +30,3 @@ export function safePublicUrl(value, { allowMailto = true } = {}) {
   }
 }
 
-export function safeHexColor(value, fallback = "#64748b") {
-  return /^#[0-9a-f]{6}$/i.test(String(value || "")) ? String(value) : fallback;
-}

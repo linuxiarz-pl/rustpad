@@ -64,6 +64,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         files_dir = %config.files_dir,
         storage_driver = match &config.storage { storage::StorageConfig::Local { .. } => "local", storage::StorageConfig::S3 { .. } => "s3" },
         upload_max_size_bytes = config.upload_max_size_bytes,
+        guest_upload_enabled = config.guest_upload_enabled,
+        guest_upload_max_size_bytes = config.guest_upload_max_size_bytes,
         asset_cache_max_age_seconds = config.asset_cache_max_age_seconds,
         file_cache_max_age_seconds = config.file_cache_max_age_seconds,
         files_public_url = config.files_public_url.as_deref().unwrap_or("application origin"),
@@ -106,6 +108,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         config.asset_version.clone(),
         storage,
         config.upload_max_size_bytes,
+        config.guest_upload_enabled,
+        config.guest_upload_max_size_bytes,
         config.file_cache_max_age_seconds,
         config.files_public_url.clone(),
         config.smtp.clone(),
@@ -166,7 +170,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app = app::router(
         state,
         &config.static_dir,
-        config.upload_max_size_bytes,
+        config.upload_body_limit_bytes(),
         config.asset_cache_max_age_seconds,
     );
     let address = SocketAddr::new(config.host, config.port);

@@ -65,7 +65,7 @@ document.querySelector("#pad-form").addEventListener("submit", async (event) => 
     if (password.value) payload.password = password.value;
     const result = await api("/api/pads", { method: "POST", headers: authHeaders(), body: JSON.stringify(payload) });
     if (password.value) { const grant = await api("/api/access-token", { method: "POST", body: JSON.stringify({ kind: "pad", slug: result.slug, password: password.value }) }); setAccessToken("pad", result.slug, grant.granted); }
-    window.location.assign(safeAppUrl(`${result.url}?view=split&mode=markdown`));
+    window.location.assign(safeAppUrl(result.url));
   } catch (requestError) {
     error.textContent = requestError.message;
   } finally {

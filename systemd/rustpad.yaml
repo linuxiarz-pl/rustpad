@@ -13,6 +13,8 @@ files_dir: /var/lib/rustpad/files
 # files_public_url: files.note.example.org
 storage_driver: local
 upload_max_size_mb: 20
+guest_upload_enabled: false
+guest_upload_max_size_mb: 5
 asset_cache_max_age_seconds: 600
 file_cache_max_age_seconds: 600
 

@@ -46,7 +46,7 @@ impl<B> MakeSpan<B> for PathOnlyMakeSpan {
 pub fn router(
     state: SharedState,
     static_dir: &str,
-    upload_max_size_bytes: usize,
+    upload_body_limit_bytes: usize,
     asset_cache_max_age_seconds: u64,
 ) -> Router {
     let asset_version = state.asset_version.clone();
@@ -229,9 +229,7 @@ pub fn router(
         )
         .fallback(not_found)
         .method_not_allowed_fallback(method_not_allowed)
-        .layer(DefaultBodyLimit::max(
-            upload_max_size_bytes.saturating_add(1024 * 1024),
-        ))
+        .layer(DefaultBodyLimit::max(upload_body_limit_bytes))
         .layer(TraceLayer::new_for_http().make_span_with(PathOnlyMakeSpan))
         .layer(middleware::from_fn(require_csrf_token))
         .layer(middleware::from_fn(apply_response_header_policy))
