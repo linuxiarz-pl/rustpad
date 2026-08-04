@@ -6883,11 +6883,11 @@ dialog::backdrop {
     grid-column: 1 / -1;
     grid-row: 2;
     width: 100%;
-    min-height: 36px;
+    min-height: 1vh;
     align-items: center;
     justify-content: center;
     gap: 7px;
-    padding: 7px 12px;
+    padding: 4px 6px;
     border: 1px solid var(--toolbar-action-border);
     border-radius: 8px;
     background: var(--toolbar-action-bg);
@@ -6919,4 +6919,3 @@ dialog::backdrop {
     grid-row: 1;
   }
 }
-
