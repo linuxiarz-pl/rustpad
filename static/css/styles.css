@@ -5104,6 +5104,10 @@ dialog::backdrop {
     padding: 16px;
   }
 
+  .pad-page:not(.hide-preview-line-numbers) .preview {
+    padding-left: 62px;
+  }
+
   .pad-page .editor-footer {
     align-items: center;
     gap: 8px;
