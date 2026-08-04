@@ -1,10 +1,10 @@
 [package]
 name = "rustpad"
-version = "0.2.31"
+version = "0.2.34"
 edition = "2024"
 rust-version = "1.94"
 description = "Collaborative Markdown notepad built with Axum, WebSockets and SQLite, PostgreSQL and MySQL"
-license = "MIT"
+license = "Source-Available Code / Dual-Licensed"
 
 [dependencies]
 argon2 = "0.5"

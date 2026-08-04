@@ -21,6 +21,7 @@ export function createPadAdapter() {
 
   return {
     access: { kind: "pad", key: slug },
+    passwordScope: "note",
     addressSelector: "#document-url",
     title: info => `${info.title} · RustPad`,
     loadInfo: headers => api(base, { headers }),
@@ -37,6 +38,7 @@ export function createPadAdapter() {
       method: "POST",
       body: JSON.stringify({ kind: "pad", slug, password }),
     }),
+    setPassword: password => api(`${base}/password`, { method: "POST", body: JSON.stringify({ password }) }),
     publish: (accessToken, allowTaskUpdates, unprotectPage, enabled = true) => api(`${base}/publish`, {
       method: "POST",
       body: JSON.stringify({ access_token: accessToken || null, allow_task_updates: allowTaskUpdates, unprotect_page: unprotectPage, enabled }),
@@ -62,6 +64,7 @@ export function createWorkspaceNoteAdapter() {
 
   return {
     access: { kind: "workspace", key: workspaceSlug },
+    passwordScope: "workspace",
     addressSelector: "#document-url",
     title: info => `${info.title} · ${info.workspace_title}`,
     loadInfo: headers => api(base, { headers }),
@@ -77,6 +80,10 @@ export function createWorkspaceNoteAdapter() {
     requestAccess: password => api("/api/access-token", {
       method: "POST",
       body: JSON.stringify({ kind: "workspace", slug: workspaceSlug, password }),
+    }),
+    setPassword: password => api(`/api/workspaces/${encode(workspaceSlug)}/password`, {
+      method: "POST",
+      body: JSON.stringify({ password }),
     }),
     publish: (accessToken, allowTaskUpdates, unprotectPage, enabled = true) => api(`${base}/publish`, {
       method: "POST",
