@@ -72,6 +72,13 @@ pub struct Note {
     pub created_by_guest_id: Option<String>,
 }
 
+#[derive(Debug, Clone)]
+pub struct CollaborationSnapshot {
+    pub content: String,
+    pub owner_map: String,
+    pub revision_id: i64,
+}
+
 #[derive(Debug, Clone, FromRow)]
 struct SqliteNote {
     id: i64,
@@ -316,6 +323,68 @@ pub async fn save_revision(
     Ok((revision_id, updated_at))
 }
 
+pub async fn save_collaborative_revision(
+    pool: &Database,
+    note_id: i64,
+    workspace_id: i64,
+    content: &str,
+    author: Option<&str>,
+    owner_map: &str,
+    collaboration_client_id: &str,
+    collaboration_update_id: i64,
+) -> Result<(i64, String), sqlx::Error> {
+    let mut tx = pool.pool().begin().await?;
+    sqlx::query(queries::get(pool.kind(), queries::Q006))
+        .bind(content)
+        .bind(owner_map)
+        .bind(note_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(queries::get(pool.kind(), queries::Q007))
+        .bind(workspace_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(queries::get(pool.kind(), queries::Q054))
+        .bind(note_id)
+        .bind(content)
+        .bind(author)
+        .bind(owner_map)
+        .bind(collaboration_client_id)
+        .bind(collaboration_update_id)
+        .execute(&mut *tx)
+        .await?;
+    let revision_id = inserted_id(pool.kind(), &mut tx, "note_revisions").await?;
+    let updated_at: String = sqlx::query_scalar(queries::get(pool.kind(), queries::Q009))
+        .bind(note_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok((revision_id, updated_at))
+}
+
+pub async fn latest_note_collaboration_update_id(
+    pool: &Database,
+    note_id: i64,
+    collaboration_client_id: &str,
+) -> Result<Option<u64>, sqlx::Error> {
+    let update_id = sqlx::query_scalar::<_, Option<i64>>(queries::get(pool.kind(), queries::Q056))
+        .bind(note_id)
+        .bind(collaboration_client_id)
+        .fetch_one(pool.pool())
+        .await?;
+    Ok(update_id.and_then(|value| u64::try_from(value).ok()))
+}
+
+pub async fn note_collaboration_snapshot(
+    pool: &Database,
+    note_id: i64,
+) -> Result<CollaborationSnapshot, sqlx::Error> {
+    sqlx::query_as::<_, CollaborationSnapshot>(queries::get(pool.kind(), queries::Q058))
+        .bind(note_id)
+        .fetch_one(pool.pool())
+        .await
+}
+
 pub async fn list_revisions(pool: &Database, note_id: i64) -> Result<Vec<Revision>, sqlx::Error> {
     sqlx::query_as::<_, Revision>(queries::get(pool.kind(), queries::Q010))
         .bind(note_id)
@@ -392,7 +461,6 @@ pub struct Pad {
     pub password_hash: Option<String>,
     pub created_at: String,
     pub updated_at: String,
-    pub owner_map: String,
     pub is_private: i64,
     pub created_by_guest_id: Option<String>,
 }
@@ -476,6 +544,63 @@ pub async fn save_pad_revision(
     Ok((revision_id, updated_at))
 }
 
+pub async fn save_collaborative_pad_revision(
+    pool: &Database,
+    pad_id: i64,
+    content: &str,
+    author: Option<&str>,
+    owner_map: &str,
+    collaboration_client_id: &str,
+    collaboration_update_id: i64,
+) -> Result<(i64, String), sqlx::Error> {
+    let mut tx = pool.pool().begin().await?;
+    sqlx::query(queries::get(pool.kind(), queries::Q013))
+        .bind(content)
+        .bind(owner_map)
+        .bind(pad_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(queries::get(pool.kind(), queries::Q055))
+        .bind(pad_id)
+        .bind(content)
+        .bind(author)
+        .bind(owner_map)
+        .bind(collaboration_client_id)
+        .bind(collaboration_update_id)
+        .execute(&mut *tx)
+        .await?;
+    let revision_id = inserted_id(pool.kind(), &mut tx, "revisions").await?;
+    let updated_at: String = sqlx::query_scalar(queries::get(pool.kind(), queries::Q015))
+        .bind(pad_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok((revision_id, updated_at))
+}
+
+pub async fn latest_pad_collaboration_update_id(
+    pool: &Database,
+    pad_id: i64,
+    collaboration_client_id: &str,
+) -> Result<Option<u64>, sqlx::Error> {
+    let update_id = sqlx::query_scalar::<_, Option<i64>>(queries::get(pool.kind(), queries::Q057))
+        .bind(pad_id)
+        .bind(collaboration_client_id)
+        .fetch_one(pool.pool())
+        .await?;
+    Ok(update_id.and_then(|value| u64::try_from(value).ok()))
+}
+
+pub async fn pad_collaboration_snapshot(
+    pool: &Database,
+    pad_id: i64,
+) -> Result<CollaborationSnapshot, sqlx::Error> {
+    sqlx::query_as::<_, CollaborationSnapshot>(queries::get(pool.kind(), queries::Q059))
+        .bind(pad_id)
+        .fetch_one(pool.pool())
+        .await
+}
+
 pub async fn list_pad_revisions(
     pool: &Database,
     pad_id: i64,
@@ -484,6 +609,16 @@ pub async fn list_pad_revisions(
         .bind(pad_id)
         .fetch_all(pool.pool())
         .await
+}
+
+impl<'r> sqlx::FromRow<'r, AnyRow> for CollaborationSnapshot {
+    fn from_row(row: &'r AnyRow) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            content: crate::row_decode::text(row, "content")?,
+            owner_map: crate::row_decode::text(row, "owner_map")?,
+            revision_id: row.try_get("revision_id")?,
+        })
+    }
 }
 
 impl<'r> sqlx::FromRow<'r, AnyRow> for Workspace {
@@ -538,7 +673,6 @@ impl<'r> sqlx::FromRow<'r, AnyRow> for Pad {
             password_hash: crate::row_decode::optional_text(row, "password_hash")?,
             created_at: crate::row_decode::text(row, "created_at")?,
             updated_at: crate::row_decode::text(row, "updated_at")?,
-            owner_map: crate::row_decode::text(row, "owner_map")?,
             is_private: row.try_get("is_private")?,
             created_by_guest_id: crate::row_decode::optional_text(row, "created_by_guest_id")?,
         })
@@ -570,7 +704,6 @@ mod password_verification_tests {
             password_hash,
             created_at: String::new(),
             updated_at: String::new(),
-            owner_map: "[]".into(),
             is_private: 1,
             created_by_guest_id: None,
         }
@@ -579,7 +712,10 @@ mod password_verification_tests {
     #[test]
     fn missing_password_does_not_grant_password_access() {
         assert!(!verify_workspace_password(&workspace(None), None));
-        assert!(!verify_workspace_password(&workspace(None), Some("anything")));
+        assert!(!verify_workspace_password(
+            &workspace(None),
+            Some("anything")
+        ));
         assert!(!verify_pad_password(&pad(None), None));
         assert!(!verify_pad_password(&pad(None), Some("anything")));
     }

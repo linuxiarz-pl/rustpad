@@ -110,6 +110,8 @@ pub enum Query {
     SHARE_SESSION_PERMISSION,
     SHARE_SESSIONS_DELETE_BY_LINK,
     SHARE_SESSIONS_DELETE_EXPIRED,
+    PAD_PUBLIC_PAGE_DISABLED,
+    NOTE_PUBLIC_PAGE_DISABLED,
     Q001,
     Q002,
     Q003,
@@ -153,14 +155,18 @@ pub enum Query {
     Q047,
     Q040,
     Q041,
-    Q042,
-    Q043,
     Q044,
     Q045,
     Q048,
     Q049,
     Q050,
     Q051,
+    Q054,
+    Q055,
+    Q056,
+    Q057,
+    Q058,
+    Q059,
 }
 
 pub fn get(kind: DatabaseKind, query: Query) -> &'static str {
@@ -269,6 +275,8 @@ pub const SHARE_SESSION_INSERT: Query = Query::SHARE_SESSION_INSERT;
 pub const SHARE_SESSION_PERMISSION: Query = Query::SHARE_SESSION_PERMISSION;
 pub const SHARE_SESSIONS_DELETE_BY_LINK: Query = Query::SHARE_SESSIONS_DELETE_BY_LINK;
 pub const SHARE_SESSIONS_DELETE_EXPIRED: Query = Query::SHARE_SESSIONS_DELETE_EXPIRED;
+pub const PAD_PUBLIC_PAGE_DISABLED: Query = Query::PAD_PUBLIC_PAGE_DISABLED;
+pub const NOTE_PUBLIC_PAGE_DISABLED: Query = Query::NOTE_PUBLIC_PAGE_DISABLED;
 pub const Q001: Query = Query::Q001;
 pub const Q002: Query = Query::Q002;
 pub const Q003: Query = Query::Q003;
@@ -312,14 +320,18 @@ pub const Q046: Query = Query::Q046;
 pub const Q047: Query = Query::Q047;
 pub const Q040: Query = Query::Q040;
 pub const Q041: Query = Query::Q041;
-pub const Q042: Query = Query::Q042;
-pub const Q043: Query = Query::Q043;
 pub const Q044: Query = Query::Q044;
 pub const Q045: Query = Query::Q045;
 pub const Q048: Query = Query::Q048;
 pub const Q049: Query = Query::Q049;
 pub const Q050: Query = Query::Q050;
 pub const Q051: Query = Query::Q051;
+pub const Q054: Query = Query::Q054;
+pub const Q055: Query = Query::Q055;
+pub const Q056: Query = Query::Q056;
+pub const Q057: Query = Query::Q057;
+pub const Q058: Query = Query::Q058;
+pub const Q059: Query = Query::Q059;
 
 #[cfg(test)]
 mod tests {
@@ -340,6 +352,8 @@ mod tests {
             SHARE_SESSION_PERMISSION,
             SHARE_SESSIONS_DELETE_BY_LINK,
             SHARE_SESSIONS_DELETE_EXPIRED,
+            PAD_PUBLIC_PAGE_DISABLED,
+            NOTE_PUBLIC_PAGE_DISABLED,
         ] {
             assert!(!get(DatabaseKind::Sqlite, query).is_empty());
             assert!(!get(DatabaseKind::Postgres, query).is_empty());

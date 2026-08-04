@@ -78,14 +78,11 @@ pub async fn load_editor_preferences(
     user_id: i64,
     resource: EditorPreferenceResource,
 ) -> Result<Option<EditorPreferences>, sqlx::Error> {
-    let Some(row) = sqlx::query(queries::get(
-        pool.kind(),
-        preference_select_query(resource),
-    ))
-    .bind(user_id)
-    .bind(resource_id(resource))
-    .fetch_optional(pool.pool())
-    .await?
+    let Some(row) = sqlx::query(queries::get(pool.kind(), preference_select_query(resource)))
+        .bind(user_id)
+        .bind(resource_id(resource))
+        .fetch_optional(pool.pool())
+        .await?
     else {
         return Ok(None);
     };
@@ -113,20 +110,17 @@ pub async fn save_editor_configuration(
         let user_id = user_id.ok_or_else(|| {
             sqlx::Error::Protocol("user id is required for personal editor preferences".into())
         })?;
-        sqlx::query(queries::get(
-            pool.kind(),
-            preference_upsert_query(resource),
-        ))
-        .bind(user_id)
-        .bind(resource_id(resource))
-        .bind(preferences.compact_view)
-        .bind(preferences.editor_line_numbers)
-        .bind(preferences.preview_line_numbers)
-        .bind(preferences.line_links)
-        .bind(&preferences.font_family)
-        .bind(preferences.font_size)
-        .execute(&mut *tx)
-        .await?;
+        sqlx::query(queries::get(pool.kind(), preference_upsert_query(resource)))
+            .bind(user_id)
+            .bind(resource_id(resource))
+            .bind(preferences.compact_view)
+            .bind(preferences.editor_line_numbers)
+            .bind(preferences.preview_line_numbers)
+            .bind(preferences.line_links)
+            .bind(&preferences.font_family)
+            .bind(preferences.font_size)
+            .execute(&mut *tx)
+            .await?;
     }
 
     if let Some((resource_kind, resource_slug, settings)) = resource_settings {

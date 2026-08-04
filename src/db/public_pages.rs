@@ -15,6 +15,10 @@ pub struct PublishedPage {
     pub pad_id: Option<i64>,
     pub note_id: Option<i64>,
     pub allow_task_updates: bool,
+    pub resource_slug: String,
+    pub workspace_id: Option<i64>,
+    pub workspace_slug: Option<String>,
+    pub owner_map: String,
     pub title: String,
     pub content: String,
     pub updated_at: String,
@@ -26,6 +30,10 @@ struct PublishedPageRow {
     pad_id: Option<i64>,
     note_id: Option<i64>,
     allow_task_updates: i64,
+    resource_slug: String,
+    workspace_id: Option<i64>,
+    workspace_slug: Option<String>,
+    owner_map: String,
     title: String,
     content: String,
     updated_at: String,
@@ -37,6 +45,10 @@ struct PostgresPublishedPageRow {
     pad_id: Option<i64>,
     note_id: Option<i64>,
     allow_task_updates: bool,
+    resource_slug: String,
+    workspace_id: Option<i64>,
+    workspace_slug: Option<String>,
+    owner_map: String,
     title: String,
     content: String,
     updated_at: String,
@@ -49,6 +61,10 @@ impl From<PostgresPublishedPageRow> for PublishedPage {
             pad_id: value.pad_id,
             note_id: value.note_id,
             allow_task_updates: value.allow_task_updates,
+            resource_slug: value.resource_slug,
+            workspace_id: value.workspace_id,
+            workspace_slug: value.workspace_slug,
+            owner_map: value.owner_map,
             title: value.title,
             content: value.content,
             updated_at: value.updated_at,
@@ -62,6 +78,10 @@ impl From<PublishedPageRow> for PublishedPage {
             pad_id: value.pad_id,
             note_id: value.note_id,
             allow_task_updates: value.allow_task_updates != 0,
+            resource_slug: value.resource_slug,
+            workspace_id: value.workspace_id,
+            workspace_slug: value.workspace_slug,
+            owner_map: value.owner_map,
             title: value.title,
             content: value.content,
             updated_at: value.updated_at,
@@ -310,29 +330,23 @@ pub async fn set_note_public_page_unprotected(
     Ok(())
 }
 
-pub async fn update_public_task(
-    pool: &Database,
-    token: &str,
+pub fn updated_public_task_content(
+    content: &str,
     source_line: usize,
     checked: bool,
-) -> Result<Option<PublishedPage>, sqlx::Error> {
-    let Some(mut page) = find_published_page(pool, token).await? else {
-        return Ok(None);
-    };
-    if !page.allow_task_updates || source_line == 0 {
-        return Ok(Some(page));
+) -> Option<String> {
+    if source_line == 0 {
+        return None;
     }
-    let mut lines: Vec<String> = page.content.split('\n').map(str::to_owned).collect();
-    let Some(line) = lines.get_mut(source_line - 1) else {
-        return Ok(Some(page));
-    };
+    let mut lines: Vec<String> = content.split('\n').map(str::to_owned).collect();
+    let line = lines.get_mut(source_line - 1)?;
     let bytes = line.as_bytes();
     let mut i = 0usize;
     while i < bytes.len() && bytes[i].is_ascii_whitespace() {
         i += 1;
     }
     if i >= bytes.len() || !matches!(bytes[i], b'-' | b'*' | b'+') {
-        return Ok(Some(page));
+        return None;
     }
     i += 1;
     while i < bytes.len() && bytes[i].is_ascii_whitespace() {
@@ -343,24 +357,10 @@ pub async fn update_public_task(
         || !matches!(bytes[i + 1], b' ' | b'x' | b'X')
         || bytes[i + 2] != b']'
     {
-        return Ok(Some(page));
+        return None;
     }
     line.replace_range(i + 1..i + 2, if checked { "x" } else { " " });
-    page.content = lines.join("\n");
-    if let Some(id) = page.pad_id {
-        sqlx::query(queries::get(pool.kind(), queries::Q042))
-            .bind(&page.content)
-            .bind(id)
-            .execute(pool.pool())
-            .await?;
-    } else if let Some(id) = page.note_id {
-        sqlx::query(queries::get(pool.kind(), queries::Q043))
-            .bind(&page.content)
-            .bind(id)
-            .execute(pool.pool())
-            .await?;
-    }
-    find_published_page(pool, token).await
+    Some(lines.join("\n"))
 }
 
 pub async fn pad_file_token(pool: &Database, pad_id: i64) -> Result<String, sqlx::Error> {
@@ -416,6 +416,10 @@ impl<'r> sqlx::FromRow<'r, AnyRow> for PublishedPageRow {
             pad_id: row.try_get("pad_id")?,
             note_id: row.try_get("note_id")?,
             allow_task_updates: row.try_get("allow_task_updates")?,
+            resource_slug: crate::row_decode::text(row, "resource_slug")?,
+            workspace_id: row.try_get("workspace_id")?,
+            workspace_slug: crate::row_decode::optional_text(row, "workspace_slug")?,
+            owner_map: crate::row_decode::text(row, "owner_map")?,
             title: crate::row_decode::text(row, "title")?,
             content: crate::row_decode::text(row, "content")?,
             updated_at: crate::row_decode::text(row, "updated_at")?,
@@ -429,6 +433,10 @@ impl<'r> sqlx::FromRow<'r, AnyRow> for PostgresPublishedPageRow {
             pad_id: row.try_get("pad_id")?,
             note_id: row.try_get("note_id")?,
             allow_task_updates: row.try_get("allow_task_updates")?,
+            resource_slug: crate::row_decode::text(row, "resource_slug")?,
+            workspace_id: row.try_get("workspace_id")?,
+            workspace_slug: crate::row_decode::optional_text(row, "workspace_slug")?,
+            owner_map: crate::row_decode::text(row, "owner_map")?,
             title: crate::row_decode::text(row, "title")?,
             content: crate::row_decode::text(row, "content")?,
             updated_at: crate::row_decode::text(row, "updated_at")?,
@@ -437,17 +445,14 @@ impl<'r> sqlx::FromRow<'r, AnyRow> for PostgresPublishedPageRow {
 }
 
 pub async fn pad_public_page_disabled(pool: &Database, pad_id: i64) -> Result<bool, sqlx::Error> {
-    let sql = match pool.kind() {
-        DatabaseKind::Postgres => "SELECT public_page_disabled FROM pads WHERE id = $1",
-        _ => "SELECT public_page_disabled FROM pads WHERE id = ?",
-    };
+    let query = queries::get(pool.kind(), queries::PAD_PUBLIC_PAGE_DISABLED);
     if pool.kind() == DatabaseKind::Postgres {
-        return Ok(sqlx::query_scalar::<_, bool>(sql)
+        return Ok(sqlx::query_scalar::<_, bool>(query)
             .bind(pad_id)
             .fetch_one(pool.pool())
             .await?);
     }
-    Ok(sqlx::query_scalar::<_, i64>(sql)
+    Ok(sqlx::query_scalar::<_, i64>(query)
         .bind(pad_id)
         .fetch_one(pool.pool())
         .await?
@@ -455,17 +460,14 @@ pub async fn pad_public_page_disabled(pool: &Database, pad_id: i64) -> Result<bo
 }
 
 pub async fn note_public_page_disabled(pool: &Database, note_id: i64) -> Result<bool, sqlx::Error> {
-    let sql = match pool.kind() {
-        DatabaseKind::Postgres => "SELECT public_page_disabled FROM notes WHERE id = $1",
-        _ => "SELECT public_page_disabled FROM notes WHERE id = ?",
-    };
+    let query = queries::get(pool.kind(), queries::NOTE_PUBLIC_PAGE_DISABLED);
     if pool.kind() == DatabaseKind::Postgres {
-        return Ok(sqlx::query_scalar::<_, bool>(sql)
+        return Ok(sqlx::query_scalar::<_, bool>(query)
             .bind(note_id)
             .fetch_one(pool.pool())
             .await?);
     }
-    Ok(sqlx::query_scalar::<_, i64>(sql)
+    Ok(sqlx::query_scalar::<_, i64>(query)
         .bind(note_id)
         .fetch_one(pool.pool())
         .await?

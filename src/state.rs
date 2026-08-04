@@ -7,12 +7,12 @@
  * See LICENSE file in repository root for details.
  */
 
-use crate::database::Database;
+use crate::{collab::CollaborativeDocument, database::Database};
 use serde::Serialize;
 use std::{
     collections::HashMap,
     sync::{
-        Arc,
+        Arc, Weak,
         atomic::{AtomicU64, Ordering},
     },
     time::{Duration, Instant},
@@ -49,11 +49,14 @@ pub struct SmtpConfig {
 
 #[derive(Debug, Clone)]
 pub struct NoteUpdate {
-    pub content: String,
+    pub base_revision_id: i64,
     pub revision_id: i64,
     pub updated_at: String,
     pub author: Option<String>,
-    pub owner_map: String,
+    pub client_id: String,
+    pub update_id: u64,
+    pub operation: crate::collab::TextOperation,
+    pub owner_replacements: Vec<crate::collab::OwnerReplacement>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -108,6 +111,7 @@ pub struct AppState {
     pub unconfirmed_account_ttl_days: i64,
     pub ldap: Option<crate::auth::ldap::LdapConfig>,
     channels: RwLock<HashMap<String, broadcast::Sender<RoomEvent>>>,
+    collaborative_documents: RwLock<HashMap<String, Weak<Mutex<CollaborativeDocument>>>>,
     presence: RwLock<HashMap<String, HashMap<u64, PresenceConnection>>>,
     next_connection_id: AtomicU64,
     rate_limits: Mutex<HashMap<String, RateLimitEntry>>,
@@ -148,6 +152,7 @@ impl AppState {
             unconfirmed_account_ttl_days,
             ldap,
             channels: RwLock::new(HashMap::new()),
+            collaborative_documents: RwLock::new(HashMap::new()),
             presence: RwLock::new(HashMap::new()),
             next_connection_id: AtomicU64::new(1),
             rate_limits: Mutex::new(HashMap::new()),
@@ -195,6 +200,38 @@ impl AppState {
 
     pub async fn clear_rate_limit(&self, key: &str) {
         self.rate_limits.lock().await.remove(key);
+    }
+
+    pub async fn collaborative_document(
+        &self,
+        key: &str,
+        content: String,
+        owner_map: String,
+        revision_id: i64,
+    ) -> Arc<Mutex<CollaborativeDocument>> {
+        if let Some(document) = self
+            .collaborative_documents
+            .read()
+            .await
+            .get(key)
+            .and_then(|document| document.upgrade())
+        {
+            return document;
+        }
+
+        let mut documents = self.collaborative_documents.write().await;
+        if let Some(document) = documents.get(key).and_then(|document| document.upgrade()) {
+            return document;
+        }
+        documents.retain(|_, document| document.strong_count() > 0);
+
+        let document = Arc::new(Mutex::new(CollaborativeDocument::new(
+            content,
+            owner_map,
+            revision_id,
+        )));
+        documents.insert(key.to_owned(), Arc::downgrade(&document));
+        document
     }
 
     async fn channel_for_key(&self, key: String) -> broadcast::Sender<RoomEvent> {

@@ -12,6 +12,7 @@ mod app;
 mod assets;
 mod auth;
 mod cache;
+mod collab;
 mod config;
 mod database;
 mod db;
@@ -304,9 +305,10 @@ mod startup_tests {
         let credential = startup_credential();
         assert!(credential.contains(&format!("RustPad {}", env!("CARGO_PKG_VERSION"))));
         assert!(credential.contains("Mateusz Gruszczyński @linuxiarz.pl"));
-        assert!(credential.contains(
-            "https://git.linuxiarz.pl/gru/rustpad/src/branch/master/LICENSE.md"
-        ));
+        assert!(
+            credential
+                .contains("https://git.linuxiarz.pl/gru/rustpad/src/branch/master/LICENSE.md")
+        );
     }
 }
 

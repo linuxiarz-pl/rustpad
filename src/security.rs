@@ -50,11 +50,7 @@ pub fn resource_token<'a>(headers: &'a HeaderMap, kind: &str, slug: &str) -> Opt
     cookie_value(headers, &name)
 }
 
-pub fn share_session_token<'a>(
-    headers: &'a HeaderMap,
-    kind: &str,
-    slug: &str,
-) -> Option<&'a str> {
+pub fn share_session_token<'a>(headers: &'a HeaderMap, kind: &str, slug: &str) -> Option<&'a str> {
     let name = share_session_cookie_name(kind, slug);
     cookie_value(headers, &name)
 }
