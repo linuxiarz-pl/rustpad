@@ -628,7 +628,7 @@ fn sanitize_filename(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{content_references_stored_file, is_safe_inline_image_mime};
+    use super::{content_references_file, content_references_stored_file, is_safe_inline_image_mime};
 
     #[test]
     fn only_raster_images_are_inline() {
@@ -637,6 +637,20 @@ mod tests {
         assert!(!is_safe_inline_image_mime("image/svg+xml"));
         assert!(!is_safe_inline_image_mime("text/html"));
         assert!(!is_safe_inline_image_mime("application/xml"));
+    }
+
+    #[test]
+    fn extended_image_alias_is_still_attached() {
+        assert!(content_references_file(
+            "[image=photo.jpg,Photo,a=left,size=640x400]",
+            "photo.jpg",
+            "/f/token/photo.jpg",
+        ));
+        assert!(content_references_file(
+            "[file=report.pdf,Quarterly report]",
+            "report.pdf",
+            "/f/token/report.pdf",
+        ));
     }
 
     #[test]
