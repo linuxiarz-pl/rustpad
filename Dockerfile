@@ -3,8 +3,9 @@ WORKDIR /app
 
 ARG BROWSER_LIBS_REFRESH=manual
 COPY scripts/update_browser_libs.py ./scripts/update_browser_libs.py
-RUN echo "Browser library refresh: ${BROWSER_LIBS_REFRESH}" \
-    && python3 ./scripts/update_browser_libs.py --root /app --strict
+COPY scripts/browser-libs.lock.json ./scripts/browser-libs.lock.json
+RUN echo "Browser library download: ${BROWSER_LIBS_REFRESH}" \
+    && python3 ./scripts/update_browser_libs.py --root /app --locked --strict
 
 FROM rust:slim-trixie AS builder
 WORKDIR /app
