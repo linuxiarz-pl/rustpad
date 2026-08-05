@@ -200,6 +200,9 @@ pub fn get(query: Query) -> &'static str {
         Query::RESOURCE_ACCESS_TOKENS_DELETE_BY_RESOURCE => {
             r#"DELETE FROM resource_access_tokens WHERE resource_kind = ? AND resource_slug = ?"#
         }
+        Query::RESOURCE_ACCESS_TOKENS_DELETE_BY_TOKEN_HASH => {
+            r#"DELETE FROM resource_access_tokens WHERE token_hash = ?"#
+        }
         Query::RESOURCE_ACCESS_TOKENS_INSERT => {
             r#"INSERT INTO resource_access_tokens (token_hash, resource_kind, resource_slug, expires_at) VALUES (?, ?, ?, ?)"#
         }

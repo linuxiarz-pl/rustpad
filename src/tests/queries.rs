@@ -19,6 +19,7 @@ fn every_backend_has_explicit_queries() {
         Q033,
         USER_LIST_WORKSPACES,
         USER_LIST_PADS,
+        RESOURCE_ACCESS_TOKENS_DELETE_BY_TOKEN_HASH,
         SHARE_LINK_SESSION_SOURCE,
         SHARE_SESSION_INSERT,
         SHARE_SESSION_PERMISSION,

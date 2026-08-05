@@ -28,6 +28,12 @@ export function setAccessToken(resourceKind, resourceSlug, granted) {
   if (granted) localStorage.setItem(key, "1");
   else localStorage.removeItem(key);
 }
+export function clearResourceAccessState() {
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const key = localStorage.key(i);
+    if (key?.startsWith("rustpad:access:")) localStorage.removeItem(key);
+  }
+}
 // Remove plaintext passwords saved by the previous frontend version.
 for (let i = localStorage.length - 1; i >= 0; i--) {
   const key = localStorage.key(i);
