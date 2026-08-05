@@ -237,6 +237,7 @@ export function bindNoteFiles({ editor, endpoints, getAccessToken, getUploadMaxS
 
   document.querySelector("#upload-button")?.addEventListener("click", requestUpload);
   document.querySelector("#mobile-upload-button")?.addEventListener("click", requestUpload);
+  document.querySelector("#files-upload-button")?.addEventListener("click", requestUpload);
 
   input.addEventListener("change", async event => {
     let file = event.target.files[0];
