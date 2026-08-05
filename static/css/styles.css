@@ -2269,6 +2269,9 @@ dialog::backdrop {
 
 .note-card-wrap {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
@@ -2276,6 +2279,9 @@ dialog::backdrop {
 }
 
 .note-card-wrap .note-card {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
   border: 0;
   border-radius: 0;
 }
@@ -2794,7 +2800,8 @@ dialog::backdrop {
 .note-card-meta {
   display: grid;
   gap: 5px;
-  margin-top: 28px;
+  margin-top: auto;
+  padding-top: 28px;
   color: var(--muted);
   font-size: .75rem;
 }
