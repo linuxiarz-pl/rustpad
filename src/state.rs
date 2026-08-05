@@ -80,6 +80,14 @@ fn compact_presence_name(name: &str) -> String {
     format!("{initial}.{rest}")
 }
 
+fn workspace_password_event_channel(
+    channel_key: &str,
+    workspace_key: &str,
+    note_prefix: &str,
+) -> bool {
+    channel_key == workspace_key || channel_key.starts_with(note_prefix)
+}
+
 #[derive(Debug, Clone)]
 struct PresenceConnection {
     identity: String,
@@ -91,6 +99,7 @@ pub enum RoomEvent {
     Document(NoteUpdate),
     Presence(Vec<PresenceUser>),
     Chat { sender: String, text: String },
+    PasswordRequired { except_client_id: Option<String> },
 }
 
 #[derive(Debug)]
@@ -253,8 +262,15 @@ impl AppState {
     pub fn note_room_key(workspace_slug: &str, note_slug: &str) -> String {
         format!("workspace:{workspace_slug}/{note_slug}")
     }
+    pub fn workspace_room_key(workspace_slug: &str) -> String {
+        format!("workspace:{workspace_slug}")
+    }
     pub fn pad_room_key(slug: &str) -> String {
         format!("pad:{slug}")
+    }
+    pub async fn workspace_channel(&self, workspace_slug: &str) -> broadcast::Sender<RoomEvent> {
+        self.channel_for_key(Self::workspace_room_key(workspace_slug))
+            .await
     }
     pub async fn note_channel(
         &self,
@@ -266,6 +282,40 @@ impl AppState {
     }
     pub async fn pad_channel(&self, slug: &str) -> broadcast::Sender<RoomEvent> {
         self.channel_for_key(Self::pad_room_key(slug)).await
+    }
+    pub async fn notify_pad_password_required(
+        &self,
+        slug: &str,
+        except_client_id: Option<String>,
+    ) {
+        let key = Self::pad_room_key(slug);
+        let sender = self.channels.read().await.get(&key).cloned();
+        if let Some(sender) = sender {
+            let _ = sender.send(RoomEvent::PasswordRequired { except_client_id });
+        }
+    }
+    pub async fn notify_workspace_password_required(
+        &self,
+        workspace_slug: &str,
+        except_client_id: Option<String>,
+    ) {
+        let workspace_key = Self::workspace_room_key(workspace_slug);
+        let prefix = format!("workspace:{workspace_slug}/");
+        let senders = self
+            .channels
+            .read()
+            .await
+            .iter()
+            .filter(|(key, _)| {
+                workspace_password_event_channel(key.as_str(), &workspace_key, &prefix)
+            })
+            .map(|(_, sender)| sender.clone())
+            .collect::<Vec<_>>();
+        for sender in senders {
+            let _ = sender.send(RoomEvent::PasswordRequired {
+                except_client_id: except_client_id.clone(),
+            });
+        }
     }
     pub async fn join_room(
         &self,
@@ -326,6 +376,10 @@ impl AppState {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tests/state.rs"]
+mod tests;
 
 fn sorted_users(room: &HashMap<u64, PresenceConnection>) -> Vec<PresenceUser> {
     let mut by_identity: HashMap<&str, PresenceUser> = HashMap::new();

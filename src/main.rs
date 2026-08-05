@@ -301,20 +301,8 @@ async fn shutdown_signal() {
 }
 
 #[cfg(test)]
-mod startup_tests {
-    use super::startup_credential;
-
-    #[test]
-    fn startup_credential_contains_product_identity() {
-        let credential = startup_credential();
-        assert!(credential.contains(&format!("RustPad {}", env!("CARGO_PKG_VERSION"))));
-        assert!(credential.contains("Mateusz Gruszczyński @linuxiarz.pl"));
-        assert!(
-            credential
-                .contains("https://git.linuxiarz.pl/gru/rustpad/src/branch/master/LICENSE.md")
-        );
-    }
-}
+#[path = "tests/main.rs"]
+mod startup_tests;
 
 async fn run_migrations(db: &Database) -> Result<(), sqlx::migrate::MigrateError> {
     let path = match db.kind() {

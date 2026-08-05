@@ -38,7 +38,10 @@ export function createPadAdapter() {
       method: "POST",
       body: JSON.stringify({ kind: "pad", slug, password }),
     }),
-    setPassword: password => api(`${base}/password`, { method: "POST", body: JSON.stringify({ password }) }),
+    setPassword: (password, clientId) => api(`${base}/password`, {
+      method: "POST",
+      body: JSON.stringify({ password, client_id: clientId || null }),
+    }),
     publish: (accessToken, allowTaskUpdates, unprotectPage, enabled = true) => api(`${base}/publish`, {
       method: "POST",
       body: JSON.stringify({ access_token: accessToken || null, allow_task_updates: allowTaskUpdates, unprotect_page: unprotectPage, enabled }),
@@ -81,9 +84,9 @@ export function createWorkspaceNoteAdapter() {
       method: "POST",
       body: JSON.stringify({ kind: "workspace", slug: workspaceSlug, password }),
     }),
-    setPassword: password => api(`/api/workspaces/${encode(workspaceSlug)}/password`, {
+    setPassword: (password, clientId) => api(`/api/workspaces/${encode(workspaceSlug)}/password`, {
       method: "POST",
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({ password, client_id: clientId || null }),
     }),
     publish: (accessToken, allowTaskUpdates, unprotectPage, enabled = true) => api(`${base}/publish`, {
       method: "POST",
