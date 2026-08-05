@@ -13,3 +13,7 @@ docker-compose*.yml
 migrate/
 scripts/*.txt
 tests/
+
+# Downloaded in the browser-libs Docker stage
+static/libs/mermaid/
+static/libs/highlight/

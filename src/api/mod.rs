@@ -432,6 +432,7 @@ pub struct NoteInfo {
     editor_line_numbers: bool,
     preview_line_numbers: bool,
     line_links: bool,
+    toolbar_collapsed: bool,
     font_family: String,
     font_size: i64,
     personal_editor_settings: bool,
@@ -460,6 +461,8 @@ pub struct EditorSettingsRequest {
     preview_line_numbers: Option<bool>,
     #[serde(default)]
     line_links: Option<bool>,
+    #[serde(default)]
+    toolbar_collapsed: Option<bool>,
     #[serde(default)]
     font_family: Option<String>,
     #[serde(default)]
@@ -502,6 +505,7 @@ async fn save_editor_settings(
         || payload.editor_line_numbers.is_some()
         || payload.preview_line_numbers.is_some()
         || payload.line_links.is_some()
+        || payload.toolbar_collapsed.is_some()
         || payload.font_family.is_some()
         || payload.font_size.is_some();
     let wants_global_update = payload.authorship_mode.is_some() || payload.colors_enabled.is_some();
@@ -552,6 +556,9 @@ async fn save_editor_settings(
         }
         if let Some(value) = payload.line_links {
             preferences.line_links = value;
+        }
+        if let Some(value) = payload.toolbar_collapsed {
+            preferences.toolbar_collapsed = value;
         }
         if let Some(value) = payload.font_family {
             preferences.font_family = match value.as_str() {
@@ -1084,6 +1091,7 @@ pub async fn note_info(
         editor_line_numbers: editor_preferences.editor_line_numbers,
         preview_line_numbers: editor_preferences.preview_line_numbers,
         line_links: editor_preferences.line_links,
+        toolbar_collapsed: editor_preferences.toolbar_collapsed,
         font_family: editor_preferences.font_family,
         font_size: editor_preferences.font_size,
         personal_editor_settings,

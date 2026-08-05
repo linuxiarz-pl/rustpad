@@ -117,7 +117,7 @@
                     </details>
                 </div>
                 <button id="mobile-upload-button" class="mobile-upload-button" type="button"
-                    title="Upload an image or file"><span aria-hidden="true"></span> Upload file</button>
+                    title="Upload a file"><span aria-hidden="true"></span> Upload</button>
                 <div class="editor-controls"><label>Font<select id="font-family">
                             <option value="mono">Mono</option>
                             <option value="system">System</option>
@@ -131,7 +131,7 @@
                             <option value="20">20</option>
                             <option value="22">22</option>
                         </select></label></div><button id="upload-button"
-                    class="toolbar-action">Image/file</button><input id="file-input" type="file" hidden><label
+                    class="toolbar-action" title="Upload a file">Upload</button><input id="file-input" type="file" hidden><label
                     class="line-toggle"><input id="line-numbers-toggle" type="checkbox" checked> Editor
                     lines</label><label class="line-toggle"><input id="preview-line-numbers-toggle" type="checkbox">
                     Preview lines</label><label class="line-toggle"><input id="compact-toggle" type="checkbox" checked>
@@ -141,6 +141,9 @@
                     aria-pressed="true" aria-label="Markdown" title="Markdown"><span
                         class="control-label-full">Markdown</span><span class="control-label-short"
                         aria-hidden="true">M</span></button>
+                <button id="toolbar-collapse-toggle" class="toolbar-collapse-toggle" type="button"
+                    aria-pressed="false" aria-label="Hide editor toolbar" title="Hide editor toolbar"><span
+                        class="toolbar-collapse-toggle__icon" aria-hidden="true">⌃</span></button>
                 <div class="view-switch" aria-label="Editor view"><button data-view="edit" class="active"
                         aria-label="Edit" title="Edit"><span class="control-label-full">Edit</span><span
                             class="control-label-short" aria-hidden="true">E</span></button><button data-view="split"
