@@ -12,6 +12,7 @@ installGlobalDiagnostics();
 
 import { api } from "@rustpad/api";
 import { copyText } from "@rustpad/clipboard";
+import { lineFromHash, lineLink } from "@rustpad/line-links";
 import { alignPreviewLineNumbers, renderMarkdown, setMarkdownFiles } from "@rustpad/markdown";
 import { toast } from "@rustpad/toast";
 import { getTheme } from "@rustpad/theme";
@@ -52,16 +53,44 @@ function lockPublicContent(allowTaskUpdates) {
   content.querySelectorAll('.preview-editable').forEach(node => node.classList.remove('preview-editable'));
   content.querySelectorAll('.task-checkbox').forEach(box => { box.disabled = !allowTaskUpdates; box.title = allowTaskUpdates ? 'Update this task' : 'Task updates are disabled by the owner'; });
 }
-function scrollToPublicAnchor(hash, behavior = "auto") {
+function publicAnchorTarget(hash) {
   const rawId = String(hash || "").replace(/^#/, "");
-  if (!rawId) return false;
+  if (!rawId) return null;
   let id;
   try { id = decodeURIComponent(rawId); } catch { id = rawId; }
   const target = document.getElementById(id);
-  if (!target || !content.contains(target)) return false;
+  if (target && content.contains(target)) return target;
+  const line = lineFromHash(hash);
+  return line ? content.querySelector(`.preview-source-line[data-source-line="${line}"]`) : null;
+}
+function markPublicAnchor(target) {
+  content.querySelectorAll(".is-public-link-target").forEach(node => node.classList.remove("is-public-link-target"));
+  target?.classList.add("is-public-link-target");
+}
+function scrollToPublicAnchor(hash, behavior = "auto") {
+  const target = publicAnchorTarget(hash);
+  if (!target) return false;
   for (let details = target.closest("details"); details; details = details.parentElement?.closest("details")) details.open = true;
+  markPublicAnchor(target);
   target.scrollIntoView({ behavior, block: "start" });
   return true;
+}
+function installPublicPermalinks() {
+  content.querySelectorAll(".preview-source-line[data-source-line]").forEach(target => {
+    if (target.matches("hr") || target.querySelector(":scope > .public-permalink")) return;
+    const line = Number(target.dataset.sourceLine);
+    if (!Number.isSafeInteger(line) || line < 1) return;
+    const heading = target.matches("h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]");
+    const anchor = document.createElement("a");
+    anchor.className = "public-permalink";
+    anchor.href = heading ? `#${encodeURIComponent(target.id)}` : `#L${line}`;
+    anchor.dataset.line = String(line);
+    anchor.dataset.linkKind = heading ? "heading" : "line";
+    anchor.textContent = heading ? "¶" : "#";
+    anchor.setAttribute("aria-label", heading ? `Copy link to heading on line ${line}` : `Copy link to line ${line}`);
+    anchor.title = heading ? "Copy link to this heading" : `Copy link to line ${line}`;
+    target.append(anchor);
+  });
 }
 function setFullWidth(enabled, { persist = true } = {}) {
   const active = Boolean(enabled);
@@ -77,14 +106,22 @@ function restoreFullWidth() {
   try { enabled = localStorage.getItem(fullWidthStorageKey) === "1"; } catch { }
   setFullWidth(enabled, { persist: false });
 }
-async function initialize() { try { const page = await api(`/api/public/${encodeURIComponent(token)}`, { headers: pageHeaders() }); if (passwordDialog.open) passwordDialog.close(); passwordError.textContent = ""; document.querySelector("#public-title").textContent = page.title; document.querySelector("#public-meta").textContent = `Updated: ${new Date(page.updated_at).toLocaleString("en-US")}${page.allow_task_updates ? " · tasks can be updated" : ""}`; document.title = `${page.title} · RustPad`; setMarkdownFiles(page.files || []); content.innerHTML = renderMarkdown(page.content); alignPreviewLineNumbers(content); lockPublicContent(page.allow_task_updates); await Promise.all([renderMermaid(), renderCodeHighlight(), renderMediaPlayers()]); requestAnimationFrame(() => scrollToPublicAnchor(location.hash)); } catch (error) { if (error.status === 401 || error.status === 403) { passwordError.textContent = error.status === 403 ? "Sign in with an authorized account or enter the resource password." : "Enter the correct password."; if (!passwordDialog.open) passwordDialog.showModal(); passwordInput.focus(); return; } content.replaceChildren(); const message = document.createElement("p"); message.className = "error"; message.textContent = String(error.message); content.append(message); } }
-content.addEventListener("click", event => {
+async function initialize() { try { const page = await api(`/api/public/${encodeURIComponent(token)}`, { headers: pageHeaders() }); if (passwordDialog.open) passwordDialog.close(); passwordError.textContent = ""; document.querySelector("#public-title").textContent = page.title; document.querySelector("#public-meta").textContent = `Updated: ${new Date(page.updated_at).toLocaleString("en-US")}${page.allow_task_updates ? " · tasks can be updated" : ""}`; document.title = `${page.title} · RustPad`; setMarkdownFiles(page.files || []); content.innerHTML = renderMarkdown(page.content); lockPublicContent(page.allow_task_updates); await Promise.all([renderMermaid(), renderCodeHighlight(), renderMediaPlayers()]); installPublicPermalinks(); alignPreviewLineNumbers(content); requestAnimationFrame(() => scrollToPublicAnchor(location.hash)); } catch (error) { if (error.status === 401 || error.status === 403) { passwordError.textContent = error.status === 403 ? "Sign in with an authorized account or enter the resource password." : "Enter the correct password."; if (!passwordDialog.open) passwordDialog.showModal(); passwordInput.focus(); return; } content.replaceChildren(); const message = document.createElement("p"); message.className = "error"; message.textContent = String(error.message); content.append(message); } }
+content.addEventListener("click", async event => {
   const link = event.target.closest('a[href^="#"]');
   if (!link || !content.contains(link)) return;
   const hash = link.getAttribute("href");
   event.preventDefault();
   if (!hash || hash === "#" || !scrollToPublicAnchor(hash, "smooth")) return;
   history.replaceState(null, "", `${location.pathname}${location.search}${hash}`);
+  if (!link.classList.contains("public-permalink")) return;
+  try {
+    const href = link.dataset.linkKind === "heading" ? new URL(hash, location.href).href : lineLink(location.href, Number(link.dataset.line));
+    await copyText(href);
+    link.classList.add("is-copied");
+    setTimeout(() => link.classList.remove("is-copied"), 900);
+    toast(link.dataset.linkKind === "heading" ? "Heading link copied" : `Link to line ${link.dataset.line} copied`);
+  } catch (error) { toast(error.message); }
 });
 window.addEventListener("hashchange", () => scrollToPublicAnchor(location.hash, "smooth"));
 content.addEventListener("change", async event => { const box = event.target.closest(".task-checkbox"); if (!box || box.disabled) return; const previous = !box.checked; box.disabled = true; try { const page = await api(`/api/public/${encodeURIComponent(token)}/tasks`, { method: "POST", headers: pageHeaders(), body: JSON.stringify({ source_line: Number(box.dataset.sourceLine), checked: box.checked }) }); document.querySelector("#public-meta").textContent = `Updated: ${new Date(page.updated_at).toLocaleString("en-US")} · tasks can be updated`; toast("Task saved"); } catch (error) { box.checked = previous; toast(error.message); } finally { box.disabled = false; } });
