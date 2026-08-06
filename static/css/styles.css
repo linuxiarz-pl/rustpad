@@ -2101,6 +2101,15 @@ dialog::backdrop {
   width: min(1180px, calc(100% - 32px));
 }
 
+.public-page.public-full-width .public-header {
+  padding-inline: 20px;
+}
+
+.public-page.public-full-width .public-document {
+  width: calc(100% - 32px);
+  max-width: none;
+}
+
 .public-content {
   padding: clamp(24px, 4vw, 52px);
 }
@@ -4860,27 +4869,34 @@ dialog::backdrop {
   background: var(--surface-2);
 }
 
-.markdown-body .markdown-toc ol {
+.markdown-body .markdown-toc ul {
   margin: 0;
-  padding-left: 1.4em;
+  padding-left: 1.35em;
+}
+
+/* Top-level entries are already numbered by their headings, so omit redundant bullets. */
+.markdown-body .markdown-toc > ul {
+  padding-left: 0;
+}
+
+.markdown-body .markdown-toc > ul > li {
+  list-style: none;
+}
+
+.markdown-body .markdown-toc ul ul {
+  margin-top: .2em;
 }
 
 .markdown-body .markdown-toc li {
   margin: .25em 0;
 }
 
-.markdown-body .markdown-toc .toc-level-2 {
-  margin-left: 1em;
+.markdown-body .markdown-toc li::marker {
+  color: var(--muted-2);
 }
 
-.markdown-body .markdown-toc .toc-level-3 {
-  margin-left: 2em;
-}
-
-.markdown-body .markdown-toc .toc-level-4,
-.markdown-body .markdown-toc .toc-level-5,
-.markdown-body .markdown-toc .toc-level-6 {
-  margin-left: 3em;
+.markdown-body .markdown-toc :is(.toc-level-2, .toc-level-3, .toc-level-4, .toc-level-5, .toc-level-6) {
+  margin-left: 0;
 }
 
 /* Nested Markdown lists keep markers and source-line numbers in separate gutters. */
