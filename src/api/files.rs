@@ -400,9 +400,9 @@ pub async fn delete_note(
         .await?
     };
     require_write(level)?;
-    if note.protected {
-        return Err(ApiError::bad_request(
-            "This note is protected and cannot be deleted",
+    if note.protected && !requester_owns_note(&state, &headers, &workspace, &note).await? {
+        return Err(ApiError::forbidden(
+            "This note is protected. Only its owner can delete it.",
         ));
     }
     for file in db::list_note_files(&state.db, note.id).await? {
@@ -478,20 +478,30 @@ pub async fn delete_note_file(
         &headers,
     )
     .await?;
-    let workspace_owner = crate::auth::is_resource_owner(
-        &state,
-        "workspace",
-        &workspace.slug,
-        bearer_token(&headers),
-    )
-    .await
-    .unwrap_or(false);
-    let note_owner = note_creator_is_requester(&state, &headers, &note).await?;
-    let password_write_access =
-        has_password_write_access(&state, &headers, "workspace", &workspace.slug).await?;
-    if !workspace_owner && !note_owner && !password_write_access {
+    let level = if db::verify_workspace_password(&workspace, payload.password.as_deref())
+        || (workspace.is_private == 0 && workspace.password_hash.is_none())
+    {
+        AccessLevel::Write
+    } else {
+        request_access_level(
+            &state,
+            &headers,
+            "workspace",
+            &workspace_slug,
+            resource_request_token(
+                &headers,
+                "workspace",
+                &workspace_slug,
+                payload.access_token.as_deref(),
+            ),
+            bearer_token(&headers),
+        )
+        .await?
+    };
+    require_write(level)?;
+    if note.protected && !requester_owns_note(&state, &headers, &workspace, &note).await? {
         return Err(ApiError::forbidden(
-            "Only the note owner, workspace owner, or password holder can delete files",
+            "This note is protected. Only its owner can delete files.",
         ));
     }
     let file = db::find_note_file(&state.db, note.id, file_id)

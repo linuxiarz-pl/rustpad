@@ -79,6 +79,17 @@ function safeAttachmentUrl(value) {
     : safePublicUrl(raw, { allowMailto: false });
 }
 
+function downloadAttachmentUrl(value) {
+  const safe = safeAttachmentUrl(value);
+  try {
+    const url = new URL(safe, location.origin);
+    if (/^\/f\/[^/]+\/[^/]+$/.test(url.pathname)) url.searchParams.set("download", "1");
+    return url.href;
+  } catch {
+    return safe;
+  }
+}
+
 function createVideoInsertDialog() {
   const dialog = document.createElement("dialog");
   dialog.className = "app-dialog video-insert-dialog";
@@ -102,7 +113,7 @@ function createVideoInsertDialog() {
   return dialog;
 }
 
-export function bindNoteFiles({ editor, endpoints, getAccessToken, getUploadMaxSize = () => 0, canDelete, canUpload, canEdit = () => true, toast, onFilesChanged = () => { } }) {
+export function bindNoteFiles({ editor, endpoints, getAccessToken, getUploadMaxSize = () => 0, canDelete, canUpload, canEdit = () => true, getDeleteRestrictionMessage = () => "", toast, onFilesChanged = () => { } }) {
   const dialog = document.querySelector("#files-dialog");
   const list = document.querySelector("#files-list");
   const input = document.querySelector("#file-input");
@@ -163,7 +174,11 @@ export function bindNoteFiles({ editor, endpoints, getAccessToken, getUploadMaxS
       const files = await api(endpoints.list, { method: "PUT", body: JSON.stringify({ access_token: getAccessToken() || null }) });
       const totalSize = files.reduce((sum, file) => sum + (Number(file.size_bytes) || 0), 0);
       footer.textContent = `${files.length} ${files.length === 1 ? "file" : "files"} · ${formatBytes(totalSize)}`;
-      list.innerHTML = files.length ? files.map(file => `
+      const restrictionMessage = getDeleteRestrictionMessage();
+      const restrictionNotice = restrictionMessage
+        ? `<p class="file-delete-notice">${escapeHtml(restrictionMessage)}</p>`
+        : "";
+      const fileRows = files.length ? files.map(file => `
         <div class="file-row" data-file-row="${file.id}">
           <div class="file-row-main">
             <div class="file-name">${escapeHtml(file.filename)}</div>
@@ -172,6 +187,7 @@ export function bindNoteFiles({ editor, endpoints, getAccessToken, getUploadMaxS
           <div class="file-actions">${fileActionButtons(file)}</div>
           <div class="file-code" hidden><textarea readonly aria-label="Generated file code"></textarea><button class="action-button action-button--primary compact-button" data-copy-generated>Copy</button></div>
         </div>`).join("") : '<p class="dialog-copy">No files uploaded.</p>';
+      list.innerHTML = restrictionNotice + fileRows;
       onFilesChanged(files);
       if (open && !dialog.open) dialog.showModal();
     } catch (error) {
@@ -314,7 +330,9 @@ export function bindNoteFiles({ editor, endpoints, getAccessToken, getUploadMaxS
       const output = panel.querySelector("textarea");
       const safeUrl = safeAttachmentUrl(showButton.dataset.url);
       const absolute = new URL(safeUrl, location.origin).href;
-      let text = absolute;
+      let text = showButton.dataset.showFileCode === "link" && isVideo(showButton.dataset.mime)
+        ? downloadAttachmentUrl(showButton.dataset.url)
+        : absolute;
       if (showButton.dataset.showFileCode === "alias") {
         text = aliasCode(showButton.dataset.name, showButton.dataset.name, showButton.dataset.mime);
       } else if (showButton.dataset.showFileCode === "markdown") {
