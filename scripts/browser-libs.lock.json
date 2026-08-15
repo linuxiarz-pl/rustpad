@@ -1,12 +1,12 @@
 {
   "libraries": {
     "highlight": {
-      "integrity": "sha512-VEPdHzwelZ12hEX18BHduqxMZGolcUsrbeokHYxOUIm8X2+M7nx5QPtPeQgRxR9XjhdLv4/7DD5BWOlSrJ3k7Q==",
+      "integrity": "sha384-wjfDDhOPPdjtva8vWBhWeVprSpmxisEu5aYT3q1JyACqXpdKpo3PWZTMVq24MBix",
       "package": "@highlightjs/cdn-assets",
       "repository": "git://github.com/highlightjs/highlight.js.git",
-      "shasum": "136984ae467865e22080b3a4b65398a086e1ae7b",
-      "tarball": "https://registry.npmjs.org/@highlightjs/cdn-assets/-/cdn-assets-11.11.1.tgz",
-      "version": "11.11.1"
+      "shasum": "",
+      "tarball": "https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.12.0/highlight.min.js",
+      "version": "11.12.0"
     },
     "mermaid": {
       "integrity": "sha512-TQsq6u22fAn3rek5VOubrhKPo1g5hwC3FXUN9hiyupTckcYiGuuKGkNQrKYwGJkXUxZdojwRG46gsSCFZMDp4g==",
