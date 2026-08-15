@@ -1,10 +1,10 @@
 {
   "libraries": {
     "highlight": {
-      "integrity": "sha384-wjfDDhOPPdjtva8vWBhWeVprSpmxisEu5aYT3q1JyACqXpdKpo3PWZTMVq24MBix",
+      "integrity": "sha512-KvOKXODaiFmId9xaq3xc5xCL66wVLUuOngDbO9B/kewbFTqdGbn2nJxNhN3H5R1cgDTVj6R8vH0zgiNDEGjpDw==",
       "package": "@highlightjs/cdn-assets",
       "repository": "git://github.com/highlightjs/highlight.js.git",
-      "shasum": "",
+      "shasum": "19b1b064bdd3d02705a200e9fa6538d41a566a47",
       "tarball": "https://registry.npmjs.org/@highlightjs/cdn-assets/-/cdn-assets-11.12.0.tgz",
       "version": "11.12.0"
     },
