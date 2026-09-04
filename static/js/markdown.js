@@ -461,15 +461,16 @@ export function renderMarkdown(source, lineOffset = 0) {
       let end = index + 1;
       while (end < lines.length && !/^<\/details>\s*$/i.test(lines[end].trim())) end++;
       if (end < lines.length) {
-        const block = lines.slice(index + 1, end);
+        let bodyStart = index + 1;
         let summary = "Details";
-        while (block.length && !block[0].trim()) block.shift();
-        if (block.length) {
-          const summaryMatch = block[0].trim().match(/^<summary>([\s\S]*?)<\/summary>$/i);
-          if (summaryMatch) { summary = summaryMatch[1].trim() || "Details"; block.shift(); }
+        while (bodyStart < end && !lines[bodyStart].trim()) bodyStart++;
+        if (bodyStart < end) {
+          const summaryMatch = lines[bodyStart].trim().match(/^<summary>([\s\S]*?)<\/summary>$/i);
+          if (summaryMatch) { summary = summaryMatch[1].trim() || "Details"; bodyStart++; }
         }
-        while (block.length && !block[0].trim()) block.shift();
-        html += `<details class="markdown-details preview-source-line" data-source-line="${index + lineOffset + 1}"><summary>${inline(summary)}</summary><div class="markdown-details__content">${renderMarkdown(block.join("\n"), lineOffset + index + 1)}</div></details>`;
+        while (bodyStart < end && !lines[bodyStart].trim()) bodyStart++;
+        const body = lines.slice(bodyStart, end).join("\n");
+        html += `<details class="markdown-details preview-source-line" data-source-line="${index + lineOffset + 1}" data-source-end-line="${end + lineOffset + 1}"><summary>${inline(summary)}</summary><div class="markdown-details__content">${renderMarkdown(body, lineOffset + bodyStart)}</div></details>`;
         index = end;
         continue;
       }
