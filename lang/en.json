@@ -662,7 +662,6 @@
     "profile.language.changed.message": "The interface language has been changed.",
     "profile.language.changed.title": "Language changed",
     "profile.language.failed": "Could not change language",
-    "profile.language.help": "Saved with your profile and applied after you save these settings.",
     "profile.newEmail": "New e-mail",
     "profile.newPassword": "New password",
     "profile.noNicknameSuggestion": "No automatic nickname suggestion is available.",

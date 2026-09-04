@@ -662,7 +662,6 @@
     "profile.language.changed.message": "Język interfejsu został zmieniony.",
     "profile.language.changed.title": "Zmieniono język",
     "profile.language.failed": "Nie udało się zmienić języka",
-    "profile.language.help": "Zapisywany w profilu i stosowany po zapisaniu tych ustawień.",
     "profile.newEmail": "Nowy e-mail",
     "profile.newPassword": "Nowe hasło",
     "profile.noNicknameSuggestion": "Brak automatycznej propozycji pseudonimu.",
