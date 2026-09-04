@@ -17,6 +17,7 @@ mod config;
 mod database;
 mod db;
 mod file_urls;
+mod i18n;
 mod queries;
 mod row_decode;
 mod security;

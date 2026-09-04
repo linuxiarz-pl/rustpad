@@ -10,6 +10,7 @@
 import { api } from "@rustpad/api";
 import { askConfirm } from "@rustpad/modal";
 import { NoteSocket, PadSocket } from "@rustpad/socket";
+import { queueToast } from "@rustpad/toast";
 
 function encode(value) {
   return encodeURIComponent(value);
@@ -117,6 +118,10 @@ export function createWorkspaceNoteAdapter() {
       await api(base, {
         method: "DELETE",
         body: JSON.stringify({ access_token: accessToken || null }),
+      });
+      queueToast(`The note "${info.title}" was deleted.`, {
+        type: "success",
+        title: "Note deleted",
       });
       location.assign(`/w/${encode(workspaceSlug)}`);
     },
