@@ -158,8 +158,20 @@
             <option value="100">100</option>
           </select></label>
       </div>
-      <div id="resources-list" class="resources-list"></div>
-      <nav id="resources-pagination" class="pagination" aria-label="Resources pagination"></nav>
+      <section class="resources-category resources-category--favorites">
+        <header class="resources-category__header">
+          <h3>Favorites</h3>
+          <p>Favorite notes are shown only while your current account, share link, or password access can still open them. If access is lost, they are hidden and return automatically when access is restored.</p>
+        </header>
+        <div id="favorites-list" class="resources-list resources-list--favorites"></div>
+      </section>
+      <section class="resources-category">
+        <header class="resources-category__header">
+          <h3>Owned and shared</h3>
+        </header>
+        <div id="resources-list" class="resources-list"></div>
+        <nav id="resources-pagination" class="pagination" aria-label="Resources pagination"></nav>
+      </section>
       <p id="resources-error" class="form-message error" role="alert"></p>
     </div>
   </dialog>

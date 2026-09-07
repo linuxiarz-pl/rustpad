@@ -180,6 +180,39 @@ pub fn get(query: Query) -> &'static str {
         Query::USER_LIST_PADS => {
             r#"SELECT p.slug, p.title, CAST(CASE WHEN p.password_hash IS NULL THEN 0 ELSE 1 END AS BIGINT) AS protected, p.updated_at, CAST(CASE WHEN p.is_private THEN 1 ELSE 0 END AS BIGINT) AS private, CAST(1 AS BIGINT) AS owned, 'rw' AS permission, '' AS shared_by FROM user_pads up JOIN pads p ON p.id = up.pad_id WHERE up.user_id = $1 UNION SELECT p.slug, p.title, CAST(CASE WHEN p.password_hash IS NULL THEN 0 ELSE 1 END AS BIGINT), p.updated_at, CAST(CASE WHEN p.is_private THEN 1 ELSE 0 END AS BIGINT), CAST(0 AS BIGINT), rp.permission, COALESCE((SELECT u.nickname FROM user_pads owner_up JOIN users u ON u.id = owner_up.user_id WHERE owner_up.pad_id = p.id LIMIT 1), 'Unknown user') AS shared_by FROM resource_permissions rp JOIN pads p ON p.slug = rp.resource_slug WHERE rp.resource_kind = 'pad' AND rp.user_id = $2 ORDER BY updated_at DESC"#
         }
+        Query::USER_FAVORITE_PAD_INSERT => {
+            r#"INSERT INTO user_pad_favorites (user_id, pad_id) VALUES ($1, $2) ON CONFLICT (user_id, pad_id) DO NOTHING"#
+        }
+        Query::USER_FAVORITE_PAD_DELETE => {
+            r#"DELETE FROM user_pad_favorites WHERE user_id = $1 AND pad_id = $2"#
+        }
+        Query::USER_FAVORITE_PAD_EXISTS => {
+            r#"SELECT COUNT(*) FROM user_pad_favorites WHERE user_id = $1 AND pad_id = $2"#
+        }
+        Query::USER_FAVORITE_PAD_LIST => {
+            r#"SELECT p.id, p.slug, p.title, p.updated_at, CAST(CASE WHEN p.is_private THEN 1 ELSE 0 END AS BIGINT) AS private, CAST(CASE WHEN p.password_hash IS NULL THEN 0 ELSE 1 END AS BIGINT) AS protected, f.created_at AS favorited_at FROM user_pad_favorites f JOIN pads p ON p.id = f.pad_id WHERE f.user_id = $1 ORDER BY f.created_at DESC, p.id DESC"#
+        }
+        Query::USER_FAVORITE_NOTE_INSERT => {
+            r#"INSERT INTO user_note_favorites (user_id, note_id) VALUES ($1, $2) ON CONFLICT (user_id, note_id) DO NOTHING"#
+        }
+        Query::USER_FAVORITE_NOTE_DELETE => {
+            r#"DELETE FROM user_note_favorites WHERE user_id = $1 AND note_id = $2"#
+        }
+        Query::USER_FAVORITE_NOTE_EXISTS => {
+            r#"SELECT COUNT(*) FROM user_note_favorites WHERE user_id = $1 AND note_id = $2"#
+        }
+        Query::USER_FAVORITE_NOTE_LIST => {
+            r#"SELECT n.id, n.slug, n.title, n.updated_at, w.slug AS workspace_slug, w.title AS workspace_title, CAST(CASE WHEN w.is_private THEN 1 ELSE 0 END AS BIGINT) AS private, CAST(CASE WHEN w.password_hash IS NULL THEN 0 ELSE 1 END AS BIGINT) AS protected, f.created_at AS favorited_at FROM user_note_favorites f JOIN notes n ON n.id = f.note_id JOIN workspaces w ON w.id = n.workspace_id WHERE f.user_id = $1 ORDER BY f.created_at DESC, n.id DESC"#
+        }
+        Query::USER_FAVORITE_NOTE_IDS_BY_WORKSPACE => {
+            r#"SELECT f.note_id FROM user_note_favorites f JOIN notes n ON n.id = f.note_id WHERE f.user_id = $1 AND n.workspace_id = $2"#
+        }
+        Query::USER_FAVORITE_PADS_DELETE_BY_USER => {
+            r#"DELETE FROM user_pad_favorites WHERE user_id = $1"#
+        }
+        Query::USER_FAVORITE_NOTES_DELETE_BY_USER => {
+            r#"DELETE FROM user_note_favorites WHERE user_id = $1"#
+        }
         Query::USER_OWNS_WORKSPACE => {
             r#"SELECT COUNT(*) FROM user_workspaces uw JOIN workspaces w ON w.id = uw.workspace_id WHERE uw.user_id = $1 AND w.slug = $2"#
         }

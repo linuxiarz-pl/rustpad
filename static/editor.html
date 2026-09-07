@@ -20,10 +20,14 @@
                 <nav class="resource-brand__trail" aria-label="Current location">__RESOURCE_BREADCRUMB__</nav>
             </div>
             <span class="header-divider"></span>
-            <div id="document-link-copy" class="document-heading document-heading--copy" role="button" tabindex="0"
-                title="Copy this link" aria-label="Copy this link">
-                <h1 id="document-title" __DOCUMENT_TITLE_I18N__>__DOCUMENT_TITLE__</h1>
-                <p id="document-url" class="document-url"></p>
+            <div class="document-heading-group">
+                <div id="document-link-copy" class="document-heading document-heading--copy" role="button" tabindex="0"
+                    title="Copy this link" aria-label="Copy this link">
+                    <h1 id="document-title" __DOCUMENT_TITLE_I18N__>__DOCUMENT_TITLE__</h1>
+                    <p id="document-url" class="document-url"></p>
+                </div>
+                <button id="favorite-toggle" class="favorite-toggle" type="button" aria-pressed="false"
+                    title="Add to favorites" aria-label="Add to favorites" hidden><span aria-hidden="true">☆</span></button>
             </div>
         </div>
         <span class="header-user-control user-color-control"><button id="current-user" class="user-chip" type="button"

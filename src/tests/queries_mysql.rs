@@ -23,6 +23,8 @@ fn boolean_projections_are_normalized_for_sqlx_any() {
         (Query::AUTH_USER_BY_SHARE_IDENTIFIER, 1),
         (Query::USER_LIST_WORKSPACES, 6),
         (Query::USER_LIST_PADS, 6),
+        (Query::USER_FAVORITE_PAD_LIST, 2),
+        (Query::USER_FAVORITE_NOTE_LIST, 2),
         (Query::PAD_PUBLIC_PAGE_DISABLED, 1),
         (Query::NOTE_PUBLIC_PAGE_DISABLED, 1),
         (Query::Q001, 1),

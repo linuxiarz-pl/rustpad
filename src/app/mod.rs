@@ -138,6 +138,13 @@ pub fn router(
                 .delete(auth::revoke_share_link),
         )
         .route(
+            "/api/auth/favorites",
+            get(api::list_favorites)
+                .put(api::add_favorite)
+                .delete(api::remove_favorite),
+        )
+        .route("/api/auth/favorites/status", get(api::favorite_status))
+        .route(
             "/share-invitations/{token}/accept",
             get(home).post(auth::accept_share_invitation),
         )

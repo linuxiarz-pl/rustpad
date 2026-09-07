@@ -9,11 +9,13 @@
 
 mod access_tokens;
 mod error;
+mod favorites;
 mod files;
 mod pads_public;
 
 pub use access_tokens::*;
 pub use error::ApiError;
+pub use favorites::*;
 pub use files::*;
 pub use pads_public::*;
 
@@ -419,6 +421,7 @@ pub struct NoteListItem {
     url: String,
     protected: bool,
     can_delete: bool,
+    favorite: bool,
     created_by: Option<String>,
     participant_count: i64,
     file_count: i64,
@@ -794,6 +797,20 @@ pub async fn open_workspace(
     let requester_user = session_user(&state, &headers).await?;
     let requester_nickname = requester_user.as_ref().map(|user| user.nickname.as_str());
     let requester_guest = requester_guest_id(&headers);
+    let favorite_note_ids = if let Some(user) = requester_user.as_ref() {
+        sqlx::query_scalar::<_, i64>(queries::get(
+            state.db.kind(),
+            queries::USER_FAVORITE_NOTE_IDS_BY_WORKSPACE,
+        ))
+        .bind(user.id)
+        .bind(workspace.id)
+        .fetch_all(state.db.pool())
+        .await?
+        .into_iter()
+        .collect::<std::collections::HashSet<_>>()
+    } else {
+        std::collections::HashSet::new()
+    };
 
     let stats = db::list_note_stats(&state.db, workspace.id)
         .await?
@@ -838,6 +855,7 @@ pub async fn open_workspace(
                 updated_at: db::normalize_timestamp(&note.updated_at),
                 protected: note.protected,
                 can_delete,
+                favorite: favorite_note_ids.contains(&note.id),
                 created_by: note.created_by,
                 participant_count: stats.map_or(0, |value| value.participant_count),
                 file_count: stats.map_or(0, |value| value.file_count),
@@ -968,6 +986,7 @@ pub async fn create_note(
             updated_at: db::normalize_timestamp(&note.updated_at),
             protected: note.protected,
             can_delete: true,
+            favorite: false,
             created_by: note.created_by,
             participant_count: 0,
             file_count: 0,

@@ -22,6 +22,7 @@ export function createPadAdapter() {
 
   return {
     access: { kind: "pad", key: slug },
+    favorite: { kind: "pad", slug },
     passwordScope: "note",
     addressSelector: "#document-url",
     title: info => `${info.title} · RustPad`,
@@ -68,6 +69,7 @@ export function createWorkspaceNoteAdapter() {
 
   return {
     access: { kind: "workspace", key: workspaceSlug },
+    favorite: { kind: "note", slug: noteSlug, workspace_slug: workspaceSlug },
     passwordScope: "workspace",
     addressSelector: "#document-url",
     title: info => `${info.title} · ${info.workspace_title}`,
