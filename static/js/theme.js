@@ -6,6 +6,7 @@
  * Commercial or production use requires a valid paid license.
  * See LICENSE file in repository root for details.
  */
+
 const STORAGE_KEY = "rustpad:theme";
 const GUEST_STORAGE_KEY = "rustpad:guest-theme";
 const AUTH_STATE_KEY = "rustpad:auth-state";
