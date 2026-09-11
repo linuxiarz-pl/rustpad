@@ -34,6 +34,7 @@ const MODULES: &[&str] = &[
     "note-files",
     "preview-edit",
     "preferences",
+    "pdf-export",
     "render-queue",
     "session",
     "socket",
