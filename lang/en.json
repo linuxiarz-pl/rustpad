@@ -384,7 +384,7 @@
     "editor.pageBreak": "Page break (PDF)",
     "editor.pageBreakShortcut": "Page break (PDF) · Ctrl/Cmd+Enter",
     "editor.pageFormat": "Page format",
-    "editor.pdfPageBreakHelp": "Use --- or Ctrl/Cmd+Enter to start a new PDF page.",
+    "editor.pdfPageBreakHelp": "Use Page break (PDF) or Ctrl/Cmd+Enter to start a new PDF page.",
     "editor.preservePdfColors": "Preserve colors and backgrounds",
     "editor.pdfColorHelp": "Keeps syntax highlighting, alerts, quotes, highlights, table headers, and other colors in the PDF.",
     "editor.pdfPrintHelp": "The browser print dialog will open. Choose Save as PDF.",

@@ -384,7 +384,7 @@
     "editor.pageBreak": "Podział strony (PDF)",
     "editor.pageBreakShortcut": "Podział strony (PDF) · Ctrl/Cmd+Enter",
     "editor.pageFormat": "Format strony",
-    "editor.pdfPageBreakHelp": "Użyj --- lub Ctrl/Cmd+Enter, aby rozpocząć nową stronę PDF.",
+    "editor.pdfPageBreakHelp": "Użyj opcji Podział strony (PDF) lub Ctrl/Cmd+Enter, aby rozpocząć nową stronę PDF.",
     "editor.preservePdfColors": "Zachowaj kolory i tła",
     "editor.pdfColorHelp": "Zachowuje w PDF kolorowanie składni, alerty, cytaty, wyróżnienia, nagłówki tabel i inne kolory.",
     "editor.pdfPrintHelp": "Otworzy się okno drukowania przeglądarki. Wybierz Zapisz jako PDF.",
