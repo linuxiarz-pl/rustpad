@@ -1,6 +1,6 @@
 [package]
 name = "rustpad"
-version = "0.2.74"
+version = "0.2.75"
 edition = "2024"
 rust-version = "1.94"
 description = "Collaborative Markdown notepad built with Axum, WebSockets and SQLite, PostgreSQL and MySQL"
