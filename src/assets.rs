@@ -19,6 +19,7 @@ const MODULES: &[&str] = &[
     "clipboard",
     "collaboration",
     "collaboration-session",
+    "connection-state",
     "editor-format",
     "emoji-data",
     "emoji-picker",
