@@ -346,8 +346,6 @@
     "editor.connectionError": "Editor connection error",
     "editor.connectionInterrupted": "Connection interrupted",
     "editor.connectionPersistent": "The live connection is still unavailable. Automatic reconnect continues.",
-    "editor.interfaceError": "Interface error",
-    "editor.interfaceError.message": "An interface error occurred. Connection status is monitored separately.",
     "editor.copyOpen": "Copy its link and open it in a new tab",
     "editor.copyThisLink": "Copy this link",
     "editor.currentLocation": "Current location",
