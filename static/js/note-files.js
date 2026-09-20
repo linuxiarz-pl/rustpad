@@ -437,7 +437,7 @@ export function bindNoteFiles({ editor, endpoints, getAccessToken, getUploadMaxS
       if (!expanded) {
         const codePanel = row.querySelector(".file-code");
         if (codePanel) codePanel.hidden = true;
-        row.querySelectorAll("[data-show-file-code][aria-pressed="true"]").forEach(button => button.setAttribute("aria-pressed", "false"));
+        row.querySelectorAll('[data-show-file-code][aria-pressed="true"]').forEach(button => button.setAttribute("aria-pressed", "false"));
       }
       return;
     }
