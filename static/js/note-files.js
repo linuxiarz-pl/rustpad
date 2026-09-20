@@ -474,8 +474,6 @@ export function bindNoteFiles({ editor, endpoints, getAccessToken, getUploadMaxS
       output.value = text;
       panel.hidden = false;
       row.querySelectorAll("[data-show-file-code]").forEach(button => button.setAttribute("aria-pressed", String(button === showButton)));
-      output.focus();
-      output.select();
       return;
     }
 
