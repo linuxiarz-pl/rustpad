@@ -148,7 +148,7 @@ Optional databases in Docker Compose:
 
 ```bash
 # PostgreSQL
-docker compose --profile postgres up -d postgres
+docker compose --profile postgres up -d pgsql
 DATABASE_URL=postgres://rustpad:rustpad@postgres:5432/rustpad docker compose up -d rustpad
 
 # MySQL

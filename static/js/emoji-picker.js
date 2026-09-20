@@ -7,7 +7,7 @@
  * See LICENSE file in repository root for details.
  */
 
-import { EMOJI_GROUPS } from "@rustpad/emoji-data";
+import { EMOJI_GROUPS } from "@rustpad/emoji-groups";
 import { t } from "@rustpad/i18n";
 
 const RECENTS_KEY = "rustpad:recent-emojis";
@@ -153,4 +153,9 @@ export function bindEmojiPicker({ editor, details, search, categories, grid, emp
   document.addEventListener("rustpad:languagechange", () => {
     if (details.open) render();
   });
+
+  if (details.open) {
+    render();
+    requestAnimationFrame(() => search.focus());
+  }
 }

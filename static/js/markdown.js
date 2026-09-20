@@ -7,7 +7,7 @@
  * See LICENSE file in repository root for details.
  */
 
-import { EMOJI_SHORTCODES } from "@rustpad/emoji-data";
+import { EMOJI_SHORTCODES } from "@rustpad/emoji-shortcodes";
 import { t } from "@rustpad/i18n";
 import { parseImageAlias } from "@rustpad/image-alias";
 
