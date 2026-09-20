@@ -360,6 +360,8 @@
     "editor.emoji": "😀 Emoji",
     "editor.emojiCategories": "Kategorie emoji",
     "editor.emojiEmpty": "Nie znaleziono emoji.",
+    "editor.emojiLoading": "Ładowanie emoji…",
+    "editor.emojiLoadFailed": "Nie udało się wczytać emoji. Zamknij i otwórz ponownie wybór emoji, aby spróbować jeszcze raz.",
     "editor.emojiLabel": "Emoji",
     "editor.emojiSearch": "Szukaj emoji",
     "editor.emojiSearchPlaceholder": "Szukaj emoji…",
@@ -600,6 +602,12 @@
     "files.download": "Pobierz {label}",
     "files.downloadCode": "Kod pobierania",
     "files.empty": "Nie przesłano żadnych plików.",
+    "files.filter": "Filtruj pliki",
+    "files.filterPlaceholder": "Filtruj pliki…",
+    "files.loading": "Ładowanie plików…",
+    "files.refreshing": "Odświeżanie…",
+    "files.noMatches": "Żaden plik nie pasuje do filtra.",
+    "files.retry": "Spróbuj ponownie",
     "files.generatedCode": "Wygenerowany kod pliku",
     "files.imageAlignment": "Wyrównanie obrazu",
     "files.imageHeight": "Wysokość obrazu",
@@ -957,6 +965,12 @@
     "error.document.publishedNotFound": "Nie znaleziono opublikowanej strony · RustPad",
     "error.document.pageNotFound": "Nie znaleziono strony · RustPad",
     "error.document.methodNotAllowed": "Metoda niedozwolona · RustPad",
-    "error.document.serverError": "Błąd serwera · RustPad"
+    "error.document.serverError": "Błąd serwera · RustPad",
+    "files.emptyHelp": "Prześlij plik, aby zachować go przy tej notatce i wstawiać do dokumentu.",
+    "files.filteredSummary": "{shown} z {count} plików · {size}",
+    "files.less": "Mniej",
+    "files.noMatchesHelp": "Spróbuj innej nazwy pliku lub typu.",
+    "files.link": "Link",
+    "files.markdown": "Markdown"
   }
 }
