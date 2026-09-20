@@ -2854,7 +2854,9 @@ dialog::backdrop {
   flex: 0 0 auto;
 }
 
-.files-head-actions .action-button {
+.files-head-actions .primary-button,
+.files-head-actions .secondary-button,
+.files-head-actions .danger-button {
   width: auto;
 }
 
@@ -2957,6 +2959,10 @@ dialog::backdrop {
   align-items: center;
   justify-content: flex-end;
   gap: 7px;
+}
+
+.file-actions .primary-button {
+  width: auto;
 }
 
 .file-actions button,
@@ -3074,7 +3080,9 @@ dialog::backdrop {
   line-height: 1.5;
 }
 
-.files-state .action-button {
+.files-state .primary-button,
+.files-state .secondary-button,
+.files-state .danger-button {
   margin-top: 14px;
 }
 
@@ -3177,7 +3185,9 @@ dialog::backdrop {
     gap: 6px;
   }
 
-  .files-head-actions .action-button {
+  .files-head-actions .primary-button,
+  .files-head-actions .secondary-button,
+  .files-head-actions .danger-button {
     padding-inline: 9px;
   }
 
@@ -3264,11 +3274,11 @@ dialog::backdrop {
   line-height: 1.4;
 }
 
-.video-choice-actions>.action-button--primary span {
+.video-choice-actions>.primary-button span {
   color: var(--on-accent);
 }
 
-.video-choice-actions>.action-button--secondary span {
+.video-choice-actions>.secondary-button span {
   color: var(--text-secondary);
 }
 
