@@ -375,13 +375,13 @@ pub async fn list_archived_notes(
         .map(|row| {
             Ok(ArchivedNote {
                 id: row.try_get("id")?,
-                slug: row.try_get("slug")?,
-                title: row.try_get("title")?,
-                created_at: row.try_get("created_at")?,
-                updated_at: row.try_get("updated_at")?,
-                deleted_at: row.try_get("deleted_at")?,
+                slug: crate::row_decode::text(&row, "slug")?,
+                title: crate::row_decode::text(&row, "title")?,
+                created_at: crate::row_decode::text(&row, "created_at")?,
+                updated_at: crate::row_decode::text(&row, "updated_at")?,
+                deleted_at: crate::row_decode::text(&row, "deleted_at")?,
                 protected: row.try_get::<i64, _>("protected")? != 0,
-                created_by: row.try_get("created_by")?,
+                created_by: crate::row_decode::optional_text(&row, "created_by")?,
             })
         })
         .collect()
