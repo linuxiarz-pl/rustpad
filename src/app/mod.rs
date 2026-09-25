@@ -188,6 +188,14 @@ pub fn router(
             post(api::set_workspace_settings),
         )
         .route(
+            "/api/workspaces/{workspace_slug}/archived-notes",
+            get(api::archived_notes),
+        )
+        .route(
+            "/api/workspaces/{workspace_slug}/archived-notes/{note_slug}/restore",
+            post(api::restore_archived_note),
+        )
+        .route(
             "/api/workspaces/{workspace_slug}/open",
             post(api::open_workspace),
         )

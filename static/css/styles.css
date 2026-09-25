@@ -1901,6 +1901,18 @@ dialog::backdrop {
   color: var(--muted);
 }
 
+.workspace-top__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.workspace-top__actions [hidden] {
+  display: none;
+}
+
 .notes-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
@@ -3638,6 +3650,68 @@ dialog::backdrop {
   display: none;
 }
 
+.archived-notes-dialog {
+  width: min(620px, calc(100% - 24px));
+}
+
+.archived-notes-panel {
+  grid-template-rows: auto minmax(0, 1fr);
+  max-height: min(78dvh, 720px);
+  overflow: hidden;
+}
+
+.archived-notes-panel__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.archived-notes-panel__header h2 {
+  margin: 0;
+}
+
+.archived-notes-panel__header .dialog-copy {
+  margin: 5px 0 0;
+}
+
+.archived-notes-list {
+  display: grid;
+  gap: 8px;
+  min-height: 0;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.archived-note-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-card);
+}
+
+.archived-note-card__copy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.archived-note-card__copy strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.archived-note-card__copy span,
+.archived-note-card__copy small {
+  color: var(--muted);
+  font-size: .74rem;
+}
+
 .notes-view-switch {
   display: inline-flex;
   padding: 3px;
@@ -3777,6 +3851,21 @@ dialog::backdrop {
 @media (max-width: 700px) {
   .workspace-top {
     align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .workspace-top__actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .archived-note-card {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+  }
+
+  .archived-note-card .secondary-button {
+    width: 100%;
   }
 
   .workspace-password-card {

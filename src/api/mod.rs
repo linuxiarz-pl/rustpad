@@ -453,6 +453,17 @@ pub struct NoteListItem {
 }
 
 #[derive(Debug, Serialize)]
+pub struct ArchivedNoteListItem {
+    slug: String,
+    title: String,
+    created_at: String,
+    updated_at: String,
+    deleted_at: String,
+    protected: bool,
+    created_by: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
 pub struct NoteInfo {
     workspace_slug: String,
     workspace_title: String,
@@ -786,6 +797,58 @@ pub async fn set_workspace_settings(
         can_set_password,
         true,
     )))
+}
+
+pub async fn archived_notes(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+    Path(workspace_slug): Path<String>,
+) -> Result<Json<Vec<ArchivedNoteListItem>>, ApiError> {
+    let workspace = db::find_workspace(&state.db, &workspace_slug)
+        .await?
+        .ok_or_else(ApiError::not_found_workspace)?;
+    if !can_manage_workspace_settings(&state, &headers, &workspace).await {
+        return Err(ApiError::forbidden(
+            "Only the workspace owner can view archived notes.",
+        ));
+    }
+    let notes = db::list_archived_notes(&state.db, workspace.id)
+        .await?
+        .into_iter()
+        .map(|note| ArchivedNoteListItem {
+            slug: note.slug,
+            title: note.title,
+            created_at: db::normalize_timestamp(&note.created_at),
+            updated_at: db::normalize_timestamp(&note.updated_at),
+            deleted_at: db::normalize_timestamp(&note.deleted_at),
+            protected: note.protected,
+            created_by: note.created_by,
+        })
+        .collect();
+    Ok(Json(notes))
+}
+
+pub async fn restore_archived_note(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+    Path((workspace_slug, note_slug)): Path<(String, String)>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let workspace = db::find_workspace(&state.db, &workspace_slug)
+        .await?
+        .ok_or_else(ApiError::not_found_workspace)?;
+    if !can_manage_workspace_settings(&state, &headers, &workspace).await {
+        return Err(ApiError::forbidden(
+            "Only the workspace owner can restore archived notes.",
+        ));
+    }
+    if !db::restore_archived_note(&state.db, workspace.id, &note_slug).await? {
+        return Err(ApiError::not_found_note());
+    }
+    Ok(Json(serde_json::json!({
+        "ok": true,
+        "slug": note_slug,
+        "url": format!("/w/{workspace_slug}/n/{note_slug}")
+    })))
 }
 
 pub async fn set_workspace_password(
