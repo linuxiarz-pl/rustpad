@@ -184,6 +184,10 @@ pub fn router(
             post(api::set_workspace_password),
         )
         .route(
+            "/api/workspaces/{workspace_slug}/settings",
+            post(api::set_workspace_settings),
+        )
+        .route(
             "/api/workspaces/{workspace_slug}/open",
             post(api::open_workspace),
         )

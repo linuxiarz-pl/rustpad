@@ -18,6 +18,7 @@ fn workspace(password_hash: Option<String>) -> Workspace {
         created_at: String::new(),
         updated_at: String::new(),
         is_private: 1,
+        archive_deleted_notes: 0,
         created_by_guest_id: None,
     }
 }

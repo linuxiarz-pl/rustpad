@@ -405,6 +405,11 @@ pub async fn delete_note(
             "This note is protected. Only its owner can delete it.",
         ));
     }
+    if workspace.archive_deleted_notes != 0 {
+        db::archive_note(&state.db, note.id).await?;
+        return Ok(Json(serde_json::json!({"ok": true, "archived": true})));
+    }
+
     for file in db::list_note_files(&state.db, note.id).await? {
         crate::storage::delete_url_file(&state.storage, "notes", note.id, &file.url)
             .await
@@ -417,7 +422,7 @@ pub async fn delete_note(
     )
     .await?;
     db::delete_note(&state.db, note.id).await?;
-    Ok(Json(serde_json::json!({"ok": true})))
+    Ok(Json(serde_json::json!({"ok": true, "archived": false})))
 }
 
 pub async fn note_files(

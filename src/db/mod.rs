@@ -52,6 +52,7 @@ pub struct Workspace {
     pub created_at: String,
     pub updated_at: String,
     pub is_private: i64,
+    pub archive_deleted_notes: i64,
     pub created_by_guest_id: Option<String>,
 }
 
@@ -179,6 +180,22 @@ pub async fn set_workspace_password(
     Ok(())
 }
 
+pub async fn set_workspace_archive_deleted_notes(
+    pool: &Database,
+    workspace_id: i64,
+    enabled: bool,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(queries::get(
+        pool.kind(),
+        queries::WORKSPACE_SET_ARCHIVE_DELETED_NOTES,
+    ))
+    .bind(enabled)
+    .bind(workspace_id)
+    .execute(pool.pool())
+    .await?;
+    Ok(())
+}
+
 pub fn verify_workspace_password(workspace: &Workspace, password: Option<&str>) -> bool {
     match (
         &workspace.password_hash,
@@ -241,7 +258,7 @@ pub async fn list_note_stats(
          (SELECT COUNT(*) FROM note_files f WHERE f.note_id = n.id) AS file_count, \
          (SELECT {file_size_sum} FROM note_files f WHERE f.note_id = n.id) AS file_size_bytes, \
          (SELECT COUNT(*) FROM note_revisions r WHERE r.note_id = n.id) AS revision_count \
-         FROM notes n WHERE n.workspace_id = {placeholder}"
+         FROM notes n WHERE n.workspace_id = {placeholder} AND n.deleted_at IS NULL"
     );
 
     let rows = sqlx::query(&query)
@@ -282,6 +299,30 @@ pub async fn find_note(
         .bind(slug)
         .fetch_optional(pool.pool())
         .await
+}
+
+pub async fn note_slug_exists_any(
+    pool: &Database,
+    workspace_id: i64,
+    slug: &str,
+) -> Result<bool, sqlx::Error> {
+    let count: i64 = sqlx::query_scalar(queries::get(
+        pool.kind(),
+        queries::NOTE_SLUG_EXISTS_ANY,
+    ))
+    .bind(workspace_id)
+    .bind(slug)
+    .fetch_one(pool.pool())
+    .await?;
+    Ok(count > 0)
+}
+
+pub async fn archive_note(pool: &Database, note_id: i64) -> Result<(), sqlx::Error> {
+    sqlx::query(queries::get(pool.kind(), queries::NOTE_ARCHIVE))
+        .bind(note_id)
+        .execute(pool.pool())
+        .await?;
+    Ok(())
 }
 
 pub async fn create_note(
@@ -665,6 +706,7 @@ impl<'r> sqlx::FromRow<'r, AnyRow> for Workspace {
             created_at: crate::row_decode::text(row, "created_at")?,
             updated_at: crate::row_decode::text(row, "updated_at")?,
             is_private: row.try_get("is_private")?,
+            archive_deleted_notes: row.try_get("archive_deleted_notes")?,
             created_by_guest_id: crate::row_decode::optional_text(row, "created_by_guest_id")?,
         })
     }

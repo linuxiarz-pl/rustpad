@@ -42,6 +42,15 @@
                     required><button class="secondary-button" type="submit">Set</button></div>
             <small id="workspace-password-error" class="form-message error" role="alert"></small>
         </form>
+        <form id="workspace-settings-form" class="workspace-settings-card" hidden>
+            <div class="workspace-settings-card__copy">
+                <strong>Deleted notes</strong>
+                <small>Workspace-wide setting. Archived notes disappear from the workspace but remain in the database with their history and files.</small>
+            </div>
+            <label class="workspace-archive-toggle"><input id="archive-deleted-notes" type="checkbox"> Archive deleted notes instead of permanently deleting them</label>
+            <button class="secondary-button" type="submit">Save</button>
+            <small id="workspace-settings-status" class="form-message" role="status"></small>
+        </form>
         <div class="notes-toolbar">
             <label class="list-search"><span class="sr-only">Search notes</span><input id="notes-search" type="search"
                     placeholder="Search notes…" autocomplete="off"></label>

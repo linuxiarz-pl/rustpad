@@ -177,6 +177,22 @@ async fn can_set_workspace_password(
     )
 }
 
+async fn can_manage_workspace_settings(
+    state: &SharedState,
+    headers: &HeaderMap,
+    workspace: &db::Workspace,
+) -> bool {
+    let account_owner = crate::auth::is_resource_owner(
+        state,
+        "workspace",
+        &workspace.slug,
+        user_session_token(headers),
+    )
+    .await
+    .unwrap_or(false);
+    account_owner || workspace_creator_is_requester(headers, workspace)
+}
+
 async fn has_write_permission(
     state: &SharedState,
     headers: &HeaderMap,
@@ -355,6 +371,11 @@ pub struct SetWorkspacePasswordRequest {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct SetWorkspaceSettingsRequest {
+    archive_deleted_notes: bool,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct RestoreRequest {
     #[serde(default)]
     password: Option<String>,
@@ -370,6 +391,8 @@ pub struct WorkspaceInfo {
     protected: bool,
     access_level: String,
     can_set_password: bool,
+    can_manage_settings: bool,
+    archive_deleted_notes: bool,
     created_at: String,
     updated_at: String,
 }
@@ -442,6 +465,7 @@ pub struct NoteInfo {
     public_page_unprotected: bool,
     public_page_enabled: bool,
     private: bool,
+    archive_deleted_notes: bool,
     created_at: String,
     updated_at: String,
     can_delete: bool,
@@ -714,10 +738,53 @@ pub async fn workspace_info(
     )
     .await?;
     let can_set_password = can_set_workspace_password(&state, &headers, &workspace).await;
+    let can_manage_settings = can_manage_workspace_settings(&state, &headers, &workspace).await;
     Ok(Json(workspace_info_from(
         &workspace,
         access_level,
         can_set_password,
+        can_manage_settings,
+    )))
+}
+
+pub async fn set_workspace_settings(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+    Path(workspace_slug): Path<String>,
+    Json(payload): Json<SetWorkspaceSettingsRequest>,
+) -> Result<Json<WorkspaceInfo>, ApiError> {
+    let workspace = db::find_workspace(&state.db, &workspace_slug)
+        .await?
+        .ok_or_else(ApiError::not_found_workspace)?;
+    if !can_manage_workspace_settings(&state, &headers, &workspace).await {
+        return Err(ApiError::forbidden(
+            "Only the workspace owner can change workspace settings.",
+        ));
+    }
+    db::set_workspace_archive_deleted_notes(
+        &state.db,
+        workspace.id,
+        payload.archive_deleted_notes,
+    )
+    .await?;
+    let workspace = db::find_workspace(&state.db, &workspace_slug)
+        .await?
+        .ok_or_else(ApiError::not_found_workspace)?;
+    let access_level = effective_header_access_level(
+        &state,
+        &headers,
+        "workspace",
+        &workspace.slug,
+        workspace.is_private,
+        workspace.password_hash.is_some(),
+    )
+    .await?;
+    let can_set_password = can_set_workspace_password(&state, &headers, &workspace).await;
+    Ok(Json(workspace_info_from(
+        &workspace,
+        access_level,
+        can_set_password,
+        true,
     )))
 }
 
@@ -875,8 +942,14 @@ pub async fn open_workspace(
     let notes = notes.into_iter().skip(start).take(per_page).collect();
 
     let can_set_password = can_set_workspace_password(&state, &headers, &workspace).await;
+    let can_manage_settings = can_manage_workspace_settings(&state, &headers, &workspace).await;
     Ok(Json(WorkspaceOpenResponse {
-        workspace: workspace_info_from(&workspace, access_level, can_set_password),
+        workspace: workspace_info_from(
+            &workspace,
+            access_level,
+            can_set_password,
+            can_manage_settings,
+        ),
         notes,
         pagination: ListPaginationMeta {
             page,
@@ -1159,6 +1232,7 @@ pub async fn note_info(
         public_page_unprotected: db::note_public_page_unprotected(&state.db, note.id).await?,
         public_page_enabled: db::note_public_page_enabled(&state.db, note.id).await?,
         private: workspace.is_private != 0,
+        archive_deleted_notes: workspace.archive_deleted_notes != 0,
         created_at: db::normalize_timestamp(&note.created_at),
         updated_at: db::normalize_timestamp(&note.updated_at),
         can_delete: can_delete_files,
@@ -1628,6 +1702,7 @@ fn workspace_info_from(
     workspace: &db::Workspace,
     access_level: AccessLevel,
     can_set_password: bool,
+    can_manage_settings: bool,
 ) -> WorkspaceInfo {
     WorkspaceInfo {
         slug: workspace.slug.clone(),
@@ -1635,6 +1710,8 @@ fn workspace_info_from(
         protected: workspace.password_hash.is_some(),
         access_level: access_level_name(access_level).into(),
         can_set_password,
+        can_manage_settings,
+        archive_deleted_notes: workspace.archive_deleted_notes != 0,
         created_at: db::normalize_timestamp(&workspace.created_at),
         updated_at: db::normalize_timestamp(&workspace.updated_at),
     }
@@ -1701,18 +1778,12 @@ async fn unique_note_slug(
     workspace_id: i64,
     base: &str,
 ) -> Result<String, ApiError> {
-    if db::find_note(&state.db, workspace_id, base)
-        .await?
-        .is_none()
-    {
+    if !db::note_slug_exists_any(&state.db, workspace_id, base).await? {
         return Ok(base.to_owned());
     }
     for _ in 0..8 {
         let candidate = format!("{base}-{}", db::random_suffix(6));
-        if db::find_note(&state.db, workspace_id, &candidate)
-            .await?
-            .is_none()
-        {
+        if !db::note_slug_exists_any(&state.db, workspace_id, &candidate).await? {
             return Ok(candidate);
         }
     }
