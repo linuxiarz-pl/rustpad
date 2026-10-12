@@ -31,6 +31,8 @@ const MODULES: &[&str] = &[
     "logger",
     "line-links",
     "markdown",
+    "mention-autocomplete",
+    "mention-navigation",
     "modal",
     "note-api",
     "note-editor",

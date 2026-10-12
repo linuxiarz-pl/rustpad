@@ -76,8 +76,6 @@ pub struct Note {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ArchivedNote {
-    #[serde(skip_serializing)]
-    pub id: i64,
     pub slug: String,
     pub title: String,
     pub created_at: String,
@@ -345,20 +343,20 @@ pub async fn list_archived_notes(
 ) -> Result<Vec<ArchivedNote>, sqlx::Error> {
     let query = match pool.kind() {
         DatabaseKind::Sqlite => {
-            r#"SELECT id, slug, title, created_at, updated_at, deleted_at, protected, created_by
+            r#"SELECT slug, title, created_at, updated_at, deleted_at, protected, created_by
                FROM notes
                WHERE workspace_id = ? AND deleted_at IS NOT NULL
                ORDER BY deleted_at DESC, id DESC"#
         }
         DatabaseKind::Postgres => {
-            r#"SELECT id, slug, title, created_at, updated_at, deleted_at,
+            r#"SELECT slug, title, created_at, updated_at, deleted_at,
                       CAST(CASE WHEN protected THEN 1 ELSE 0 END AS BIGINT) AS protected, created_by
                FROM notes
                WHERE workspace_id = $1 AND deleted_at IS NOT NULL
                ORDER BY deleted_at DESC, id DESC"#
         }
         DatabaseKind::MySql => {
-            r#"SELECT id, CAST(slug AS CHAR CHARACTER SET utf8mb4) AS slug,
+            r#"SELECT CAST(slug AS CHAR CHARACTER SET utf8mb4) AS slug,
                       CAST(title AS CHAR CHARACTER SET utf8mb4) AS title, created_at, updated_at, deleted_at,
                       CAST(CASE WHEN protected THEN 1 ELSE 0 END AS SIGNED) AS protected,
                       CAST(created_by AS CHAR CHARACTER SET utf8mb4) AS created_by
@@ -374,7 +372,6 @@ pub async fn list_archived_notes(
     rows.into_iter()
         .map(|row| {
             Ok(ArchivedNote {
-                id: row.try_get("id")?,
                 slug: crate::row_decode::text(&row, "slug")?,
                 title: crate::row_decode::text(&row, "title")?,
                 created_at: crate::row_decode::text(&row, "created_at")?,

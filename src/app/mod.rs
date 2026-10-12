@@ -125,6 +125,7 @@ pub fn router(
             "/api/auth/resources/privacy",
             post(auth::set_resource_privacy),
         )
+        .route("/api/auth/resources/mentions", get(auth::resource_mentions))
         .route(
             "/api/auth/resources/sharing",
             get(auth::resource_sharing)
@@ -261,7 +262,6 @@ pub fn router(
         .with_state(state)
 }
 
-
 async fn language_catalog() -> Response {
     let mut response = Json(crate::i18n::metadata()).into_response();
     response.headers_mut().insert(
@@ -375,7 +375,10 @@ fn is_file_path(path: &str) -> bool {
 }
 
 fn is_asset_path(path: &str) -> bool {
-    path == "/assets" || path.starts_with("/assets/") || path == "/lang" || path.starts_with("/lang/")
+    path == "/assets"
+        || path.starts_with("/assets/")
+        || path == "/lang"
+        || path.starts_with("/lang/")
 }
 
 fn is_icon_path(path: &str) -> bool {
