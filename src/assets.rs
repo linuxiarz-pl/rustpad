@@ -20,6 +20,7 @@ const MODULES: &[&str] = &[
     "collaboration",
     "collaboration-session",
     "connection-state",
+    "dom-reconcile",
     "editor-format",
     "emoji-data",
     "emoji-groups",
