@@ -277,7 +277,9 @@ export function startNoteEditor(adapter) {
     setMarkdownMentions([]);
     mentionAutocomplete.setUsers([]);
     mentionNavigator.setUsers([]);
-    if (!accountSession) { render(); return; }
+    // Session validation can finish before loadNoteInfo(); avoid a premature
+    // request (and a second request when note info becomes available).
+    if (!accountSession || !info) { render(); return; }
     try {
       const params = new URLSearchParams({ kind: adapter.access.kind, slug: adapter.access.key });
       const response = await api(`/api/auth/resources/mentions?${params}`);
