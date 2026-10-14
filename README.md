@@ -371,3 +371,13 @@ python3 tests/random_data.py \
 ```
 
 `--notes-in-workspaces` is applied to every workspace. The example creates 10,000 standalone notes and another 10,000 notes inside 10 workspaces. Wikipedia mode never falls back to generated content. Use `--wikipedia-images`, `--wikipedia-attempts`, `--workers`, `--source-pool-size`, `--scheme https`, `--base-url`, or `--dry-run` as needed. The login value may be a local account e-mail or an LDAP/AD username.
+
+### HTTP response compression
+
+Rustpad optionally supports Brotli and gzip for HTTP responses. Add to `.env` (or the YAML config):
+
+```dotenv
+HTTP_COMPRESSION=true
+```
+
+Defaults to `false`. When enabled, the server selects Brotli or gzip supported by the browser via `Accept-Encoding`, and sends ordinary responses otherwise. This does **not** compress live WebSocket messages. When a reverse proxy already applies HTTP compression, avoid double configuration where possible.

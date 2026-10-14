@@ -4099,6 +4099,16 @@ dialog::backdrop {
   line-height: inherit;
 }
 
+.markdown-body .task-list-item--cancelled>.list-item-content {
+  text-decoration: line-through;
+  color: var(--text-subtle);
+}
+
+.markdown-body .task-list-item--cancelled>.task-checkbox {
+  cursor: not-allowed;
+  opacity: .6;
+}
+
 .markdown-body .task-list-item>ul,
 .markdown-body .task-list-item>ol {
   min-width: 0;

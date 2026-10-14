@@ -863,6 +863,7 @@ async fn handle_socket(
     access_refresh.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     access_refresh.tick().await;
     let (mut sender, mut receiver) = socket.split();
+    let mut last_broadcast_access_check = Instant::now() - Duration::from_secs(2);
     if send_split(
         &mut sender,
         &ServerMessage::Diagnostics {
@@ -1053,17 +1054,23 @@ async fn handle_socket(
                     }
                     continue;
                 }
-                let (read_allowed, _) = current_resource_access(
-                    &state,
-                    "workspace",
-                    &workspace_slug,
-                    &external_tokens,
-                    session_token.as_deref(),
-                    password_ok,
-                ).await;
-                if !read_allowed {
-                    let _=send_split(&mut sender,&ServerMessage::Error{message:"Access expired or revoked".into()}).await;
-                    break;
+                // Broadcasts can arrive hundreds of times a second per connection.
+                // Keep access checks off the per-message hot path; the separate
+                // access_refresh ticker also enforces revocation while idle.
+                if last_broadcast_access_check.elapsed() >= Duration::from_secs(1) {
+                    let (read_allowed, _) = current_resource_access(
+                        &state,
+                        "workspace",
+                        &workspace_slug,
+                        &external_tokens,
+                        session_token.as_deref(),
+                        password_ok,
+                    ).await;
+                    if !read_allowed {
+                        let _=send_split(&mut sender,&ServerMessage::Error{message:"Access expired or revoked".into()}).await;
+                        break;
+                    }
+                    last_broadcast_access_check = Instant::now();
                 }
                 match update {
                     Ok(RoomEvent::Document(update))=>if send_split(&mut sender,&ServerMessage::Document{base_revision_id:update.base_revision_id,revision_id:update.revision_id,updated_at:update.updated_at,author:update.author,client_id:update.client_id,update_id:update.update_id,operation:update.operation,owner_replacements:update.owner_replacements}).await.is_err(){break;},

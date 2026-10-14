@@ -59,6 +59,7 @@ pub struct Config {
     pub guest_upload_max_size_bytes: usize,
     pub asset_version: String,
     pub asset_cache_max_age_seconds: u64,
+    pub http_compression: bool,
     pub file_cache_max_age_seconds: u64,
     pub files_public_url: Option<String>,
     pub smtp: Option<crate::state::SmtpConfig>,
@@ -174,6 +175,7 @@ impl Config {
                 guest_upload_max_size_mb,
             )?,
             asset_version: env!("CARGO_PKG_VERSION").to_owned(),
+            http_compression: values.bool("HTTP_COMPRESSION", false)?,
             asset_cache_max_age_seconds: values
                 .nonnegative_u64("ASSET_CACHE_MAX_AGE_SECONDS", 600)?,
             file_cache_max_age_seconds: values
