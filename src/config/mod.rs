@@ -174,7 +174,7 @@ impl Config {
                 "GUEST_UPLOAD_MAX_SIZE_MB",
                 guest_upload_max_size_mb,
             )?,
-            asset_version: env!("CARGO_PKG_VERSION").to_owned(),
+            asset_version: format!("{}-ui3", env!("CARGO_PKG_VERSION")),
             http_compression: values.bool("HTTP_COMPRESSION", false)?,
             asset_cache_max_age_seconds: values
                 .nonnegative_u64("ASSET_CACHE_MAX_AGE_SECONDS", 600)?,
@@ -241,10 +241,7 @@ fn multipart_body_limit_bytes(
     file_limit.saturating_add(1024 * 1024)
 }
 
-fn megabytes_to_bytes(
-    name: &str,
-    megabytes: u64,
-) -> Result<usize, Box<dyn std::error::Error>> {
+fn megabytes_to_bytes(name: &str, megabytes: u64) -> Result<usize, Box<dyn std::error::Error>> {
     let bytes = megabytes
         .checked_mul(1024 * 1024)
         .ok_or_else(|| format!("{name} is too large"))?;

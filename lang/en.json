@@ -938,6 +938,9 @@
     "workspace.noteDeletedTitle": "Note deleted",
     "workspace.noteName.placeholder": "Note name",
     "workspace.noteProtect": "Protect this note from deletion",
+    "workspace.noteProtection.explain": "When enabled, collaborators can edit but cannot delete or archive the note or remove its files. The note creator or workspace owner can still do so. This does not require a password.",
+    "workspace.noteProtection.archiveEnabled": "Archiving is enabled: authorized deletion moves the note, its history and files to Archived notes. The workspace owner can restore it.",
+    "workspace.noteProtection.archiveDisabled": "Archiving is disabled: authorized deletion permanently removes the note and its files. Enable archiving in Workspace settings if recovery is important.",
     "workspace.notes.copy": "Select a note or create a new one.",
     "workspace.notesView": "Notes view",
     "workspace.pagination": "Notes pagination",
@@ -1013,6 +1016,8 @@
     "files.less": "Less",
     "files.noMatchesHelp": "Try a different file name or type.",
     "files.link": "Link",
-    "files.markdown": "Markdown"
+    "files.markdown": "Markdown",
+    "home.account.loading": "Checking your account...",
+    "home.account.retry": "Reload page"
   }
 }

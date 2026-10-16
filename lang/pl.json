@@ -938,6 +938,9 @@
     "workspace.noteDeletedTitle": "Notatka usunięta",
     "workspace.noteName.placeholder": "Nazwa notatki",
     "workspace.noteProtect": "Chroń tę notatkę przed usunięciem",
+    "workspace.noteProtection.explain": "Po włączeniu współedytujący mogą edytować notatkę, ale nie mogą jej usuwać ani archiwizować, ani usuwać załączników. Nadal może to zrobić twórca notatki lub właściciel workspace. To nie jest ochrona hasłem.",
+    "workspace.noteProtection.archiveEnabled": "Archiwizacja włączona: dozwolone usunięcie przenosi notatkę, jej historię i pliki do archiwum. Właściciel workspace może ją przywrócić.",
+    "workspace.noteProtection.archiveDisabled": "Archiwizacja wyłączona: dozwolone usunięcie trwale usuwa notatkę i jej pliki. Włącz archiwizację w ustawieniach workspace, jeśli przywracanie jest ważne.",
     "workspace.notes.copy": "Wybierz notatkę albo utwórz nową.",
     "workspace.notesView": "Widok notatek",
     "workspace.pagination": "Paginacja notatek",
@@ -1013,6 +1016,8 @@
     "files.less": "Mniej",
     "files.noMatchesHelp": "Spróbuj innej nazwy pliku lub typu.",
     "files.link": "Link",
-    "files.markdown": "Markdown"
+    "files.markdown": "Markdown",
+    "home.account.loading": "Sprawdzanie konta...",
+    "home.account.retry": "Odśwież stronę"
   }
 }
