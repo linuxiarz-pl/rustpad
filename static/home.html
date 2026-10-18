@@ -253,8 +253,6 @@
     </form>
   </dialog>
   <script>
-    // If initial account scripts/network never finish, offer a local retry rather
-    // than leaving the footer placeholder indefinitely (without blocking home).
     setTimeout(() => {
       const slot = document.getElementById("footer-account-slot");
       if (slot?.dataset.state !== "loading") return;
@@ -262,7 +260,7 @@
       slot.setAttribute("aria-busy", "false");
       const retry = document.getElementById("footer-account-retry");
       if (retry) retry.hidden = false;
-    }, 15000);
+    }, 10000);
   </script>
   <div id="toast" class="toast-region" aria-live="polite" aria-label="Notifications" aria-relevant="additions removals">
   </div>

@@ -4,9 +4,6 @@
  * See LICENSE.md for terms.
  */
 
-// Preserve existing nodes. Remove stale entries first: otherwise deleting a
-// user near the start of a 1000-person list would move every following node.
-// `desired` must contain each node at most once.
 export function reconcileChildren(container, desired) {
   const retained = new Set(desired);
   for (const node of [...container.childNodes]) {

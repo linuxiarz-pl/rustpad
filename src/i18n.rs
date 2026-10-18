@@ -1,6 +1,10 @@
 /*
  * Copyright (C) 2026 Mateusz Gruszczyński @linuxiarz.pl
  * Source-Available Code / Dual-Licensed.
+ *
+ * Free for non-commercial and evaluation use under terms of BSL/GPLv3.
+ * Commercial or production use requires a valid paid license.
+ * See LICENSE file in repository root for details.
  */
 
 use std::sync::OnceLock;
@@ -129,7 +133,10 @@ mod tests {
     #[test]
     fn metadata_has_unique_codes() {
         let metadata = metadata();
-        let mut codes = metadata.iter().map(|item| item.code.as_str()).collect::<Vec<_>>();
+        let mut codes = metadata
+            .iter()
+            .map(|item| item.code.as_str())
+            .collect::<Vec<_>>();
         let len = codes.len();
         codes.sort_unstable();
         codes.dedup();

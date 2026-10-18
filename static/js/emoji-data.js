@@ -7,7 +7,5 @@
  * See LICENSE file in repository root for details.
  */
 
-// Generated from Unicode Emoji 17.0 emoji-test.txt.
-// Native glyphs use the platform emoji font (Apple style on Apple devices).
 export { EMOJI_GROUPS } from "@rustpad/emoji-groups";
 export { EMOJI_SHORTCODES } from "@rustpad/emoji-shortcodes";
