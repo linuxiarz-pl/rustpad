@@ -4,4 +4,4 @@
 services:
   app:
     ports:
-      - "${RUSTPAD_FILES_PORT:-3001}:${FILES_PORT:-3001}"
+      - "${RUSTPAD_FILES_PORT:-${FILES_PORT:-3001}}:${FILES_PORT:-3001}"
