@@ -38,6 +38,7 @@ fn classifies_other_routes_as_application() {
     for path in [
         "/",
         "/api/auth/me",
+        "/api/auth/session",
         "/static/missing.css",
         "/files/legacy/image.png",
         "/unknown",
@@ -163,6 +164,7 @@ async fn file_listener_never_exposes_application_routes() {
     for path in [
         "/",
         "/api/auth/me",
+        "/api/auth/session",
         "/assets/css/styles.css",
         "/f",
         "/robots.txt",

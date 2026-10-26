@@ -107,6 +107,7 @@ pub fn router(
             post(auth::resend_confirmation),
         )
         .route("/api/auth/me", get(auth::me))
+        .route("/api/auth/session", get(auth::session))
         .route("/api/auth/profile", post(auth::update_profile))
         .route(
             "/api/auth/account/delete",

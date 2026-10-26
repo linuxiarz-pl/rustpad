@@ -8,11 +8,7 @@
  */
 
 use super::*;
-use crate::{
-    database::Database,
-    state::AppState,
-    storage::Storage,
-};
+use crate::{database::Database, state::AppState, storage::Storage};
 use std::sync::Arc;
 
 async fn logout_test_state() -> SharedState {
@@ -85,12 +81,8 @@ async fn logout_only_revokes_current_browser_session_and_password_access() {
         .unwrap();
     }
 
-    let access_cookie = crate::security::resource_cookie(
-        "pad",
-        "current-pad",
-        &current_access_token,
-        7,
-    );
+    let access_cookie =
+        crate::security::resource_cookie("pad", "current-pad", &current_access_token, 7);
     let access_cookie_name = access_cookie
         .to_str()
         .unwrap()
@@ -129,20 +121,18 @@ async fn logout_only_revokes_current_browser_session_and_password_access() {
             .fetch_one(state.db.pool())
             .await
             .unwrap();
-    let current_access_count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM resource_access_tokens WHERE token_hash = ?",
-    )
-    .bind(hash_token(&current_access_token))
-    .fetch_one(state.db.pool())
-    .await
-    .unwrap();
-    let other_access_count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM resource_access_tokens WHERE token_hash = ?",
-    )
-    .bind(hash_token(&other_access_token))
-    .fetch_one(state.db.pool())
-    .await
-    .unwrap();
+    let current_access_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM resource_access_tokens WHERE token_hash = ?")
+            .bind(hash_token(&current_access_token))
+            .fetch_one(state.db.pool())
+            .await
+            .unwrap();
+    let other_access_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM resource_access_tokens WHERE token_hash = ?")
+            .bind(hash_token(&other_access_token))
+            .fetch_one(state.db.pool())
+            .await
+            .unwrap();
     let user_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE id = 1")
         .fetch_one(state.db.pool())
         .await
@@ -160,11 +150,159 @@ async fn logout_only_revokes_current_browser_session_and_password_access() {
         .iter()
         .map(|value| value.to_str().unwrap())
         .collect::<Vec<_>>();
-    assert!(set_cookies.iter().any(|value| {
-        value.starts_with(&format!("{}=;", crate::security::SESSION_COOKIE))
-    }));
-    assert!(set_cookies.iter().any(|value| {
-        value.starts_with(&format!("{access_cookie_name}=;"))
-    }));
-    assert!(!set_cookies.iter().any(|value| value.starts_with(share_cookie_name)));
+    assert!(
+        set_cookies
+            .iter()
+            .any(|value| { value.starts_with(&format!("{}=;", crate::security::SESSION_COOKIE)) })
+    );
+    assert!(
+        set_cookies
+            .iter()
+            .any(|value| { value.starts_with(&format!("{access_cookie_name}=;")) })
+    );
+    assert!(
+        !set_cookies
+            .iter()
+            .any(|value| value.starts_with(share_cookie_name))
+    );
+}
+
+fn account_cookie_headers(token: &str) -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        header::COOKIE,
+        axum::http::HeaderValue::from_str(&format!("{}={token}", crate::security::SESSION_COOKIE))
+            .unwrap(),
+    );
+    headers
+}
+
+async fn auth_response_body(response: Response) -> serde_json::Value {
+    let bytes = axum::body::to_bytes(response.into_body(), 64 * 1024)
+        .await
+        .unwrap();
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+#[tokio::test]
+async fn anonymous_session_status_is_ok_without_creating_a_cookie() {
+    let state = logout_test_state().await;
+    let response = session(State(state.clone()), HeaderMap::new())
+        .await
+        .unwrap_or_else(|error| panic!("session failed: {}", error.message));
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    assert!(!response.headers().contains_key(header::SET_COOKIE));
+    assert_eq!(
+        auth_response_body(response).await,
+        serde_json::json!({"authenticated": false, "session": null})
+    );
+
+    // The older `/api/auth/me` contract remains protected.
+    let error = me(State(state), HeaderMap::new()).await.err().unwrap();
+    assert_eq!(error.status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn valid_session_status_returns_profile_and_refreshes_cookie() {
+    let state = logout_test_state().await;
+    sqlx::query(
+        "INSERT INTO users (nickname, nickname_key, email, email_key, password_hash) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind("Session Test")
+    .bind("session test")
+    .bind("session@example.test")
+    .bind("session@example.test")
+    .bind("password-hash")
+    .execute(state.db.pool())
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO user_sessions (token, user_id, expires_at) VALUES (?, 1, ?)")
+        .bind("valid-session")
+        .bind((Utc::now() + Duration::days(7)).to_rfc3339())
+        .execute(state.db.pool())
+        .await
+        .unwrap();
+
+    let headers = account_cookie_headers("valid-session");
+    let response = session(State(state.clone()), headers.clone())
+        .await
+        .unwrap_or_else(|error| panic!("session failed: {}", error.message));
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    assert!(
+        response.headers()[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .starts_with("__Host-rustpad_session=valid-session;")
+    );
+    let body = auth_response_body(response).await;
+    assert_eq!(body["authenticated"], true);
+    assert_eq!(body["session"]["nickname"], "Session Test");
+    assert_eq!(body["session"]["email"], "session@example.test");
+    assert!(body["session"].get("token").is_none());
+
+    let me_response = me(State(state), headers)
+        .await
+        .unwrap_or_else(|error| panic!("me failed: {}", error.message));
+    assert_eq!(me_response.status(), StatusCode::OK);
+    let body = auth_response_body(me_response).await;
+    assert_eq!(body["nickname"], "Session Test");
+    assert!(body.get("authenticated").is_none());
+}
+
+#[tokio::test]
+async fn missing_or_expired_session_returns_guest_and_clears_stale_cookie() {
+    let state = logout_test_state().await;
+    sqlx::query(
+        "INSERT INTO users (nickname, nickname_key, email, email_key, password_hash) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind("Expired Test")
+    .bind("expired test")
+    .bind("expired@example.test")
+    .bind("expired@example.test")
+    .bind("password-hash")
+    .execute(state.db.pool())
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO user_sessions (token, user_id, expires_at) VALUES (?, 1, ?)")
+        .bind("expired-session")
+        .bind((Utc::now() - Duration::days(1)).to_rfc3339())
+        .execute(state.db.pool())
+        .await
+        .unwrap();
+
+    for token in ["expired-session", "unknown-session"] {
+        let response = session(State(state.clone()), account_cookie_headers(token))
+            .await
+            .unwrap_or_else(|error| panic!("session failed: {}", error.message));
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        assert!(
+            response.headers()[header::SET_COOKIE]
+                .to_str()
+                .unwrap()
+                .starts_with("__Host-rustpad_session=;")
+        );
+        assert_eq!(
+            auth_response_body(response).await,
+            serde_json::json!({"authenticated": false, "session": null})
+        );
+    }
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM user_sessions")
+        .fetch_one(state.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+}
+
+#[tokio::test]
+async fn session_check_propagates_database_errors_instead_of_reporting_guest() {
+    let state = logout_test_state().await;
+    state.db.pool().close().await;
+    let error = session(State(state), account_cookie_headers("valid-session"))
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(error.status, StatusCode::INTERNAL_SERVER_ERROR);
 }

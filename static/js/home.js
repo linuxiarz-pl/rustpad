@@ -618,6 +618,12 @@ if (identityDialog) {
     })
     .catch(error => {
       console.warn("Could not validate the saved session", error);
-      if (accountStateRevision === lookupRevision) renderAccount(null);
+      if (accountStateRevision !== lookupRevision) return;
+      if (accountSlot) {
+        accountSlot.dataset.state = "error";
+        accountSlot.setAttribute("aria-busy", "false");
+      }
+      const retry = document.querySelector("#footer-account-retry");
+      if (retry) retry.hidden = false;
     });
 }
