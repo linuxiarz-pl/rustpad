@@ -119,3 +119,163 @@ fn application_policy_preserves_handler_headers() {
     );
     assert!(headers.contains_key("permissions-policy"));
 }
+
+async fn test_state() -> crate::state::SharedState {
+    use crate::{database::Database, state::AppState, storage::Storage};
+    use std::{path::PathBuf, sync::Arc};
+
+    let db = Database::connect("sqlite::memory:", 1).await.unwrap();
+    crate::run_migrations(&db).await.unwrap();
+    Arc::new(AppState::new(
+        db,
+        "test".to_owned(),
+        Storage::Local {
+            root: PathBuf::from("/tmp/rustpad-router-tests"),
+        },
+        20 * 1024 * 1024,
+        false,
+        5 * 1024 * 1024,
+        300,
+        None,
+        None,
+        false,
+        false,
+        false,
+        "warn".to_owned(),
+        7,
+        3,
+        3,
+        None,
+    ))
+}
+
+#[tokio::test]
+async fn file_listener_never_exposes_application_routes() {
+    use super::files_router;
+    use axum::{
+        Router,
+        body::{Body, to_bytes},
+        http::{Method, Request, StatusCode},
+    };
+    use tower::ServiceExt;
+
+    let app: Router = files_router(test_state().await);
+    for path in [
+        "/",
+        "/api/auth/me",
+        "/assets/css/styles.css",
+        "/f",
+        "/robots.txt",
+        "/ws/demo/demo",
+    ] {
+        let response = app
+            .clone()
+            .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+        assert!(response.headers().get("content-type").is_none(), "{path}");
+        assert!(
+            to_bytes(response.into_body(), 256)
+                .await
+                .unwrap()
+                .is_empty(),
+            "{path}"
+        );
+    }
+
+    for path in ["/health"] {
+        for method in [Method::GET, Method::HEAD] {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(method.clone())
+                        .uri(path)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{method} {path}");
+            let bytes = to_bytes(response.into_body(), 256).await.unwrap();
+            if method == Method::GET {
+                assert_eq!(bytes.as_ref(), b"ok", "{path}");
+            } else {
+                assert!(bytes.is_empty(), "{path}");
+            }
+        }
+    }
+
+    for method in [Method::GET, Method::HEAD] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(method.clone())
+                    .uri("/f/missing/photo.png")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method}");
+    }
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/f/missing/photo.png")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+}
+
+#[tokio::test]
+async fn application_file_routes_follow_the_selected_mode() {
+    use super::router;
+    use axum::{
+        body::Body,
+        http::{Request, StatusCode, header},
+    };
+    use tower::ServiceExt;
+
+    let state = test_state().await;
+    for (serve_files, expected_content_type) in [(false, "text/html"), (true, "application/json")] {
+        let app = router(
+            state.clone(),
+            "static",
+            22 * 1024 * 1024,
+            600,
+            false,
+            serve_files,
+        );
+        for path in ["/", "/health"] {
+            let response = app
+                .clone()
+                .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+        }
+        let file = app
+            .oneshot(
+                Request::builder()
+                    .uri("/f/missing/photo.png")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(file.status(), StatusCode::NOT_FOUND);
+        assert!(
+            file.headers()[header::CONTENT_TYPE]
+                .to_str()
+                .unwrap()
+                .starts_with(expected_content_type)
+        );
+    }
+}

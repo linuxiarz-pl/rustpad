@@ -12,6 +12,7 @@ use std::{collections::HashMap, env, path::Path};
 const KNOWN_CONFIG_KEYS: &[&str] = &[
     "APP_HOST",
     "APP_PORT",
+    "FILES_PORT",
     "DATABASE_URL",
     "DATABASE_MAX_CONNECTIONS",
     "STATIC_DIR",

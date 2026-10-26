@@ -4489,10 +4489,8 @@ dialog::backdrop {
   width: min(100%, 270px);
   pointer-events: none;
   opacity: 1;
-  transition: opacity .18s ease, visibility .18s;
 }
 
-.home-footer__loading-action,
 .home-footer__loading-line {
   display: block;
   height: 13px;
@@ -4503,17 +4501,18 @@ dialog::backdrop {
   animation: home-account-wait 1.4s ease-in-out infinite;
 }
 
-.home-footer__loading-action {
-  flex: 0 0 82px;
-  height: 34px;
-  border-radius: 8px;
+.home-footer__loading-line--short {
+  flex: 0 0 64px;
   animation-delay: .15s;
+}
+
+.home-footer__account-slot:not([data-state=ready])>.home-footer__account {
+  display: none;
 }
 
 .home-footer__account-slot[data-state=error] .home-footer__account-pending,
 .home-footer__account-slot[data-state=ready] .home-footer__account-pending {
-  opacity: 0;
-  visibility: hidden;
+  display: none;
 }
 
 .home-footer__account-slot[data-state=ready]>.home-footer__account:not([hidden]) {
@@ -4547,13 +4546,8 @@ dialog::backdrop {
 @media(prefers-reduced-motion:reduce) {
 
   .home-footer__account-slot[data-state=ready]>.home-footer__account:not([hidden]),
-  .home-footer__loading-action,
   .home-footer__loading-line {
     animation: none;
-  }
-
-  .home-footer__account-pending {
-    transition: none;
   }
 }
 

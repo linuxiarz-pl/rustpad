@@ -1,0 +1,7 @@
+# Optional: publish the attachment-only listener for a reverse proxy outside
+# the Docker network. Use only with FILES_PUBLIC_URL configured.
+# docker compose -f docker-compose.yml -f docker-compose.files.yml up -d --build
+services:
+  app:
+    ports:
+      - "${RUSTPAD_FILES_PORT:-3001}:${FILES_PORT:-3001}"

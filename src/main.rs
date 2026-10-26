@@ -30,7 +30,7 @@ use std::{net::SocketAddr, path::PathBuf, sync::Arc};
 use config::Config;
 use database::{Database, DatabaseKind};
 use state::AppState;
-use tokio::net::TcpListener;
+use tokio::{net::TcpListener, sync::watch};
 use tracing::{info, warn};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -59,6 +59,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     info!(
         host = %config.host,
         port = config.port,
+        files_port = ?config.files_port,
         database_kind = %database_kind_label(&config.database_url),
         database_max_connections = config.database_max_connections,
         static_dir = %config.static_dir,
@@ -170,21 +171,50 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     let app = app::router(
-        state,
+        state.clone(),
         &config.static_dir,
         config.upload_body_limit_bytes(),
         config.asset_cache_max_age_seconds,
         config.http_compression,
+        config.files_port.is_none(),
     );
     let address = SocketAddr::new(config.host, config.port);
     let listener = TcpListener::bind(address).await?;
+    let files_listener = if let Some(port) = config.files_port {
+        let files_address = SocketAddr::new(config.host, port);
+        let listener = TcpListener::bind(files_address).await?;
+        info!(%files_address, "attachment-only listener ready");
+        Some(listener)
+    } else {
+        None
+    };
+
+    let (shutdown_tx, shutdown_rx) = watch::channel(false);
+    tokio::spawn(async move {
+        shutdown_signal().await;
+        let _ = shutdown_tx.send(true);
+    });
 
     info!(%address, "RustPad is running");
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+    let app_server =
+        axum::serve(listener, app).with_graceful_shutdown(wait_for_shutdown(shutdown_rx.clone()));
+    if let Some(files_listener) = files_listener {
+        let files_server = axum::serve(files_listener, app::files_router(state))
+            .with_graceful_shutdown(wait_for_shutdown(shutdown_rx));
+        tokio::try_join!(async { app_server.await }, async { files_server.await })?;
+    } else {
+        app_server.await?;
+    }
     info!("RustPad stopped cleanly");
     Ok(())
+}
+
+async fn wait_for_shutdown(mut receiver: watch::Receiver<bool>) {
+    loop {
+        if *receiver.borrow_and_update() || receiver.changed().await.is_err() {
+            break;
+        }
+    }
 }
 
 fn print_startup_credential() {

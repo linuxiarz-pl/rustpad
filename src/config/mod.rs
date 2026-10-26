@@ -49,6 +49,7 @@ impl AuthorizationType {
 pub struct Config {
     pub host: IpAddr,
     pub port: u16,
+    pub files_port: Option<u16>,
     pub database_url: String,
     pub database_max_connections: u32,
     pub static_dir: String,
@@ -91,6 +92,11 @@ impl Config {
         let files_dir = values.get("FILES_DIR", "data/files");
         let files_public_url =
             crate::file_urls::normalize_public_base(values.optional("FILES_PUBLIC_URL"))?;
+        let files_port = if files_public_url.is_some() {
+            Some(parse_files_port(&values.get("FILES_PORT", "3001"), port)?)
+        } else {
+            None
+        };
 
         let storage = match values
             .get("STORAGE_DRIVER", "local")
@@ -163,6 +169,7 @@ impl Config {
         let config = Self {
             host,
             port,
+            files_port,
             database_url: values.get("DATABASE_URL", "sqlite:///data/db/rustpad.db?mode=rwc"),
             database_max_connections,
             static_dir: values.get("STATIC_DIR", "static"),
@@ -226,6 +233,19 @@ impl Config {
             self.guest_upload_max_size_bytes,
         )
     }
+}
+
+fn parse_files_port(raw: &str, application_port: u16) -> Result<u16, Box<dyn std::error::Error>> {
+    let files_port: u16 = raw
+        .parse()
+        .map_err(|_| "FILES_PORT must be an integer between 1 and 65535")?;
+    if files_port == 0 {
+        return Err("FILES_PORT must be between 1 and 65535".into());
+    }
+    if files_port == application_port {
+        return Err("FILES_PORT must differ from APP_PORT when FILES_PUBLIC_URL is set".into());
+    }
+    Ok(files_port)
 }
 
 fn multipart_body_limit_bytes(

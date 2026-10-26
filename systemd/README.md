@@ -8,3 +8,10 @@
 6. Run `systemctl daemon-reload && systemctl enable --now rustpad`.
 
 Environment variables and an optional `.env` file override the YAML values. This allows secrets to be supplied by the service manager without editing the main configuration file.
+
+To serve attachments from a separate domain, set `files_public_url` in `rustpad.yaml`.
+The attachment-only listener uses `files_port: 3001` by default (same `app.host`).
+Point the file subdomain's reverse proxy at that port; no path-based access
+restrictions are needed. `/health` (and `/healthz`) returns `ok` on the file listener
+for health monitoring. Without `files_public_url`, files use `app.port` and
+no separate listener starts.

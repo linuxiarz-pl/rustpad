@@ -9,8 +9,11 @@ database:
 
 static_dir: /opt/rustpad/static
 files_dir: /var/lib/rustpad/files
-# Optional; bare domains are normalized to HTTPS. Serve or proxy /f/* there.
+# Optional: when set, a second listener serves only /f/* attachments.
+# The separate file listener defaults to port 3001 (and shares app.host).
+# When unset, files stay on app.port and files_port is ignored.
 # files_public_url: files.note.example.org
+# files_port: 3001
 storage_driver: local
 upload_max_size_mb: 20
 guest_upload_enabled: false
