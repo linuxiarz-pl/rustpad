@@ -458,6 +458,7 @@
     "editor.insertEmoji": "Insert emoji",
     "editor.italic": "Italic",
     "editor.keyboardShortcuts": "Keyboard shortcuts",
+    "editor.keepAspectRatio": "Keep proportions",
     "editor.layout.auto": "Auto",
     "editor.layout.center": "Center",
     "editor.layout.left": "Left",

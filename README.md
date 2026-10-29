@@ -2,6 +2,14 @@
 
 RustPad is a collaborative Markdown editor with standalone notes and workspaces.
 
+## Release 0.2.97 — proportional image resize and stable PDF pagination
+
+- Image resize controls keep the source image proportions by default. Editing width automatically updates height and editing height updates width.
+- The image toolbar adds a **Keep proportions** checkbox; disabling it allows independent width/height edits and free two-axis drag resizing.
+- Drag resizing now uses the image's natural aspect ratio when available instead of preserving an accidentally distorted stored size.
+- PDF pagination renders movable text blocks as atomic print fragments, eliminating Chromium's thin "ghost" text artifact when headings, paragraphs, blockquotes, or definition entries move to the next page.
+- Oversized text blocks still fall back to normal page splitting so long content is never clipped or forced off-page.
+
 ## Release 0.2.96 — PDF layout, inline rename and PDF tags
 
 - Pressing Enter while renaming a note title no longer bubbles to the header copy-link shortcut.
