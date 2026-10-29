@@ -316,20 +316,18 @@
                         <option value="screen-4-3">4:3 — Presentation</option>
                     </select></label>
                 <label><span>Margins</span><select class="app-select-input" id="pdf-page-margin">
+                        <option value="0">None (0 mm)</option>
                         <option value="8">Narrow (8 mm)</option>
                         <option value="12" selected>Normal (12 mm)</option>
                         <option value="20">Wide (20 mm)</option>
                     </select></label>
             </div>
             <div class="pdf-export-options">
+                <label class="public-task-toggle pdf-export-dark-toggle"><input id="pdf-dark-mode" type="checkbox"
+                        checked> <span data-i18n="editor.darkPdf">Dark PDF</span></label>
                 <label class="public-task-toggle pdf-export-title-toggle"><input id="pdf-include-title" type="checkbox">
                     Include document title</label>
-                <label class="public-task-toggle pdf-export-color-toggle"><input id="pdf-preserve-colors"
-                        type="checkbox"> <span data-i18n="editor.preservePdfColors">Preserve colors and
-                        backgrounds</span></label>
             </div>
-            <p class="pdf-export-color-help" data-i18n="editor.pdfColorHelp">Keeps syntax highlighting, alerts, quotes,
-                highlights, table headers, and other colors in the PDF.</p>
             <p class="pdf-export-help">The browser print dialog will open. Choose Save as PDF.</p>
             <div class="dialog-actions"><button class="secondary-button" value="cancel" type="button"
                     data-pdf-cancel>Cancel</button><button id="generate-pdf" class="primary-button"

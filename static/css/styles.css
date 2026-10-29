@@ -9186,7 +9186,7 @@ dialog::backdrop {
 
 .pdf-export-fields {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(150px, .62fr);
+  grid-template-columns: 1fr;
   gap: 12px;
 }
 
@@ -9209,20 +9209,15 @@ dialog::backdrop {
   gap: 9px;
 }
 
-.pdf-export-color-toggle,
+.pdf-export-dark-toggle,
 .pdf-export-title-toggle {
   width: fit-content;
 }
 
-.pdf-export-color-help,
 .pdf-export-help {
   color: var(--muted);
   font-size: .78rem;
   line-height: 1.45;
-}
-
-.pdf-export-color-help {
-  margin: -6px 0 0 24px;
 }
 
 #pdf-export-dialog .dialog-actions .primary-button {
