@@ -193,6 +193,25 @@ async fn can_manage_workspace_settings(
     account_owner || workspace_creator_is_requester(headers, workspace)
 }
 
+async fn has_explicit_write_permission(
+    state: &SharedState,
+    headers: &HeaderMap,
+    kind: &str,
+    slug: &str,
+    supplied_access_token: Option<&str>,
+) -> Result<bool, ApiError> {
+    Ok(request_access_level(
+        state,
+        headers,
+        kind,
+        slug,
+        supplied_access_token,
+        bearer_token(headers),
+    )
+    .await?
+        >= AccessLevel::Write)
+}
+
 async fn has_write_permission(
     state: &SharedState,
     headers: &HeaderMap,
@@ -364,6 +383,21 @@ pub struct CreateNoteRequest {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct RenameRequest {
+    name: String,
+    #[serde(default)]
+    password: Option<String>,
+    #[serde(default)]
+    access_token: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RenameResponse {
+    title: String,
+    updated_at: String,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct SetWorkspacePasswordRequest {
     password: String,
     #[serde(default)]
@@ -439,6 +473,7 @@ fn normalize_list_per_page(value: usize) -> usize {
 pub struct NoteListItem {
     slug: String,
     title: String,
+    can_rename: bool,
     created_at: String,
     updated_at: String,
     url: String,
@@ -469,6 +504,7 @@ pub struct NoteInfo {
     workspace_title: String,
     slug: String,
     title: String,
+    can_rename: bool,
     protected: bool,
     access_level: String,
     note_protected: bool,
@@ -695,14 +731,8 @@ pub async fn create_workspace(
     } else {
         None
     };
-    let workspace = db::create_workspace(
-        &state.db,
-        &slug,
-        title,
-        password,
-        created_by_guest_id,
-    )
-    .await?;
+    let workspace =
+        db::create_workspace(&state.db, &slug, title, password, created_by_guest_id).await?;
     if let Some(user) = account_user {
         sqlx::query(queries::get(
             state.db.kind(),
@@ -772,12 +802,8 @@ pub async fn set_workspace_settings(
             "Only the workspace owner can change workspace settings.",
         ));
     }
-    db::set_workspace_archive_deleted_notes(
-        &state.db,
-        workspace.id,
-        payload.archive_deleted_notes,
-    )
-    .await?;
+    db::set_workspace_archive_deleted_notes(&state.db, workspace.id, payload.archive_deleted_notes)
+        .await?;
     let workspace = db::find_workspace(&state.db, &workspace_slug)
         .await?
         .ok_or_else(ApiError::not_found_workspace)?;
@@ -870,8 +896,7 @@ pub async fn set_workspace_password(
             "Only the workspace owner can set its password.",
         ));
     }
-    let except_client_id =
-        crate::websocket::clean_collaboration_client_id(payload.client_id);
+    let except_client_id = crate::websocket::clean_collaboration_client_id(payload.client_id);
     let password = validate_password(Some(payload.password.as_str()))?
         .ok_or_else(|| ApiError::bad_request("Password is required."))?;
     db::set_workspace_password(&state.db, &workspace_slug, password).await?;
@@ -902,6 +927,21 @@ pub async fn open_workspace(
         &headers,
     )
     .await?;
+    let password_write_access =
+        db::verify_workspace_password(&workspace, payload.password.as_deref());
+    let explicit_write_access = has_explicit_write_permission(
+        &state,
+        &headers,
+        "workspace",
+        &workspace.slug,
+        resource_request_token(
+            &headers,
+            "workspace",
+            &workspace_slug,
+            payload.access_token.as_deref(),
+        ),
+    )
+    .await?;
     let mut access_level = effective_header_access_level(
         &state,
         &headers,
@@ -911,7 +951,7 @@ pub async fn open_workspace(
         workspace.password_hash.is_some(),
     )
     .await?;
-    if db::verify_workspace_password(&workspace, payload.password.as_deref()) {
+    if password_write_access {
         access_level = AccessLevel::Write;
     }
     let workspace_account_owner = crate::auth::is_resource_owner(
@@ -981,6 +1021,10 @@ pub async fn open_workspace(
                 url: format!("/w/{}/n/{}", workspace.slug, note.slug),
                 slug: note.slug,
                 title: note.title,
+                can_rename: workspace_owner
+                    || note_owner
+                    || password_write_access
+                    || explicit_write_access,
                 created_at: db::normalize_timestamp(&note.created_at),
                 updated_at: db::normalize_timestamp(&note.updated_at),
                 protected: note.protected,
@@ -1118,6 +1162,7 @@ pub async fn create_note(
             url: format!("/w/{workspace_slug}/n/{slug}"),
             slug: note.slug,
             title: note.title,
+            can_rename: true,
             created_at: db::normalize_timestamp(&note.created_at),
             updated_at: db::normalize_timestamp(&note.updated_at),
             protected: note.protected,
@@ -1130,6 +1175,59 @@ pub async fn create_note(
             revision_count: 0,
         }),
     ))
+}
+
+pub async fn rename_note(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+    Path((workspace_slug, note_slug)): Path<(String, String)>,
+    Json(payload): Json<RenameRequest>,
+) -> Result<Json<RenameResponse>, ApiError> {
+    let (workspace, note) = authorized_note(
+        &state,
+        &workspace_slug,
+        &note_slug,
+        payload.password.as_deref(),
+        resource_request_token(
+            &headers,
+            "workspace",
+            &workspace_slug,
+            payload.access_token.as_deref(),
+        ),
+        bearer_token(&headers),
+        &headers,
+    )
+    .await?;
+    let requester_is_owner = requester_owns_note(&state, &headers, &workspace, &note).await?;
+    let password_write_access =
+        db::verify_workspace_password(&workspace, payload.password.as_deref());
+    let explicit_write_access = has_explicit_write_permission(
+        &state,
+        &headers,
+        "workspace",
+        &workspace_slug,
+        resource_request_token(
+            &headers,
+            "workspace",
+            &workspace_slug,
+            payload.access_token.as_deref(),
+        ),
+    )
+    .await?;
+    if !requester_is_owner && !password_write_access && !explicit_write_access {
+        return Err(ApiError::forbidden(
+            "Only the note owner or a user with write permission can rename it.",
+        ));
+    }
+    let title = validate_name(&payload.name, "Note name")?;
+    db::rename_note(&state.db, note.id, workspace.id, title).await?;
+    let updated = db::find_note(&state.db, workspace.id, &note_slug)
+        .await?
+        .ok_or_else(ApiError::not_found_note)?;
+    Ok(Json(RenameResponse {
+        title: updated.title,
+        updated_at: db::normalize_timestamp(&updated.updated_at),
+    }))
 }
 
 fn clean_editor_color(value: Option<&str>) -> Result<Option<String>, ApiError> {
@@ -1263,6 +1361,8 @@ pub async fn note_info(
     let password_write_access =
         has_password_write_access(&state, &headers, "workspace", &workspace_slug).await?;
     let requester_is_owner = workspace_owner || workspace_guest_owner || note_owner;
+    let explicit_rename_access =
+        has_explicit_write_permission(&state, &headers, "workspace", &workspace_slug, None).await?;
     let can_manage_authorship = can_manage_resource_settings(
         workspace_owner || workspace_guest_owner,
         note_owner,
@@ -1288,6 +1388,7 @@ pub async fn note_info(
         workspace_title: workspace.title,
         slug: note.slug,
         title: note.title,
+        can_rename: requester_is_owner || explicit_rename_access,
         protected: workspace.password_hash.is_some(),
         access_level: access_level_name(access_level).into(),
         note_protected: note.protected,

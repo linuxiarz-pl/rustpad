@@ -35,6 +35,7 @@ pub struct CreatePadResponse {
 pub struct PadInfo {
     slug: String,
     title: String,
+    can_rename: bool,
     protected: bool,
     access_level: String,
     allow_public_task_updates: bool,
@@ -139,6 +140,8 @@ pub async fn pad_info(
             .unwrap_or(false);
     let guest_owner = pad_creator_is_requester(&headers, &pad);
     let password_write_access = has_password_write_access(&state, &headers, "pad", &slug).await?;
+    let explicit_rename_access =
+        has_explicit_write_permission(&state, &headers, "pad", &slug, None).await?;
     let can_manage_authorship =
         can_manage_resource_settings(account_owner, guest_owner, password_write_access);
     let upload_max_size_bytes = resource_upload_limit(&state, &headers, "pad", &slug).await?;
@@ -155,6 +158,7 @@ pub async fn pad_info(
     Ok(Json(PadInfo {
         slug: pad.slug,
         title: pad.title,
+        can_rename: guest_owner || explicit_rename_access,
         protected: pad.password_hash.is_some(),
         access_level: access_level_name(access_level).into(),
         allow_public_task_updates: db::pad_public_task_updates(&state.db, pad.id).await?,
@@ -190,6 +194,47 @@ pub async fn pad_info(
     }))
 }
 
+pub async fn rename_pad(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+    Path(slug): Path<String>,
+    Json(payload): Json<RenameRequest>,
+) -> Result<Json<RenameResponse>, ApiError> {
+    let pad = authorized_pad(
+        &state,
+        &slug,
+        payload.password.as_deref(),
+        resource_request_token(&headers, "pad", &slug, payload.access_token.as_deref()),
+        bearer_token(&headers),
+        &headers,
+    )
+    .await?;
+    let guest_owner = pad_creator_is_requester(&headers, &pad);
+    let password_write_access = db::verify_pad_password(&pad, payload.password.as_deref());
+    let explicit_write_access = has_explicit_write_permission(
+        &state,
+        &headers,
+        "pad",
+        &slug,
+        resource_request_token(&headers, "pad", &slug, payload.access_token.as_deref()),
+    )
+    .await?;
+    if !guest_owner && !password_write_access && !explicit_write_access {
+        return Err(ApiError::forbidden(
+            "Only the note owner or a user with write permission can rename it.",
+        ));
+    }
+    let title = validate_name(&payload.name, "Note name")?;
+    db::rename_pad(&state.db, pad.id, title).await?;
+    let updated = db::find_pad(&state.db, &slug)
+        .await?
+        .ok_or_else(ApiError::not_found_note)?;
+    Ok(Json(RenameResponse {
+        title: updated.title,
+        updated_at: db::normalize_timestamp(&updated.updated_at),
+    }))
+}
+
 pub async fn set_pad_password(
     State(state): State<SharedState>,
     headers: HeaderMap,
@@ -202,15 +247,17 @@ pub async fn set_pad_password(
     if pad.password_hash.is_some() {
         return Err(ApiError::bad_request("This note already has a password."));
     }
-    let account_owner = crate::auth::is_resource_owner(
-        &state, "pad", &slug, user_session_token(&headers),
-    ).await.unwrap_or(false);
+    let account_owner =
+        crate::auth::is_resource_owner(&state, "pad", &slug, user_session_token(&headers))
+            .await
+            .unwrap_or(false);
     let guest_owner = pad_creator_is_requester(&headers, &pad);
     if !can_set_resource_password(pad.password_hash.is_some(), account_owner, guest_owner) {
-        return Err(ApiError::forbidden("Only the note owner can set its password."));
+        return Err(ApiError::forbidden(
+            "Only the note owner can set its password.",
+        ));
     }
-    let except_client_id =
-        crate::websocket::clean_collaboration_client_id(payload.client_id);
+    let except_client_id = crate::websocket::clean_collaboration_client_id(payload.client_id);
     let password = validate_password(Some(payload.password.as_str()))?
         .ok_or_else(|| ApiError::bad_request("Password is required."))?;
     db::set_pad_password(&state.db, &slug, password).await?;

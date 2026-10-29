@@ -161,6 +161,7 @@ pub fn router(
         .route("/api/public/{token}/tasks", post(api::update_public_task))
         .route("/api/pads", post(api::create_pad))
         .route("/api/pads/{slug}", get(api::pad_info))
+        .route("/api/pads/{slug}/rename", post(api::rename_pad))
         .route("/api/pads/{slug}/history", post(api::pad_history))
         .route(
             "/api/pads/{slug}/editor-color",
@@ -210,6 +211,10 @@ pub fn router(
         .route(
             "/api/workspaces/{workspace_slug}/notes/{note_slug}",
             get(api::note_info).delete(api::delete_note),
+        )
+        .route(
+            "/api/workspaces/{workspace_slug}/notes/{note_slug}/rename",
+            post(api::rename_note),
         )
         .route(
             "/api/workspaces/{workspace_slug}/notes/{note_slug}/editor-color",
@@ -287,10 +292,9 @@ pub fn files_router(state: SharedState) -> Router {
 
 async fn language_catalog() -> Response {
     let mut response = Json(crate::i18n::metadata()).into_response();
-    response.headers_mut().insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=300"),
-    );
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
     response
 }
 
@@ -307,10 +311,9 @@ async fn language_bundle(Path(code): Path<String>) -> Response {
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/json; charset=utf-8"),
     );
-    response.headers_mut().insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=86400"),
-    );
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
     response
 }
 

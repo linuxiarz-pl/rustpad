@@ -442,6 +442,36 @@ pub async fn create_note(
         .ok_or(sqlx::Error::RowNotFound)
 }
 
+pub async fn rename_note(
+    pool: &Database,
+    note_id: i64,
+    workspace_id: i64,
+    title: &str,
+) -> Result<(), sqlx::Error> {
+    let (note_query, workspace_query) = match pool.kind() {
+        DatabaseKind::Postgres => (
+            "UPDATE notes SET title = $1, updated_at = (CURRENT_TIMESTAMP::text) WHERE id = $2",
+            "UPDATE workspaces SET updated_at = (CURRENT_TIMESTAMP::text) WHERE id = $1",
+        ),
+        DatabaseKind::Sqlite | DatabaseKind::MySql => (
+            "UPDATE notes SET title = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            "UPDATE workspaces SET updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        ),
+    };
+    let mut tx = pool.pool().begin().await?;
+    sqlx::query(note_query)
+        .bind(title)
+        .bind(note_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(workspace_query)
+        .bind(workspace_id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 pub async fn save_revision(
     pool: &Database,
     note_id: i64,
@@ -648,6 +678,25 @@ pub async fn create_pad(
         .bind(slug)
         .fetch_one(pool.pool())
         .await
+}
+
+pub async fn rename_pad(
+    pool: &Database,
+    pad_id: i64,
+    title: &str,
+) -> Result<(), sqlx::Error> {
+    let query = match pool.kind() {
+        DatabaseKind::Postgres =>
+            "UPDATE pads SET title = $1, updated_at = (CURRENT_TIMESTAMP::text) WHERE id = $2",
+        DatabaseKind::Sqlite | DatabaseKind::MySql =>
+            "UPDATE pads SET title = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+    };
+    sqlx::query(query)
+        .bind(title)
+        .bind(pad_id)
+        .execute(pool.pool())
+        .await?;
+    Ok(())
 }
 
 pub async fn set_pad_password(

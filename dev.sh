@@ -13,8 +13,7 @@ export UPLOAD_MAX_SIZE_MB="${UPLOAD_MAX_SIZE_MB:-20}"
 export STATIC_DIR="${STATIC_DIR:-$(pwd)/static}"
 export RUST_LOG="${RUST_LOG:-rustpad=debug,tower_http=info}"
 
-# Generate a new asset version on each run to prevent stale HTML and JavaScript.
-export ASSET_VERSION="${ASSET_VERSION:-dev-$(date +%s)}"
+# Asset URLs are cache-busted by a build-time content hash.
 
 update_browser_libs() {
   local python_bin=""

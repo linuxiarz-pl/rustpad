@@ -181,7 +181,9 @@ impl Config {
                 "GUEST_UPLOAD_MAX_SIZE_MB",
                 guest_upload_max_size_mb,
             )?,
-            asset_version: format!("{}", env!("CARGO_PKG_VERSION")),
+            asset_version: option_env!("RUSTPAD_ASSET_VERSION")
+                .unwrap_or(env!("CARGO_PKG_VERSION"))
+                .to_string(),
             http_compression: values.bool("HTTP_COMPRESSION", false)?,
             asset_cache_max_age_seconds: values
                 .nonnegative_u64("ASSET_CACHE_MAX_AGE_SECONDS", 600)?,

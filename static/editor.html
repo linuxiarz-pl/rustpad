@@ -127,9 +127,18 @@
                                 data-format="definition">Definition</button><button type="button"
                                 data-format="highlight">Highlight</button><button type="button"
                                 data-format="subscript">Subscript</button><button type="button"
-                                data-format="superscript">Superscript</button><button type="button"
-                                data-format="page-break" title="Page break (PDF) · Ctrl/Cmd+Enter">Page break
-                                (PDF)</button></div>
+                                data-format="superscript">Superscript</button>
+                            <div class="markdown-more-separator" role="separator" aria-hidden="true"></div>
+                            <button type="button" data-format="page-break" data-i18n="editor.pageBreak"
+                                data-i18n-title="editor.pageBreakShortcut"
+                                title="Page break (PDF) · Ctrl/Cmd+Enter">Page break (PDF)</button><button type="button"
+                                data-format="pdf-header" data-i18n="editor.pdfHeaderTag">PDF header</button><button
+                                type="button" data-format="pdf-footer" data-i18n="editor.pdfFooterTag">PDF
+                                footer</button><button type="button" data-format="pdf-align-top"
+                                data-i18n="editor.pdfAlignTopTag">PDF align top</button><button type="button"
+                                data-format="pdf-align-center" data-i18n="editor.pdfAlignCenterTag">PDF align
+                                center</button>
+                        </div>
                     </details>
                 </div>
                 <button id="mobile-upload-button" class="mobile-upload-button" type="button" title="Upload a file"><span
@@ -321,6 +330,11 @@
                         <option value="12" selected>Normal (12 mm)</option>
                         <option value="20">Wide (20 mm)</option>
                     </select></label>
+                <label><span data-i18n="editor.verticalContent">Vertical content</span><select class="app-select-input"
+                        id="pdf-vertical-align">
+                        <option value="top" selected data-i18n="editor.verticalTop">Top</option>
+                        <option value="center" data-i18n="editor.verticalCenterSingle">Centered (single page)</option>
+                    </select></label>
             </div>
             <div class="pdf-export-options">
                 <label class="public-task-toggle pdf-export-dark-toggle"><input id="pdf-dark-mode" type="checkbox"
@@ -328,7 +342,10 @@
                 <label class="public-task-toggle pdf-export-title-toggle"><input id="pdf-include-title" type="checkbox">
                     Include document title</label>
             </div>
-            <p class="pdf-export-help">The browser print dialog will open. Choose Save as PDF.</p>
+            <p class="pdf-export-help"><span data-i18n="editor.pdfTagsHelp">PDF tags: [PDF_PAGEBREAK] starts a new page.
+                    [PDF_HEADER] and [PDF_FOOTER] move the next block to the document header/footer. [PDF_ALIGN_TOP] and
+                    [PDF_ALIGN_CENTER] override vertical alignment.</span> <span data-i18n="editor.pdfPrintHelp">The
+                    browser print dialog will open. Choose Save as PDF.</span></p>
             <div class="dialog-actions"><button class="secondary-button" value="cancel" type="button"
                     data-pdf-cancel>Cancel</button><button id="generate-pdf" class="primary-button"
                     type="submit">Generate PDF</button></div>
