@@ -129,6 +129,7 @@ pub struct AppState {
 }
 
 impl AppState {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         db: Database,
         asset_version: String,
@@ -183,14 +184,13 @@ impl AppState {
         let mut limits = self.rate_limits.lock().await;
         if !limits.contains_key(&key) && limits.len() >= MAX_RATE_LIMIT_ENTRIES {
             limits.retain(|_, entry| now.duration_since(entry.started_at) < entry.window);
-            if limits.len() >= MAX_RATE_LIMIT_ENTRIES {
-                if let Some(oldest_key) = limits
+            if limits.len() >= MAX_RATE_LIMIT_ENTRIES
+                && let Some(oldest_key) = limits
                     .iter()
                     .min_by_key(|(_, entry)| entry.started_at)
                     .map(|(key, _)| key.clone())
-                {
-                    limits.remove(&oldest_key);
-                }
+            {
+                limits.remove(&oldest_key);
             }
         }
         let entry = limits.entry(key).or_insert(RateLimitEntry {
@@ -283,11 +283,7 @@ impl AppState {
     pub async fn pad_channel(&self, slug: &str) -> broadcast::Sender<RoomEvent> {
         self.channel_for_key(Self::pad_room_key(slug)).await
     }
-    pub async fn notify_pad_password_required(
-        &self,
-        slug: &str,
-        except_client_id: Option<String>,
-    ) {
+    pub async fn notify_pad_password_required(&self, slug: &str, except_client_id: Option<String>) {
         let key = Self::pad_room_key(slug);
         let sender = self.channels.read().await.get(&key).cloned();
         if let Some(sender) = sender {

@@ -86,10 +86,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .database_url
         .strip_prefix("sqlite://")
         .and_then(|v| v.split('?').next())
+        && let Some(parent) = std::path::Path::new(path).parent()
     {
-        if let Some(parent) = std::path::Path::new(path).parent() {
-            std::fs::create_dir_all(parent)?;
-        }
+        std::fs::create_dir_all(parent)?;
     }
     info!("connecting to database");
     let db = Database::connect(&config.database_url, config.database_max_connections).await?;

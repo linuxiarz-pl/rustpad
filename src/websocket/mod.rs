@@ -594,6 +594,7 @@ pub async fn upgrade(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn handle_socket(
     mut socket: WebSocket,
     state: SharedState,

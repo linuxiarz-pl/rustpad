@@ -118,6 +118,7 @@ async fn share_session_redirect(
     response
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_editor_page(
     state: &SharedState,
     entrypoint: &str,

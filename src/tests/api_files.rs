@@ -72,9 +72,18 @@ fn video_alias_is_still_attached() {
 #[test]
 fn byte_ranges_support_video_seeking() {
     assert_eq!(parse_byte_range("bytes=0-99", 1_000), Ok(Some((0, 100))));
-    assert_eq!(parse_byte_range("bytes=500-", 1_000), Ok(Some((500, 1_000))));
-    assert_eq!(parse_byte_range("bytes=-100", 1_000), Ok(Some((900, 1_000))));
-    assert_eq!(parse_byte_range("bytes=900-2000", 1_000), Ok(Some((900, 1_000))));
+    assert_eq!(
+        parse_byte_range("bytes=500-", 1_000),
+        Ok(Some((500, 1_000)))
+    );
+    assert_eq!(
+        parse_byte_range("bytes=-100", 1_000),
+        Ok(Some((900, 1_000)))
+    );
+    assert_eq!(
+        parse_byte_range("bytes=900-2000", 1_000),
+        Ok(Some((900, 1_000)))
+    );
     assert_eq!(parse_byte_range("bytes=1000-", 1_000), Err(()));
     assert_eq!(parse_byte_range("bytes=0-1,4-5", 1_000), Err(()));
 }

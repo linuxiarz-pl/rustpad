@@ -317,14 +317,11 @@ pub async fn note_slug_exists_any(
     workspace_id: i64,
     slug: &str,
 ) -> Result<bool, sqlx::Error> {
-    let count: i64 = sqlx::query_scalar(queries::get(
-        pool.kind(),
-        queries::NOTE_SLUG_EXISTS_ANY,
-    ))
-    .bind(workspace_id)
-    .bind(slug)
-    .fetch_one(pool.pool())
-    .await?;
+    let count: i64 = sqlx::query_scalar(queries::get(pool.kind(), queries::NOTE_SLUG_EXISTS_ANY))
+        .bind(workspace_id)
+        .bind(slug)
+        .fetch_one(pool.pool())
+        .await?;
     Ok(count > 0)
 }
 
@@ -507,6 +504,7 @@ pub async fn save_revision(
     Ok((revision_id, updated_at))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn save_collaborative_revision(
     pool: &Database,
     note_id: i64,
@@ -680,16 +678,14 @@ pub async fn create_pad(
         .await
 }
 
-pub async fn rename_pad(
-    pool: &Database,
-    pad_id: i64,
-    title: &str,
-) -> Result<(), sqlx::Error> {
+pub async fn rename_pad(pool: &Database, pad_id: i64, title: &str) -> Result<(), sqlx::Error> {
     let query = match pool.kind() {
-        DatabaseKind::Postgres =>
-            "UPDATE pads SET title = $1, updated_at = (CURRENT_TIMESTAMP::text) WHERE id = $2",
-        DatabaseKind::Sqlite | DatabaseKind::MySql =>
-            "UPDATE pads SET title = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        DatabaseKind::Postgres => {
+            "UPDATE pads SET title = $1, updated_at = (CURRENT_TIMESTAMP::text) WHERE id = $2"
+        }
+        DatabaseKind::Sqlite | DatabaseKind::MySql => {
+            "UPDATE pads SET title = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
+        }
     };
     sqlx::query(query)
         .bind(title)

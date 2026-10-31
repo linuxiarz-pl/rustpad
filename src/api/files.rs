@@ -101,10 +101,8 @@ pub async fn upload_pad_file(
         key = crate::storage::object_key("pads", pad.id, &file_token, &stored);
     }
     let stored_url = crate::file_urls::stored_file_path(&file_token, &stored);
-    let public_url = crate::file_urls::public_file_url(
-        state.files_public_url.as_deref(),
-        &stored_url,
-    );
+    let public_url =
+        crate::file_urls::public_file_url(state.files_public_url.as_deref(), &stored_url);
     let mime = mime_guess::from_path(&stored)
         .first_or_octet_stream()
         .to_string();
@@ -123,7 +121,9 @@ pub async fn upload_pad_file(
         bytes.len() as i64,
     )
     .await?;
-    Ok(Json(serde_json::json!({"name": stored, "url": public_url, "mime_type": mime})))
+    Ok(Json(
+        serde_json::json!({"name": stored, "url": public_url, "mime_type": mime}),
+    ))
 }
 
 pub(super) fn content_references_file(content: &str, filename: &str, url: &str) -> bool {
@@ -134,9 +134,7 @@ pub(super) fn content_references_file(content: &str, filename: &str, url: &str) 
         let mut remaining = content;
         while let Some(index) = remaining.find(marker) {
             let after = &remaining[index + marker.len()..];
-            let end = after
-                .find(|character| character == ',' || character == ']')
-                .unwrap_or(after.len());
+            let end = after.find([',', ']']).unwrap_or(after.len());
             if after[..end].trim() == filename {
                 return true;
             }
@@ -202,10 +200,7 @@ pub async fn pad_files(
             };
         }
         file.created_at = db::normalize_timestamp(&file.created_at);
-        file.url = crate::file_urls::public_file_url(
-            state.files_public_url.as_deref(),
-            &file.url,
-        );
+        file.url = crate::file_urls::public_file_url(state.files_public_url.as_deref(), &file.url);
     }
     Ok(Json(files))
 }
@@ -225,14 +220,10 @@ pub async fn delete_pad_file(
         &headers,
     )
     .await?;
-    let account_owner = crate::auth::is_resource_owner(
-        &state,
-        "pad",
-        &pad.slug,
-        bearer_token(&headers),
-    )
-    .await
-    .unwrap_or(false);
+    let account_owner =
+        crate::auth::is_resource_owner(&state, "pad", &pad.slug, bearer_token(&headers))
+            .await
+            .unwrap_or(false);
     let guest_owner = pad_creator_is_requester(&headers, &pad);
     let password_write_access =
         has_password_write_access(&state, &headers, "pad", &pad.slug).await?;
@@ -296,7 +287,12 @@ pub async fn upload_note_file(
         &workspace_slug,
         &note_slug,
         password.as_deref(),
-        resource_request_token(&headers, "workspace", &workspace_slug, access_token.as_deref()),
+        resource_request_token(
+            &headers,
+            "workspace",
+            &workspace_slug,
+            access_token.as_deref(),
+        ),
         bearer_token(&headers),
         &headers,
     )
@@ -312,7 +308,12 @@ pub async fn upload_note_file(
             &headers,
             "workspace",
             &workspace_slug,
-            resource_request_token(&headers, "workspace", &workspace_slug, access_token.as_deref()),
+            resource_request_token(
+                &headers,
+                "workspace",
+                &workspace_slug,
+                access_token.as_deref(),
+            ),
             bearer_token(&headers),
         )
         .await?
@@ -342,10 +343,8 @@ pub async fn upload_note_file(
         key = crate::storage::object_key("notes", note.id, &file_token, &stored);
     }
     let stored_url = crate::file_urls::stored_file_path(&file_token, &stored);
-    let public_url = crate::file_urls::public_file_url(
-        state.files_public_url.as_deref(),
-        &stored_url,
-    );
+    let public_url =
+        crate::file_urls::public_file_url(state.files_public_url.as_deref(), &stored_url);
     let mime = mime_guess::from_path(&stored)
         .first_or_octet_stream()
         .to_string();
@@ -364,7 +363,9 @@ pub async fn upload_note_file(
         bytes.len() as i64,
     )
     .await?;
-    Ok(Json(serde_json::json!({"name": stored, "url": public_url, "mime_type": mime})))
+    Ok(Json(
+        serde_json::json!({"name": stored, "url": public_url, "mime_type": mime}),
+    ))
 }
 
 pub async fn delete_note(
@@ -378,7 +379,12 @@ pub async fn delete_note(
         &workspace_slug,
         &note_slug,
         payload.password.as_deref(),
-        resource_request_token(&headers, "workspace", &workspace_slug, payload.access_token.as_deref()),
+        resource_request_token(
+            &headers,
+            "workspace",
+            &workspace_slug,
+            payload.access_token.as_deref(),
+        ),
         bearer_token(&headers),
         &headers,
     )
@@ -394,7 +400,12 @@ pub async fn delete_note(
             &headers,
             "workspace",
             &workspace_slug,
-            resource_request_token(&headers, "workspace", &workspace_slug, payload.access_token.as_deref()),
+            resource_request_token(
+                &headers,
+                "workspace",
+                &workspace_slug,
+                payload.access_token.as_deref(),
+            ),
             bearer_token(&headers),
         )
         .await?
@@ -415,12 +426,8 @@ pub async fn delete_note(
             .await
             .map_err(|_| ApiError::internal("Failed to delete note files"))?;
     }
-    db::delete_resource_editor_state(
-        &state.db,
-        "note",
-        &format!("{workspace_slug}/{note_slug}"),
-    )
-    .await?;
+    db::delete_resource_editor_state(&state.db, "note", &format!("{workspace_slug}/{note_slug}"))
+        .await?;
     db::delete_note(&state.db, note.id).await?;
     Ok(Json(serde_json::json!({"ok": true, "archived": false})))
 }
@@ -436,7 +443,12 @@ pub async fn note_files(
         &workspace_slug,
         &note_slug,
         payload.password.as_deref(),
-        resource_request_token(&headers, "workspace", &workspace_slug, payload.access_token.as_deref()),
+        resource_request_token(
+            &headers,
+            "workspace",
+            &workspace_slug,
+            payload.access_token.as_deref(),
+        ),
         bearer_token(&headers),
         &headers,
     )
@@ -459,10 +471,7 @@ pub async fn note_files(
             };
         }
         file.created_at = db::normalize_timestamp(&file.created_at);
-        file.url = crate::file_urls::public_file_url(
-            state.files_public_url.as_deref(),
-            &file.url,
-        );
+        file.url = crate::file_urls::public_file_url(state.files_public_url.as_deref(), &file.url);
     }
     Ok(Json(files))
 }
@@ -478,7 +487,12 @@ pub async fn delete_note_file(
         &workspace_slug,
         &note_slug,
         payload.password.as_deref(),
-        resource_request_token(&headers, "workspace", &workspace_slug, payload.access_token.as_deref()),
+        resource_request_token(
+            &headers,
+            "workspace",
+            &workspace_slug,
+            payload.access_token.as_deref(),
+        ),
         bearer_token(&headers),
         &headers,
     )
@@ -627,10 +641,9 @@ async fn serve_token_file(
         HeaderValue::from_str(&format!("{disposition}; filename=\"{safe}\""))
             .expect("sanitized attachment filename"),
     );
-    response.headers_mut().insert(
-        header::ACCEPT_RANGES,
-        HeaderValue::from_static("bytes"),
-    );
+    response
+        .headers_mut()
+        .insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     response.headers_mut().insert(
         header::CONTENT_LENGTH,
         HeaderValue::from_str(&body_len.to_string()).expect("valid content length"),
@@ -669,10 +682,9 @@ fn range_not_satisfiable(total_len: usize) -> Response {
         header::CONTENT_RANGE,
         HeaderValue::from_str(&format!("bytes */{total_len}")).expect("valid content range"),
     );
-    response.headers_mut().insert(
-        header::ACCEPT_RANGES,
-        HeaderValue::from_static("bytes"),
-    );
+    response
+        .headers_mut()
+        .insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     response
 }
 

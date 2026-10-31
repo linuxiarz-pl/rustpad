@@ -447,10 +447,10 @@ impl<'r> sqlx::FromRow<'r, AnyRow> for PostgresPublishedPageRow {
 pub async fn pad_public_page_disabled(pool: &Database, pad_id: i64) -> Result<bool, sqlx::Error> {
     let query = queries::get(pool.kind(), queries::PAD_PUBLIC_PAGE_DISABLED);
     if pool.kind() == DatabaseKind::Postgres {
-        return Ok(sqlx::query_scalar::<_, bool>(query)
+        return sqlx::query_scalar::<_, bool>(query)
             .bind(pad_id)
             .fetch_one(pool.pool())
-            .await?);
+            .await;
     }
     Ok(sqlx::query_scalar::<_, i64>(query)
         .bind(pad_id)
@@ -462,10 +462,10 @@ pub async fn pad_public_page_disabled(pool: &Database, pad_id: i64) -> Result<bo
 pub async fn note_public_page_disabled(pool: &Database, note_id: i64) -> Result<bool, sqlx::Error> {
     let query = queries::get(pool.kind(), queries::NOTE_PUBLIC_PAGE_DISABLED);
     if pool.kind() == DatabaseKind::Postgres {
-        return Ok(sqlx::query_scalar::<_, bool>(query)
+        return sqlx::query_scalar::<_, bool>(query)
             .bind(note_id)
             .fetch_one(pool.pool())
-            .await?);
+            .await;
     }
     Ok(sqlx::query_scalar::<_, i64>(query)
         .bind(note_id)

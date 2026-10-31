@@ -219,11 +219,10 @@ impl Config {
         if self.static_dir.trim().is_empty() || self.files_dir.trim().is_empty() {
             return Err("STATIC_DIR and FILES_DIR cannot be empty".into());
         }
-        if let Some(smtp) = &self.smtp {
-            if !(smtp.public_url.starts_with("http://") || smtp.public_url.starts_with("https://"))
-            {
-                return Err("PUBLIC_URL must start with http:// or https://".into());
-            }
+        if let Some(smtp) = &self.smtp
+            && !(smtp.public_url.starts_with("http://") || smtp.public_url.starts_with("https://"))
+        {
+            return Err("PUBLIC_URL must start with http:// or https://".into());
         }
         Ok(())
     }

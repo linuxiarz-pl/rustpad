@@ -84,7 +84,8 @@ fn rejects_missing_websocket_origin() {
 
 #[test]
 fn secure_cookies_are_not_script_readable() {
-    let value = session_cookie("abc123", 7).to_str().unwrap();
+    let cookie = session_cookie("abc123", 7);
+    let value = cookie.to_str().unwrap();
     assert!(value.contains("HttpOnly"));
     assert!(value.contains("Secure"));
     assert!(value.contains("SameSite=Lax"));
@@ -93,9 +94,8 @@ fn secure_cookies_are_not_script_readable() {
 
 #[test]
 fn share_sessions_use_separate_scoped_opaque_cookies() {
-    let value = share_session_cookie("workspace", "private-space", "opaque", 600)
-        .to_str()
-        .unwrap();
+    let cookie = share_session_cookie("workspace", "private-space", "opaque", 600);
+    let value = cookie.to_str().unwrap();
     assert!(value.starts_with("__Host-rustpad_share_"));
     assert!(value.contains("=opaque;"));
     assert!(value.contains("Max-Age=600"));
@@ -166,7 +166,8 @@ fn csrf_requires_matching_cookie_and_header() {
 #[test]
 fn csrf_cookie_is_strict_and_script_readable() {
     let token = "a".repeat(CSRF_TOKEN_BYTES * 2);
-    let value = csrf_cookie(&token).to_str().unwrap();
+    let cookie = csrf_cookie(&token);
+    let value = cookie.to_str().unwrap();
     assert!(value.contains("Secure"));
     assert!(value.contains("SameSite=Strict"));
     assert!(!value.contains("HttpOnly"));

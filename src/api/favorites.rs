@@ -485,7 +485,7 @@ mod tests {
         .await
         .unwrap();
 
-        add_favorite(
+        let _ = add_favorite(
             State(state.clone()),
             headers.clone(),
             Json(FavoriteTarget {
@@ -580,7 +580,7 @@ mod tests {
         .await
         .unwrap();
 
-        add_favorite(
+        let _ = add_favorite(
             State(state.clone()),
             headers.clone(),
             Json(FavoriteTarget {
@@ -677,7 +677,7 @@ mod tests {
             HeaderValue::from_str(&format!("Bearer {share_token}")).unwrap(),
         );
 
-        add_favorite(
+        let _ = add_favorite(
             State(state.clone()),
             headers.clone(),
             Json(FavoriteTarget {
@@ -755,7 +755,7 @@ mod tests {
             HeaderValue::from_str(&format!("Bearer {access_token}")).unwrap(),
         );
 
-        add_favorite(
+        let _ = add_favorite(
             State(state.clone()),
             headers.clone(),
             Json(FavoriteTarget {

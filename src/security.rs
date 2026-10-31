@@ -203,7 +203,10 @@ pub fn websocket_origin_allowed(headers: &HeaderMap) -> bool {
 
 fn resource_cookie_name(kind: &str, slug: &str) -> String {
     let digest = Sha256::digest(format!("{kind}:{slug}").as_bytes());
-    format!("{RESOURCE_ACCESS_COOKIE_PREFIX}{}", hex::encode(&digest[..12]))
+    format!(
+        "{RESOURCE_ACCESS_COOKIE_PREFIX}{}",
+        hex::encode(&digest[..12])
+    )
 }
 
 fn valid_resource_access_cookie_name(name: &str) -> bool {

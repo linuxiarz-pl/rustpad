@@ -53,10 +53,7 @@ pub fn canonical_file_path(value: &str) -> Option<String> {
         let path_start = after_scheme.find('/')?;
         &after_scheme[path_start..]
     };
-    let path = path
-        .split(|character| matches!(character, '?' | '#'))
-        .next()
-        .unwrap_or(path);
+    let path = path.split(['?', '#']).next().unwrap_or(path);
     if !path.starts_with(FILE_ROUTE_PREFIX) {
         return None;
     }

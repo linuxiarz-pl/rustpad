@@ -36,15 +36,19 @@ pub async fn create_resource_access_token(
     state
         .check_rate_limit(client_limit_key, 50, window)
         .await
-        .map_err(|seconds| ApiError::rate_limited(&format!(
-            "Too many password attempts. Try again in {seconds} seconds."
-        )))?;
+        .map_err(|seconds| {
+            ApiError::rate_limited(&format!(
+                "Too many password attempts. Try again in {seconds} seconds."
+            ))
+        })?;
     state
         .check_rate_limit(limit_key.clone(), 10, window)
         .await
-        .map_err(|seconds| ApiError::rate_limited(&format!(
-            "Too many password attempts. Try again in {seconds} seconds."
-        )))?;
+        .map_err(|seconds| {
+            ApiError::rate_limited(&format!(
+                "Too many password attempts. Try again in {seconds} seconds."
+            ))
+        })?;
     match kind {
         "workspace" => {
             let workspace = db::find_workspace(&state.db, slug)
@@ -81,12 +85,8 @@ pub async fn create_resource_access_token(
     .execute(state.db.pool())
     .await?;
     state.clear_rate_limit(&limit_key).await;
-    let cookie = crate::security::resource_cookie(
-        kind,
-        slug,
-        &token,
-        state.anonymous_access_token_ttl_days,
-    );
+    let cookie =
+        crate::security::resource_cookie(kind, slug, &token, state.anonymous_access_token_ttl_days);
     let mut response = Json(AccessTokenResponse {
         granted: true,
         expires_at,

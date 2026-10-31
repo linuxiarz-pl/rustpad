@@ -233,7 +233,7 @@ fn escape_filter(value: &str) -> String {
             b')' => result.push_str("\\29"),
             b'\\' => result.push_str("\\5c"),
             0 => result.push_str("\\00"),
-            value if value < 0x20 || value >= 0x7f => result.push_str(&format!("\\{value:02x}")),
+            value if !(0x20..0x7f).contains(&value) => result.push_str(&format!("\\{value:02x}")),
             value => result.push(value as char),
         }
     }

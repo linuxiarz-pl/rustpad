@@ -583,6 +583,7 @@ async fn user_editor_preferences(
     ))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn save_editor_settings(
     state: &SharedState,
     headers: &HeaderMap,
@@ -1043,7 +1044,7 @@ pub async fn open_workspace(
     let page = query.page.max(1);
     let per_page = normalize_list_per_page(query.per_page);
     let total = notes.len();
-    let total_pages = ((total + per_page - 1) / per_page).max(1);
+    let total_pages = total.div_ceil(per_page).max(1);
     let page = page.min(total_pages);
     let start = (page - 1) * per_page;
     let notes = notes.into_iter().skip(start).take(per_page).collect();
@@ -1142,7 +1143,7 @@ pub async fn create_note(
         title,
         payload.protect,
         created_by.as_deref(),
-        created_by_guest_id.as_deref(),
+        created_by_guest_id,
     )
     .await?;
     if let Some(content) = initial_content {

@@ -13,6 +13,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
+#[derive(Debug)]
 pub struct ApiError {
     status: StatusCode,
     message: String,

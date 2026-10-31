@@ -77,6 +77,8 @@ pub async fn upgrade_pad(
         )
     })
 }
+
+#[allow(clippy::too_many_arguments)]
 async fn handle_pad_socket(
     mut socket: WebSocket,
     state: SharedState,

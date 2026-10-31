@@ -14,8 +14,8 @@ fn boolean_projections_are_normalized_for_sqlx_any() {
     // MySQL BOOLEAN is TINYINT(1), which sqlx::Any 0.8 cannot map directly.
     for (query, expected_casts) in [
         (Query::RESOURCE_EDITOR_SETTINGS_SELECT, 1),
-        (Query::EDITOR_PREFERENCES_SELECT_PAD, 5),
-        (Query::EDITOR_PREFERENCES_SELECT_NOTE, 5),
+        (Query::EDITOR_PREFERENCES_SELECT_PAD, 6),
+        (Query::EDITOR_PREFERENCES_SELECT_NOTE, 6),
         (Query::AUTH_USER_BY_EXTERNAL_ID, 1),
         (Query::AUTH_USER_BY_SESSION, 1),
         (Query::AUTH_USER_BY_NICKNAME, 1),
@@ -27,7 +27,7 @@ fn boolean_projections_are_normalized_for_sqlx_any() {
         (Query::USER_FAVORITE_NOTE_LIST, 2),
         (Query::PAD_PUBLIC_PAGE_DISABLED, 1),
         (Query::NOTE_PUBLIC_PAGE_DISABLED, 1),
-        (Query::Q001, 1),
+        (Query::Q001, 2),
         (Query::Q003, 1),
         (Query::Q004, 1),
         (Query::Q011, 1),
