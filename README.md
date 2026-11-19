@@ -2,6 +2,11 @@
 
 RustPad is a collaborative Markdown editor with standalone notes and workspaces.
 
+## Release 0.2.98 — ordered list numbering in Markdown preview
+
+- Ordered Markdown lists now respect their explicitly written starting numbers in the preview, even when paragraphs split them into separate lists.
+- Existing list rendering and nested list behavior are preserved.
+
 ## Release 0.2.97 — proportional image resize and stable PDF pagination
 
 - Image resize controls keep the source image proportions by default. Editing width automatically updates height and editing height updates width.

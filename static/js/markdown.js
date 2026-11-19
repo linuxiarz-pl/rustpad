@@ -326,7 +326,8 @@ function renderList(lines, start, lineOffset = 0, baseIndent = null, forcedType 
   }
 
   const classAttr = hasTask ? ` class="contains-task-items"` : "";
-  return { html: `<${type}${classAttr}>${body}</${type}>`, end: index };
+  const startAttr = type === "ol" && first.number !== 1 ? ` start="${first.number}"` : "";
+  return { html: `<${type}${startAttr}${classAttr}>${body}</${type}>`, end: index };
 }
 
 function splitTableRow(line) {
