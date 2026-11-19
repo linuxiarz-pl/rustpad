@@ -9578,3 +9578,12 @@ dialog::backdrop {
     align-items: stretch;
   }
 }
+/* Soft editor wrapping is visual only: source lines and their links do not change. */
+.editor-shell textarea { tab-size: 4; }
+.editor-wrap-enabled .editor-shell textarea,
+.editor-wrap-enabled .authorship-canvas,
+.editor-wrap-enabled .authorship-viewport {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}

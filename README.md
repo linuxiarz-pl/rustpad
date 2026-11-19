@@ -2,6 +2,12 @@
 
 RustPad is a collaborative Markdown editor with standalone notes and workspaces.
 
+## Release 0.2.99 - editor line wrapping
+
+- A **Wrap** switch beside author colors enables or disables soft line wrapping in the editor (like Vim `:set wrap` / `:set nowrap`).
+- Wrapping is saved per note or pad in the same resource settings as author coloring, using the same owner permissions and database persistence for SQLite, PostgreSQL and MySQL.
+- Authorship highlighting, line numbers, owner labels, virtualized documents and line navigation follow visual line heights when wrapping is enabled.
+
 ## Release 0.2.98 — ordered list numbering in Markdown preview
 
 - Ordered Markdown lists now respect their explicitly written starting numbers in the preview, even when paragraphs split them into separate lists.

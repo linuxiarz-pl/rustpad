@@ -22,6 +22,7 @@ const MODULES: &[&str] = &[
     "connection-state",
     "dom-reconcile",
     "editor-format",
+    "editor-wrap",
     "emoji-data",
     "emoji-groups",
     "emoji-picker",

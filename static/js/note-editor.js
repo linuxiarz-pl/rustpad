@@ -17,6 +17,7 @@ import { CollaborationRevisionGapError, CollaborationSession } from "@rustpad/co
 import { copyText } from "@rustpad/clipboard";
 import { lineFromHash, lineLink, lineStartOffset } from "@rustpad/line-links";
 import { buildLineStarts, createVirtualEditorLayers, VIRTUAL_LINE_THRESHOLD } from "@rustpad/virtual-editor-layers";
+import { createEditorWrapLayout, offsetAtSourceLine, sourceLineAtOffset } from "@rustpad/editor-wrap";
 import { applyFormat, bindFormatShortcuts, bindIndentationShortcuts } from "@rustpad/editor-format";
 import { createMentionAutocomplete } from "@rustpad/mention-autocomplete";
 import { createMentionNavigator } from "@rustpad/mention-navigation";
@@ -43,7 +44,7 @@ export function startNoteEditor(adapter) {
   const saveState = document.querySelector("#save-state"), favoriteToggle = document.querySelector("#favorite-toggle");
   editor.readOnly = true;
   let unreadChat = 0;
-  const compactToggle = document.querySelector("#compact-toggle"), lineLinksToggle = document.querySelector("#line-links-toggle"), authorshipColorsToggle = document.querySelector("#authorship-colors-toggle"), authorshipColorsLabel = document.querySelector("#authorship-colors-label"), publicPageEnabled = document.querySelector("#public-page-enabled"), publicTaskUpdates = document.querySelector("#public-task-updates"), unprotectPublicPage = document.querySelector("#unprotect-public-page"), participantBadges = document.querySelector("#participant-badges"), fontFamily = document.querySelector("#font-family"), fontSize = document.querySelector("#font-size"), currentUser = document.querySelector("#current-user"), userColorPicker = document.querySelector("#user-color-picker"), mobileColorPicker = document.querySelector("#mobile-color-picker"), useGlobalColorButton = document.querySelector("#use-global-color");
+  const compactToggle = document.querySelector("#compact-toggle"), lineLinksToggle = document.querySelector("#line-links-toggle"), authorshipColorsToggle = document.querySelector("#authorship-colors-toggle"), authorshipColorsLabel = document.querySelector("#authorship-colors-label"), wrapToggle = document.querySelector("#editor-wrap-toggle"), wrapLabel = document.querySelector("#editor-wrap-label"), publicPageEnabled = document.querySelector("#public-page-enabled"), publicTaskUpdates = document.querySelector("#public-task-updates"), unprotectPublicPage = document.querySelector("#unprotect-public-page"), participantBadges = document.querySelector("#participant-badges"), fontFamily = document.querySelector("#font-family"), fontSize = document.querySelector("#font-size"), currentUser = document.querySelector("#current-user"), userColorPicker = document.querySelector("#user-color-picker"), mobileColorPicker = document.querySelector("#mobile-color-picker"), useGlobalColorButton = document.querySelector("#use-global-color");
   const mobileFontFamily = document.querySelector("#mobile-font-family"), mobileFontSize = document.querySelector("#mobile-font-size"), mobileLineToggle = document.querySelector("#mobile-line-numbers-toggle"), mobilePreviewLineToggle = document.querySelector("#mobile-preview-line-numbers-toggle"), mobileCompactToggle = document.querySelector("#mobile-compact-toggle"), mobileLineLinksToggle = document.querySelector("#mobile-line-links-toggle");
   const shareToken = new URLSearchParams(location.search).get("share");
   const notePreferenceKey = name => `rustpad:${name}:${location.pathname}`;
@@ -65,7 +66,7 @@ export function startNoteEditor(adapter) {
     bootLoading.skip("files");
     bootLoading.ready();
   }
-  let accessToken = shareToken || getAccessToken(adapter.access.kind, adapter.access.key), password = "", nickname = getNickname(), info, socket, saveTimer, applyingRemote = false, applyingHistory = false, resourceUnlocked = false, uiState = readEditorState(), authorship = parseAuthorship("", "[]"), previousContent = "", globalColor = "", noteColor = "", presenceUsers = [], authorshipMode = "simple", authorshipColorsEnabled = true, lastRevealedLineHash = "", lastRevealedHeadingHash = "", flushRequested = false, accountSession = null;
+  let accessToken = shareToken || getAccessToken(adapter.access.kind, adapter.access.key), password = "", nickname = getNickname(), info, socket, saveTimer, applyingRemote = false, applyingHistory = false, resourceUnlocked = false, uiState = readEditorState(), authorship = parseAuthorship("", "[]"), previousContent = "", globalColor = "", noteColor = "", presenceUsers = [], authorshipMode = "simple", authorshipColorsEnabled = true, wrapEnabled = false, lastRevealedLineHash = "", lastRevealedHeadingHash = "", flushRequested = false, accountSession = null;
   let editorSettingsSaveTimer, editorSettingsSaveInFlight = false, pendingPersonalSettingsSave = false, pendingAuthorshipSettingsSave = false, connectionNoticeTimer = 0, connectionWasInterrupted = false;
   let pendingPreviewViewport = null;
   const editHistory = {
@@ -179,6 +180,7 @@ export function startNoteEditor(adapter) {
   fontFamily.value = localStorage.getItem(notePreferenceKey("font-family")) || "mono";
   fontSize.value = localStorage.getItem(notePreferenceKey("font-size")) || "14";
   authorshipColorsToggle.checked = authorshipColorsEnabled;
+  wrapToggle.checked = wrapEnabled;
   function syncMobileEditorControls() {
     if (mobileFontFamily) mobileFontFamily.value = fontFamily.value;
     if (mobileFontSize) mobileFontSize.value = fontSize.value;
@@ -192,11 +194,21 @@ export function startNoteEditor(adapter) {
     if (mobileFontSize) syncSelectControl(mobileFontSize);
   }
   syncMobileEditorControls();
+  function applyEditorWrap() {
+    editor.wrap = wrapEnabled ? "soft" : "off";
+    document.body.classList.toggle("editor-wrap-enabled", wrapEnabled);
+    wrapToggle.checked = wrapEnabled;
+    wrapLabel.textContent = wrapEnabled
+      ? t("editor.wrapOn", {}, "Wrap on") : t("editor.wrapOff", {}, "Wrap off");
+  }
   function updateAuthorshipControls() {
     const canManage = info?.can_manage_authorship === true;
     authorshipColorsToggle.checked = authorshipColorsEnabled;
     authorshipColorsToggle.disabled = !canManage;
-    authorshipColorsLabel.textContent = authorshipColorsEnabled ? "Colors on" : "Colors off";
+    authorshipColorsLabel.textContent = authorshipColorsEnabled
+      ? t("editor.colorsOn", {}, "Colors on") : t("editor.colorsOff", {}, "Colors off");
+    wrapToggle.disabled = !canManage;
+    applyEditorWrap();
     document.querySelectorAll("[data-authorship-mode]").forEach(button => {
       button.classList.toggle("active", button.dataset.authorshipMode === authorshipMode);
       button.disabled = !canManage;
@@ -412,6 +424,7 @@ export function startNoteEditor(adapter) {
     }
     authorshipMode = info.authorship_mode === "full" ? "full" : "simple";
     authorshipColorsEnabled = info.colors_enabled !== false;
+    wrapEnabled = info.wrap_enabled === true;
     updateAuthorshipControls();
     syncMobileEditorControls();
     updateCurrentUser(); return info;
@@ -650,6 +663,23 @@ export function startNoteEditor(adapter) {
   let gutterLineCount = 0;
   let gutterLineHeight = 0;
   let highlightedGutterLine = null;
+  let visualLineTops = null;
+  const wrapLayout = createEditorWrapLayout(editor);
+  let lastMeasuredEditorWidth = editor.clientWidth;
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => {
+      const width = editor.clientWidth;
+      if (!wrapEnabled || width === lastMeasuredEditorWidth || width < 1) return;
+      lastMeasuredEditorWidth = width;
+      requestAnimationFrame(() => renderGutter());
+    }).observe(editor);
+  }
+  document.fonts?.addEventListener?.("loadingdone", () => {
+    if (wrapEnabled) { wrapLayout.invalidate(); renderGutter(); }
+  });
+  function visualLineOffset(sourceLine) {
+    return offsetAtSourceLine(wrapEnabled ? visualLineTops : null, sourceLine, editorLineHeight());
+  }
   let cachedLineText = null, cachedLineStarts = [0];
   const virtualLayers = createVirtualEditorLayers({ editor, gutter, ownerLabels, authorshipLayer, colorFor, ownerName });
   function updateLinkedLineHighlight() {
@@ -684,6 +714,7 @@ export function startNoteEditor(adapter) {
     document.querySelectorAll("[data-authorship-mode]").forEach(button => button.classList.toggle("active", button.dataset.authorshipMode === authorshipMode));
     editorWorkspace.dataset.authorshipMode = authorshipMode;
     const style = getComputedStyle(editor), lineHeight = parseFloat(style.lineHeight) || 29, fontSize = parseFloat(style.fontSize) || 14, paddingTop = parseFloat(style.paddingTop) || 24, paddingBottom = parseFloat(style.paddingBottom) || 24;
+    visualLineTops = wrapEnabled ? wrapLayout.measure(content, cachedLineStarts, style, lineHeight) : null;
     gutter.style.paddingTop = `${paddingTop}px`; gutter.style.paddingBottom = `${paddingBottom}px`; gutter.style.lineHeight = `${lineHeight}px`;
     ownerLabels.style.setProperty("--editor-line-height", `${lineHeight}px`);
     ownerLabels.style.setProperty("--editor-rendered-font-size", `${fontSize}px`);
@@ -692,7 +723,7 @@ export function startNoteEditor(adapter) {
       virtualLayers.update({
         content, lineStarts: cachedLineStarts, model: authorship, authorsByLine,
         full, visible: showAuthorship, link: lineFromHash(location.hash, lineCount),
-        computedStyle: style,
+        computedStyle: style, lineTops: visualLineTops,
       });
       updateLinkedLineHighlight();
       syncEditorLayers();
@@ -705,10 +736,10 @@ export function startNoteEditor(adapter) {
       highlightedGutterLine = null;
     }
     const lines = Array.from({ length: lineCount });
-    if (gutterLineHeight !== lineHeight) {
+    if (gutterLineHeight !== lineHeight && !visualLineTops) {
       for (const row of gutter.children) row.style.height = `${lineHeight}px`;
-      gutterLineHeight = lineHeight;
     }
+    gutterLineHeight = lineHeight;
     if (lineCount > gutterLineCount) {
       let html = "";
       for (let i = gutterLineCount; i < lineCount; i++) {
@@ -719,12 +750,21 @@ export function startNoteEditor(adapter) {
       for (let i = gutterLineCount; i > lineCount; i--) gutter.lastElementChild?.remove();
     }
     gutterLineCount = lineCount;
+    if (visualLineTops) {
+      for (let i = 0; i < lineCount; i++) {
+        const row = gutter.children[i];
+        const height = visualLineTops[i + 1] - visualLineTops[i];
+        if (row && row.style.height !== `${height}px`) row.style.height = `${height}px`;
+      }
+    } else {
+      for (const row of gutter.children) if (row.style.height !== `${lineHeight}px`) row.style.height = `${lineHeight}px`;
+    }
     if (full) {
       let previousAuthorSignature = null;
       ownerLabels.innerHTML = `<div class="owner-labels-canvas">${lines.map((_, i) => {
         const authors = authorsByLine[i] || [];
         if (!authors.length) return "";
-        const top = paddingTop + i * lineHeight + lineHeight / 2;
+        const top = paddingTop + (visualLineTops?.[i] ?? i * lineHeight) + lineHeight / 2;
         const signature = authors.map(owner => ownerName(owner)).sort((a, b) => a.localeCompare(b)).join("\u0000");
         if (signature === previousAuthorSignature) return "";
         previousAuthorSignature = signature;
@@ -774,7 +814,7 @@ export function startNoteEditor(adapter) {
     const style = getComputedStyle(editor);
     const lineHeight = parseFloat(style.lineHeight) || 29;
     const paddingTop = parseFloat(style.paddingTop) || 24;
-    const lineTop = paddingTop + (line - 1) * lineHeight;
+    const lineTop = paddingTop + visualLineOffset(line);
     const lineBottom = lineTop + lineHeight;
     if (lineTop < editor.scrollTop || lineBottom > editor.scrollTop + editor.clientHeight) {
       editor.scrollTop = Math.max(0, lineTop - Math.max(lineHeight, editor.clientHeight * 0.25));
@@ -1312,8 +1352,10 @@ export function startNoteEditor(adapter) {
 
   function editorScrollAnchor() {
     const state = scrollState(editor);
+    const paddingTop = parseFloat(getComputedStyle(editor).paddingTop) || 0;
     return {
-      sourceLine: 1 + Math.max(0, editor.scrollTop) / editorLineHeight(),
+      sourceLine: sourceLineAtOffset(wrapEnabled ? visualLineTops : null,
+        wrapEnabled ? editor.scrollTop - paddingTop : editor.scrollTop, editorLineHeight()),
       ...state,
     };
   }
@@ -1405,7 +1447,8 @@ export function startNoteEditor(adapter) {
     else if (anchor?.atStart) setScrollRatio(editor, 0);
     else if (Number.isFinite(anchor?.sourceLine)) {
       const range = Math.max(0, editor.scrollHeight - editor.clientHeight);
-      editor.scrollTop = Math.max(0, Math.min(range, (anchor.sourceLine - 1) * editorLineHeight()));
+      const paddingTop = wrapEnabled ? (parseFloat(getComputedStyle(editor).paddingTop) || 0) : 0;
+      editor.scrollTop = Math.max(0, Math.min(range, paddingTop + visualLineOffset(anchor.sourceLine)));
     } else setScrollRatio(editor, anchor?.ratio || 0);
     syncEditorLayers();
   }
@@ -2342,6 +2385,16 @@ export function startNoteEditor(adapter) {
     renderGutter();
     scheduleEditorSettingsSave({ authorship: true });
   });
+  wrapToggle.addEventListener("change", () => {
+    if (!info?.can_manage_authorship) return;
+    const anchor = editorScrollAnchor();
+    wrapEnabled = wrapToggle.checked;
+    wrapLayout.invalidate();
+    updateAuthorshipControls();
+    renderGutter();
+    scrollEditorToAnchor(anchor);
+    scheduleEditorSettingsSave({ authorship: true });
+  });
   function personalEditorSettingsPayload() {
     return {
       compact_view: compactToggle.checked,
@@ -2375,6 +2428,7 @@ export function startNoteEditor(adapter) {
     if (saveAuthorship) {
       settings.authorship_mode = authorshipMode;
       settings.colors_enabled = authorshipColorsEnabled;
+      settings.wrap_enabled = wrapEnabled;
     }
     try {
       await adapter.saveEditorSettings(sessionHeaders(), settings);

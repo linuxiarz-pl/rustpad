@@ -523,6 +523,7 @@ pub struct NoteInfo {
     note_color: Option<String>,
     authorship_mode: String,
     colors_enabled: bool,
+    wrap_enabled: bool,
     compact_view: bool,
     editor_line_numbers: bool,
     preview_line_numbers: bool,
@@ -549,6 +550,8 @@ pub struct EditorSettingsRequest {
     authorship_mode: Option<String>,
     #[serde(default)]
     colors_enabled: Option<bool>,
+    #[serde(default)]
+    wrap_enabled: Option<bool>,
     #[serde(default)]
     compact_view: Option<bool>,
     #[serde(default)]
@@ -608,7 +611,9 @@ async fn save_editor_settings(
         || payload.navbar_collapsed.is_some()
         || payload.font_family.is_some()
         || payload.font_size.is_some();
-    let wants_global_update = payload.authorship_mode.is_some() || payload.colors_enabled.is_some();
+    let wants_global_update = payload.authorship_mode.is_some()
+        || payload.colors_enabled.is_some()
+        || payload.wrap_enabled.is_some();
     if !wants_personal_update && !wants_global_update {
         return Err(ApiError::bad_request("No editor settings were provided"));
     }
@@ -692,6 +697,9 @@ async fn save_editor_settings(
         }
         if let Some(value) = payload.colors_enabled {
             settings.colors_enabled = value;
+        }
+        if let Some(value) = payload.wrap_enabled {
+            settings.wrap_enabled = value;
         }
         Some(settings)
     } else {
@@ -1408,6 +1416,7 @@ pub async fn note_info(
         note_color,
         authorship_mode: resource_editor_settings.authorship_mode,
         colors_enabled: resource_editor_settings.colors_enabled,
+        wrap_enabled: resource_editor_settings.wrap_enabled,
         compact_view: editor_preferences.compact_view,
         editor_line_numbers: editor_preferences.editor_line_numbers,
         preview_line_numbers: editor_preferences.preview_line_numbers,

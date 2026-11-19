@@ -30,6 +30,23 @@ export function visibleLineWindow(scrollTop, viewportHeight, paddingTop, lineHei
   };
 }
 
+export function visibleWrappedLineWindow(scrollTop, viewportHeight, paddingTop, tops, overscan = OVERSCAN) {
+  const total = Math.max(0, tops.length - 1);
+  if (!total) return { first: 0, end: 0 };
+  const find = offset => {
+    let low = 0, high = total;
+    while (low < high) {
+      const mid = (low + high + 1) >>> 1;
+      if (tops[mid] <= offset) low = mid;
+      else high = mid - 1;
+    }
+    return Math.min(total - 1, low);
+  };
+  const from = find(Math.max(0, scrollTop - paddingTop));
+  const to = find(Math.max(0, scrollTop + Math.max(0, viewportHeight) - paddingTop));
+  return { first: Math.max(0, from - overscan), end: Math.min(total, to + 1 + overscan) };
+}
+
 export function labelGroupLines(authorsByLine, ownerName) {
   const groups = [];
   let previousSignature = null;
@@ -56,7 +73,7 @@ function lowerBound(items, value, selector = item => item) {
 
 export function createVirtualEditorLayers({ editor, gutter, ownerLabels, authorshipLayer, colorFor, ownerName }) {
   let active = false;
-  let starts = [0], text = '', spans = [], groups = [];
+  let starts = [0], text = '', spans = [], groups = [], lineTops = null;
   let showAuthorship = false, showLabels = false, linkedLine = null;
   let lineHeight = 20, paddingTop = 0, paddingLeft = 0;
   let spacer, gutterWindow, labelCanvas, colorCanvas, colorViewport;
@@ -111,7 +128,7 @@ export function createVirtualEditorLayers({ editor, gutter, ownerLabels, authors
     for (let i = first; i < end; i++) {
       const line = i + 1;
       const row = lineNodes.get(line) || available.pop() || createLineNode();
-      row.style.height = `${lineHeight}px`;
+      row.style.height = `${lineTops ? lineTops[i + 1] - lineTops[i] : lineHeight}px`;
       const button = row.firstElementChild;
       if (button.dataset.line !== String(line)) {
         button.dataset.line = String(line);
@@ -123,7 +140,7 @@ export function createVirtualEditorLayers({ editor, gutter, ownerLabels, authors
       next.set(line, row);
       fragment.append(row);
     }
-    gutterWindow.style.top = `${first * lineHeight}px`;
+    gutterWindow.style.top = `${lineTops ? lineTops[first] : first * lineHeight}px`;
     gutterWindow.replaceChildren(fragment);
     lineNodes = next;
   }
@@ -152,7 +169,7 @@ export function createVirtualEditorLayers({ editor, gutter, ownerLabels, authors
     for (let i = lowerBound(groups, first, item => item.line); i < groups.length && groups[i].line < end; i++) {
       const group = groups[i];
       const node = labelNodes.get(group.line) || createLabelNode(group);
-      node.style.top = `${paddingTop + group.line * lineHeight + lineHeight / 2}px`;
+      node.style.top = `${paddingTop + (lineTops?.[group.line] ?? group.line * lineHeight) + lineHeight / 2}px`;
       next.set(group.line, node);
       fragment.append(node);
     }
@@ -188,16 +205,16 @@ export function createVirtualEditorLayers({ editor, gutter, ownerLabels, authors
     }
     if (cursor < to) fragment.append(document.createTextNode(text.slice(cursor, to)));
     if (end === starts.length && !text.endsWith('\n')) fragment.append(document.createTextNode('\n'));
-    colorViewport.style.top = `${paddingTop + first * lineHeight}px`;
+    colorViewport.style.top = `${paddingTop + (lineTops?.[first] ?? first * lineHeight)}px`;
     colorViewport.style.left = `${paddingLeft}px`;
     colorViewport.replaceChildren(fragment);
   }
 
   function updateViewport(force = false) {
     if (!active) return;
-    const { first, end } = visibleLineWindow(
-      editor.scrollTop, editor.clientHeight, paddingTop, lineHeight, starts.length,
-    );
+    const { first, end } = lineTops
+      ? visibleWrappedLineWindow(editor.scrollTop, editor.clientHeight, paddingTop, lineTops)
+      : visibleLineWindow(editor.scrollTop, editor.clientHeight, paddingTop, lineHeight, starts.length);
     if (!force && first === renderedFirst && end === renderedEnd) return;
     updateGutter(first, end, force);
     updateLabels(first, end, force);
@@ -208,10 +225,11 @@ export function createVirtualEditorLayers({ editor, gutter, ownerLabels, authors
 
   return {
     get active() { return active; },
-    update({ content, lineStarts, model, authorsByLine, full, visible, link, computedStyle }) {
+    update({ content, lineStarts, model, authorsByLine, full, visible, link, computedStyle, lineTops: visualTops = null }) {
       initialize();
       text = content;
       starts = lineStarts;
+      lineTops = visualTops;
       spans = model?.spans || [];
       showAuthorship = visible;
       showLabels = visible && full;
@@ -220,7 +238,7 @@ export function createVirtualEditorLayers({ editor, gutter, ownerLabels, authors
       lineHeight = parseFloat(style.lineHeight) || 29;
       paddingTop = parseFloat(style.paddingTop) || 24;
       paddingLeft = parseFloat(style.paddingLeft) || 0;
-      spacer.style.height = `${starts.length * lineHeight}px`;
+      spacer.style.height = `${lineTops ? lineTops[starts.length] : starts.length * lineHeight}px`;
       gutterWindow.style.lineHeight = `${lineHeight}px`;
       colorCanvas.style.paddingTop = style.paddingTop;
       colorCanvas.style.paddingRight = style.paddingRight;
@@ -233,6 +251,14 @@ export function createVirtualEditorLayers({ editor, gutter, ownerLabels, authors
       colorCanvas.style.letterSpacing = style.letterSpacing;
       colorCanvas.style.minWidth = `${editor.scrollWidth}px`;
       colorCanvas.style.minHeight = `${editor.scrollHeight}px`;
+      colorCanvas.style.width = lineTops ? `${editor.clientWidth}px` : '';
+      colorCanvas.style.whiteSpace = lineTops ? 'pre-wrap' : 'pre';
+      colorCanvas.style.overflowWrap = lineTops ? 'anywhere' : 'normal';
+      colorViewport.style.whiteSpace = lineTops ? 'pre-wrap' : 'pre';
+      colorViewport.style.overflowWrap = lineTops ? 'anywhere' : 'normal';
+      colorViewport.style.width = lineTops
+        ? `${Math.max(0, editor.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0))}px`
+        : '';
       authorshipLayer.style.left = `${editor.offsetLeft}px`;
       groups = showLabels ? labelGroupLines(authorsByLine, ownerName) : [];
       labelNodes = new Map();

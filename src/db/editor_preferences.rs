@@ -40,6 +40,7 @@ impl Default for EditorPreferences {
 pub struct ResourceEditorSettings {
     pub authorship_mode: String,
     pub colors_enabled: bool,
+    pub wrap_enabled: bool,
 }
 
 impl Default for ResourceEditorSettings {
@@ -47,6 +48,7 @@ impl Default for ResourceEditorSettings {
         Self {
             authorship_mode: "simple".into(),
             colors_enabled: true,
+            wrap_enabled: false,
         }
     }
 }
@@ -140,6 +142,7 @@ pub async fn save_editor_configuration(
         .bind(resource_slug)
         .bind(&settings.authorship_mode)
         .bind(settings.colors_enabled)
+        .bind(settings.wrap_enabled)
         .execute(&mut *tx)
         .await?;
     }
@@ -168,6 +171,7 @@ pub async fn load_resource_editor_settings(
     Ok(ResourceEditorSettings {
         authorship_mode: crate::row_decode::text(&row, 0)?,
         colors_enabled: row.try_get::<i64, _>(1)? != 0,
+        wrap_enabled: row.try_get::<i64, _>(2)? != 0,
     })
 }
 

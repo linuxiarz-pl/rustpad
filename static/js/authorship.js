@@ -271,6 +271,7 @@ export function renderAuthorshipLayer(layer, editor, model, colorFor) {
   canvas.style.letterSpacing = style.letterSpacing;
   canvas.style.minWidth = `${editor.scrollWidth}px`;
   canvas.style.minHeight = `${editor.scrollHeight}px`;
+  if (editor.wrap === "soft") canvas.style.width = `${editor.clientWidth}px`;
   const text = editor.value;
   let cursor = 0;
   for (const span of normalize(model?.spans, text.length)) {
