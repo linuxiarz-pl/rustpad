@@ -2,6 +2,12 @@
 
 RustPad is a collaborative Markdown editor with standalone notes and workspaces.
 
+## Release 0.2.100 - mobile editor controls
+
+- Mobile editor toolbar keeps **Upload** as a compact action inside the scrollable formatting strip instead of a full-width second row, leaving more vertical room for editing.
+- The **Colors**, **Wrap**, and **Simple / Full** authorship controls stay on one line on narrow screens and no longer wrap over the editor content.
+- Very narrow screens give the authorship controls the full label width while retaining horizontal access if localization makes the controls wider.
+
 ## Release 0.2.99 - editor line wrapping
 
 - A **Wrap** switch beside author colors enables or disables soft line wrapping in the editor (like Vim `:set wrap` / `:set nowrap`).

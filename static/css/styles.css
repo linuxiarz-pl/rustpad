@@ -8731,6 +8731,32 @@ dialog::backdrop {
     grid-row: 1;
   }
 
+  .pad-page .toolbar-group .mobile-upload-button {
+    display: inline-flex;
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+    min-height: 34px;
+    flex: 0 0 34px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    font-size: 0;
+  }
+
+  .pad-page .mobile-upload-button>span {
+    display: inline-grid;
+    width: 16px;
+    height: 16px;
+    place-items: center;
+  }
+
+  .pad-page .mobile-upload-button>span::before {
+    content: "\2191";
+    font-size: 16px;
+    line-height: 1;
+  }
+
   .pad-page .toolbar-collapse-toggle {
     grid-column: 2;
     grid-row: 1;
@@ -8739,35 +8765,6 @@ dialog::backdrop {
   .pad-page .view-switch {
     grid-column: 3;
     grid-row: 1;
-  }
-
-  .pad-page .mobile-upload-button {
-    display: inline-flex;
-    grid-column: 1/-1;
-    grid-row: 2;
-    width: 100%;
-    min-height: 1vh;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    padding: 4px 6px;
-    border: 1px solid var(--toolbar-action-border);
-    border-radius: 8px;
-    background: var(--toolbar-action-bg);
-    color: var(--toolbar-action-text);
-    font: inherit;
-    font-weight: 700;
-    cursor: pointer;
-  }
-
-  .pad-page .mobile-upload-button:hover {
-    border-color: color-mix(in srgb, var(--accent) 48%, var(--toolbar-action-border));
-    background: var(--toolbar-action-hover);
-  }
-
-  .pad-page .mobile-upload-button:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
   }
 }
 
@@ -8785,6 +8782,43 @@ dialog::backdrop {
   .pad-page .view-switch {
     grid-column: 4;
     grid-row: 1;
+  }
+}
+
+@media(max-width:520px) {
+  .pad-page .editor-column-label {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+
+  .pad-page .authorship-controls {
+    min-width: 0;
+    flex-wrap: nowrap;
+    gap: 5px;
+    overflow-x: auto;
+    letter-spacing: 0;
+    text-transform: none;
+    scrollbar-width: none;
+  }
+
+  .pad-page .authorship-controls::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pad-page .authorship-controls .switch-control,
+  .pad-page .authorship-mode-control {
+    flex: 0 0 auto;
+  }
+}
+
+@media(max-width:420px) {
+  .pad-page .editor-column-label>span:first-child {
+    display: none;
+  }
+
+  .pad-page .authorship-controls {
+    width: 100%;
+    justify-content: space-between;
   }
 }
 
