@@ -10139,6 +10139,16 @@ dialog::backdrop {
   scroll-behavior: auto;
 }
 
+.infrastructure-diagram__graph {
+  cursor: grab;
+}
+
+.infrastructure-diagram__graph--panning,
+.infrastructure-diagram__graph--panning [data-infra-node] {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
 .infrastructure-diagram__graph .infra-edge--filtered {
   opacity: .06 !important;
   pointer-events: none;

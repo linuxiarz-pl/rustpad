@@ -1118,7 +1118,72 @@ function updateInfrastructureMinimap(diagram, controller) {
   viewport.style.top = `${graph.scrollTop / Math.max(1, graph.scrollHeight) * 100}%`;
 }
 
+function attachInfrastructurePan(diagram, graph) {
+  // Drag the diagram itself rather than using the scrollbars. Keep regular
+  // clicks on nodes intact by only entering pan mode after a short movement.
+  let gesture = null;
+  let suppressClick = false;
+  const win = graph.ownerDocument.defaultView;
+
+  const endGesture = () => {
+    if (!gesture) return;
+    if (gesture.dragging) {
+      graph.classList.remove("infrastructure-diagram__graph--panning");
+      suppressClick = true;
+    }
+    gesture = null;
+    win.removeEventListener("pointermove", onMove);
+    win.removeEventListener("pointerup", onEnd);
+    win.removeEventListener("pointercancel", onCancel);
+    win.removeEventListener("blur", onCancel);
+  };
+  const onMove = event => {
+    if (!gesture || event.pointerId !== gesture.pointerId) return;
+    const dx = event.clientX - gesture.x;
+    const dy = event.clientY - gesture.y;
+    if (!gesture.dragging) {
+      if (Math.hypot(dx, dy) < 5) return;
+      gesture.dragging = true;
+      graph.classList.add("infrastructure-diagram__graph--panning");
+    }
+    event.preventDefault();
+    graph.scrollLeft = gesture.left - dx;
+    graph.scrollTop = gesture.top - dy;
+  };
+  const onEnd = event => {
+    if (gesture && event.pointerId === gesture.pointerId) endGesture();
+  };
+  const onCancel = () => endGesture();
+
+  graph.addEventListener("pointerdown", event => {
+    if (event.button !== 0 || !event.isPrimary || gesture ||
+        event.target?.closest?.("a, button, input, select, textarea, [contenteditable='true']")) return;
+    suppressClick = false;
+    gesture = {
+      pointerId: event.pointerId,
+      x: event.clientX, y: event.clientY,
+      left: graph.scrollLeft, top: graph.scrollTop,
+      dragging: false,
+    };
+    win.addEventListener("pointermove", onMove, { passive: false });
+    win.addEventListener("pointerup", onEnd);
+    win.addEventListener("pointercancel", onCancel);
+    win.addEventListener("blur", onCancel);
+  });
+  // The click produced by releasing a drag must not select a diagram node.
+  graph.addEventListener("click", event => {
+    if (!suppressClick) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    suppressClick = false;
+  }, true);
+  graph.addEventListener("dragstart", event => {
+    if (gesture) event.preventDefault();
+  });
+}
+
 function attachInfrastructureEvents(diagram, graph) {
+  attachInfrastructurePan(diagram, graph);
   graph.addEventListener("click", event => {
     const node = event.target?.closest?.("[data-infra-node]");
     if (!node) return;
