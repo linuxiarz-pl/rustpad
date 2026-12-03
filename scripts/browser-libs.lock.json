@@ -9,12 +9,12 @@
       "version": "11.12.0"
     },
     "mermaid": {
-      "integrity": "sha512-TQsq6u22fAn3rek5VOubrhKPo1g5hwC3FXUN9hiyupTckcYiGuuKGkNQrKYwGJkXUxZdojwRG46gsSCFZMDp4g==",
+      "integrity": "sha512-8uCLCSeow+N6CrNzAB54lbNFipC1DOPXZeOTeSlfvJaNUohg0A9eebmJNxs4Ik/OyEDqmF2thvyCzkwkmNnTtg==",
       "package": "mermaid",
       "repository": "git+https://github.com/mermaid-js/mermaid.git",
-      "shasum": "57ae2342f6c45b967113b04c9258430bdd057ee8",
-      "tarball": "https://registry.npmjs.org/mermaid/-/mermaid-11.16.1.tgz",
-      "version": "11.16.1"
+      "shasum": "989d060cb9715fed849a74ad550911519300fcc5",
+      "tarball": "https://registry.npmjs.org/mermaid/-/mermaid-12.4.1.tgz",
+      "version": "12.4.1"
     }
   },
   "schema": 1
