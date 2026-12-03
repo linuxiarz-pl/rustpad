@@ -65,15 +65,12 @@ const NODE_STYLE = [
   "classDef infraOther fill:#e5e7eb,stroke:#7d8695,color:#303a47,stroke-width:2px;",
 ];
 
-// Operators are deliberately distinct from Mermaid syntax and are mapped to
-// validated, deterministic Mermaid edges below. No user text is emitted as DSL.
 const OPERATOR_VALUES = [
   "<-.->", "<-->", "<==>", "<..>", "<~>", "<=>", "<->", "-->", "==>",
   "-.->", "--x", "--o", "<--", "-x>", "-o>", "->", "<-", "=>", "~>",
   "..>", "---", "===", "-.-", "~~", "..", "--", "==",
 ];
-// Operators without arrows need separating spaces, so host/group names such
-// as edge--blue or node{1..8}.local never become accidental connections.
+
 const BARE_OPERATORS = new Set(["--", "---", "==", "===", "~~", "..", "-.-"]);
 const EDGE_OPERATORS = new RegExp(OPERATOR_VALUES.map(value => {
   const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -86,6 +83,23 @@ const LINK_COLORS = Object.freeze({
   gray: "#64748b", grey: "#64748b", pink: "#db2777", black: "#111827",
 });
 const DIRECTION_VALUES = { horizontal: "LR", vertical: "TB", responsive: "AUTO", auto: "AUTO" };
+const DENSITY_PROFILES = Object.freeze({
+  tight: Object.freeze({ nodeSpacing: 12, rankSpacing: 20, padding: 3, diagramPadding: 5, minNodeWidth: 0, fontSize: 12 }),
+  normal: Object.freeze({ nodeSpacing: 30, rankSpacing: 38, padding: 9, diagramPadding: 12, minNodeWidth: 0, fontSize: 14 }),
+  loose: Object.freeze({ nodeSpacing: 50, rankSpacing: 55, padding: 15, diagramPadding: 20, minNodeWidth: 0, fontSize: 16 }),
+});
+const DENSITY_VALUES = ["auto", ...Object.keys(DENSITY_PROFILES)];
+const FLOWCHART_DIRECTION = /(?:^|\n)flowchart (LR|RL|TB|BT)(?=\r?\n|$)/;
+
+export function infrastructureMermaidDirection(source) {
+  return String(source).match(FLOWCHART_DIRECTION)?.[1] || null;
+}
+
+export function replaceInfrastructureMermaidDirection(source, direction) {
+  if (!["LR", "RL", "TB", "BT"].includes(direction)) return source;
+  return String(source).replace(/(^|\n)flowchart (LR|RL|TB|BT)(?=\r?\n|$)/,
+    (_match, leading) => `${leading}flowchart ${direction}`);
+}
 
 function parseLinkStyle(raw) {
   const style = {};
@@ -125,8 +139,6 @@ function escapeHtml(value) {
   }[char]));
 }
 
-// Mermaid accepts an intentionally limited label alphabet; source text never
-// becomes graph syntax (IDs, classes, or directives).
 function mermaidLabel(value) {
   return String(value)
     .replace(/[\r\n]/g, " ")
@@ -225,6 +237,9 @@ export function parseInfrastructure(source) {
   let title = "";
   let direction = "LR";
   let view = "fit";
+  let nodes = "auto";
+  let density = "auto";
+  let zoom = 100;
   let printHosts = false;
   const lines = String(source ?? "").split(/\r?\n/);
   const byName = new Map();
@@ -237,7 +252,7 @@ export function parseInfrastructure(source) {
     if (!line || /^(#|\/\/|;)/.test(line)) continue;
     if (line.length > MAX_LINE_LENGTH) { addError(lineNumber, "longLine"); continue; }
 
-    const directive = line.match(/^(title|tytuł|tytul|direction|kierunek|layout|uklad|układ|view|widok|print-hosts|expand-hosts-in-print)\s*:\s*(.*)$/i);
+    const directive = line.match(/^(title|tytuł|tytul|direction|kierunek|layout|uklad|układ|view|widok|node-size|density|zoom|print-hosts|expand-hosts-in-print)\s*:\s*(.*)$/i);
     if (directive) {
       const key = directive[1].toLowerCase();
       const value = directive[2].trim();
@@ -250,6 +265,17 @@ export function parseInfrastructure(source) {
       } else if (["view", "widok"].includes(key)) {
         view = value.toLowerCase();
         if (!["fit", "scroll"].includes(view)) addError(lineNumber, "invalidView");
+      } else if (key === "node-size") {
+        nodes = value.toLowerCase();
+        if (!["auto", "compact", "full"].includes(nodes)) addError(lineNumber, "invalidNodes");
+      } else if (key === "density") {
+        density = value.toLowerCase();
+        if (!DENSITY_VALUES.includes(density)) addError(lineNumber, "invalidDensity");
+      } else if (key === "zoom") {
+        const match = value.match(/^(\d{2,3})\s*%?$/);
+        const percent = match ? Number(match[1]) : NaN;
+        if (!Number.isInteger(percent) || percent < 40 || percent > 250 || percent % 5 !== 0) addError(lineNumber, "invalidZoom");
+        else zoom = percent;
       } else {
         if (!/^(yes|no|true|false|on|off|1|0)$/i.test(value)) addError(lineNumber, "invalidPrintHosts");
         else printHosts = /^(yes|true|on|1)$/i.test(value);
@@ -257,8 +283,6 @@ export function parseInfrastructure(source) {
       continue;
     }
 
-    // Accept extended edge styles and selectors such as @app, @database or *.
-    // The style suffix applies to the final segment of a chained connection.
     const firstOperator = EDGE_OPERATORS.exec(line);
     if (firstOperator && (line.indexOf(":") < 0 || firstOperator.index < line.indexOf(":"))) {
       let expression = line;
@@ -331,18 +355,15 @@ export function parseInfrastructure(source) {
     const sources = resolve(link.from);
     const targets = resolve(link.to);
     for (const fromIndex of sources) for (const toIndex of targets) {
-      // A wildcard stands for other components, not a component connected to itself.
       if (fromIndex === toIndex && [...link.from, ...link.to].some(name => name === "*" || name.startsWith("@"))) continue;
       if (resolved.length >= MAX_CONNECTIONS) { addError(link.line, "tooManyConnections"); break; }
       resolved.push({ fromIndex, toIndex, kind: link.kind, label: link.label, style: link.style, line: link.line });
     }
   }
-  return { title, direction, view, printHosts, groups, links: errors.length ? [] : resolved, errors };
+  return { title, direction, view, nodes, density, zoom, printHosts, groups, links: errors.length ? [] : resolved, errors };
 
 }
 
-// Categories classify relationships, not the technologies represented by nodes.
-// Explicit [type=...] wins. Automatic inference is intentionally conservative.
 export function infrastructureLinkCategory(link, groups = []) {
   if (link.style?.category) return link.style.category;
   if (BLOCKED_OPERATORS.has(link.kind)) return "security";
@@ -364,13 +385,10 @@ export function infrastructureLinkCategory(link, groups = []) {
   return "traffic";
 }
 
-// Directed adjacency, with reverse/bidirectional operators handled explicitly.
 export function infrastructureArcs(model, categories = null) {
   const chosen = categories && new Set(categories);
   const arcs = [];
   (model.links || []).forEach((link, index) => {
-    // Denied connections can be focused and filtered, but must never become
-    // reachable routes or simulated dependencies, even under a security filter.
     if (BLOCKED_OPERATORS.has(link.kind)) return;
     if (chosen && !chosen.has(infrastructureLinkCategory(link, model.groups))) return;
     const backwards = REVERSE_OPERATORS.has(link.kind);
@@ -381,8 +399,6 @@ export function infrastructureArcs(model, categories = null) {
   });
   return arcs;
 }
-
-// BFS shortest path by hop count. Paths can be filtered by category.
 export function infrastructureShortestPath(model, start, end, categories = null) {
   if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < 0 || start >= model.groups.length || end >= model.groups.length) return null;
   const prev = new Map([[start, null]]);
@@ -405,8 +421,6 @@ export function infrastructureShortestPath(model, start, end, categories = null)
   return { nodes, edges };
 }
 
-// Reverse-dependency reachability: A -> B means A uses/depends on B.
-// This is NOT a live availability, redundancy or SLA check.
 export function infrastructureFailureImpact(model, start, categories = ["traffic", "replication", "storage"]) {
   if (!Number.isInteger(start) || start < 0 || start >= model.groups.length) return { nodes: [], edges: [] };
   const arcs = infrastructureArcs(model, categories);
@@ -428,21 +442,37 @@ function shortHostText(group) {
   return `${group.hosts[0]} +${group.hosts.length - 1}`;
 }
 
+export function infrastructureNodeDensity(model) {
+  if (model.nodes === "compact" || model.nodes === "full") return model.nodes;
+  return model.groups.length >= 10 || model.links.length >= 24 ? "compact" : "full";
+}
+
+export function infrastructureLayoutDensity(model) {
+  if (Object.hasOwn(DENSITY_PROFILES, model.density)) return model.density;
+  return model.groups.length >= 10 || model.links.length >= 24 ? "tight" : "normal";
+}
+
 export function infrastructureMermaid(model, overrideDirection) {
   if (model.errors?.length) throw new Error("Cannot generate a diagram from invalid infrastructure definitions");
   const direction = ["LR", "RL", "TB", "BT"].includes(overrideDirection)
     ? overrideDirection : (model.direction === "AUTO" ? "LR" : model.direction);
-  const lines = [`flowchart ${direction}`];
+  const compact = infrastructureNodeDensity(model) === "compact";
+  const profile = DENSITY_PROFILES[infrastructureLayoutDensity(model)];
+  const settings = { flowchart: { nodeSpacing: profile.nodeSpacing, rankSpacing: profile.rankSpacing, padding: profile.padding, diagramPadding: profile.diagramPadding, minNodeWidth: profile.minNodeWidth }, themeVariables: { fontSize: `${profile.fontSize}px` } };
+  const lines = [`%%{init: ${JSON.stringify(settings)}}%%`, `flowchart ${direction}`];
   model.groups.forEach((group, index) => {
     const header = mermaidLabel(group.name);
-    const hosts = shortHostText(group);
-    const synopsis = hosts ? `<br/>${mermaidLabel(hosts.slice(0, 54))}${hosts.length > 54 ? "…" : ""}` : "";
-    lines.push(`  rp${index}["${header}<br/>${group.count} ×${synopsis}"]:::${TYPE_CLASSES[group.type] || TYPE_CLASSES.other}`);
+    if (compact) {
+      lines.push(`  rp${index}["${header} · ${group.count}×"]:::${TYPE_CLASSES[group.type] || TYPE_CLASSES.other}`);
+    } else {
+      const hosts = shortHostText(group);
+      const synopsis = hosts ? `<br/>${mermaidLabel(hosts.slice(0, 54))}${hosts.length > 54 ? "…" : ""}` : "";
+      lines.push(`  rp${index}["${header}<br/>${group.count} ×${synopsis}"]:::${TYPE_CLASSES[group.type] || TYPE_CLASSES.other}`);
+    }
   });
   const edgeStyles = [];
   model.links.forEach((link, index) => {
     const label = mermaidLabel(link.label);
-    // Mermaid emits arrows from the second node to the first for reverse links.
     const reversed = ["<-", "<--"].includes(link.kind);
     const start = reversed ? link.toIndex : link.fromIndex;
     const end = reversed ? link.fromIndex : link.toIndex;
@@ -474,13 +504,56 @@ export function infrastructureMermaid(model, overrideDirection) {
     if (declarations.length) edgeStyles.push(`linkStyle ${index} ${declarations.join(",")};`);
   });
   lines.push(...NODE_STYLE, ...edgeStyles);
+  lines.push(`classDef infraDensity font-size:${profile.fontSize}px;`);
+  lines.push(`class ${model.groups.map((_, index) => `rp${index}`).join(",")} infraDensity;`);
+  if (compact) {
+    lines.push(`classDef infraCompact font-size:${profile.fontSize}px;`);
+    lines.push(`class ${model.groups.map((_, index) => `rp${index}`).join(",")} infraCompact;`);
+  }
   return lines.join("\n");
 }
 
-// Keep the generated SVG responsive without changing host inventories or the note.
-// Called once before each Mermaid pass and again on preview container resize.
+function setInfrastructureLayoutOption(diagram, option, value) {
+  const values = option === "nodes" ? ["auto", "compact", "full"] : DENSITY_VALUES;
+  if (!values.includes(value)) return false;
+  const graph = diagram.querySelector(".infrastructure-diagram__graph");
+  const metadata = edgeMetadata(diagram);
+  if (!graph || !metadata) return false;
+  const current = graph.dataset.mermaidSource || graph.textContent || "";
+  const model = {
+    ...metadata.topology,
+    direction: diagram.dataset.infraDirection,
+    nodes: option === "nodes" ? value : (diagram.dataset.infraNodes || "auto"),
+    density: option === "density" ? value : (diagram.dataset.infraDensity || "auto"),
+  };
+  const updated = infrastructureMermaid(model, infrastructureMermaidDirection(current));
+  diagram.dataset.infraNodes = model.nodes;
+  diagram.dataset.infraEffectiveNodes = infrastructureNodeDensity(model);
+  diagram.dataset.infraDensity = model.density;
+  diagram.dataset.infraEffectiveDensity = infrastructureLayoutDensity(model);
+  const select = diagram.querySelector(option === "nodes" ? "[data-infra-nodes]" : "[data-infra-density]");
+  if (select) select.value = value;
+  if (updated === current) return false;
+  graph.dataset.mermaidSource = updated;
+  graph.textContent = updated;
+  graph.removeAttribute("data-processed");
+  return true;
+}
+
+export function setInfrastructureNodeDensity(diagram, density) {
+  return setInfrastructureLayoutOption(diagram, "nodes", density);
+}
+
+export function setInfrastructureLayoutDensity(diagram, density) {
+  return setInfrastructureLayoutOption(diagram, "density", density);
+}
+
 export function updateInfrastructureResponsiveLayout(root) {
   let changed = false;
+  for (const diagram of root.querySelectorAll('.infrastructure-diagram')) {
+    const controller = infrastructureControllers.get(diagram);
+    if (controller) updateInfrastructureZoom(diagram, controller);
+  }
   for (const diagram of root.querySelectorAll('.infrastructure-diagram[data-infra-direction="AUTO"]')) {
     const graph = diagram.querySelector('.infrastructure-diagram__graph');
     if (!graph) continue;
@@ -489,9 +562,9 @@ export function updateInfrastructureResponsiveLayout(root) {
     const count = Number(diagram.dataset.infraGroups) || 0;
     const desired = width < 720 || (count > 12 && width < 1080) ? "TB" : "LR";
     const source = graph.dataset.mermaidSource || graph.textContent || "";
-    if (!/^flowchart (LR|RL|TB|BT)/.test(source)) continue;
-    if (source.startsWith(`flowchart ${desired}\n`)) continue;
-    const updated = source.replace(/^flowchart (LR|RL|TB|BT)/, `flowchart ${desired}`);
+    if (!infrastructureMermaidDirection(source)) continue;
+    if (infrastructureMermaidDirection(source) === desired) continue;
+    const updated = replaceInfrastructureMermaidDirection(source, desired);
     graph.dataset.mermaidSource = updated;
     graph.textContent = updated;
     graph.removeAttribute("data-processed");
@@ -500,9 +573,6 @@ export function updateInfrastructureResponsiveLayout(root) {
   return changed;
 }
 
-// SVG-only interaction: no Mermaid `click` DSL or unsafe inline callbacks.
-// IDs (rpedgeN) identify parallel edges independently, and metadata comes only
-// from the validated topology model, never from SVG label contents.
 const infrastructureControllers = new WeakMap();
 const EDGE_ID_PATTERN = /(?:^|[^a-zA-Z0-9])rpedge(\d+)(?!\d)/;
 const NODE_ID_PATTERN = /(?:^|[^a-zA-Z0-9])rp(\d+)(?!\d)/;
@@ -549,8 +619,6 @@ function edgeEndpoints(edge) {
 }
 
 function bindSvgEdges(svg, edges) {
-  // Mermaid 11.16.1 renders g.edgePath with IDs (rpedgeN). Retain
-  // endpoint/order fallbacks for compatible Mermaid renderers.
   const paths = [...svg.querySelectorAll("g.edgePath")];
   const rendered = paths.length ? paths : [...svg.querySelectorAll("path.flowchart-link")];
   const used = new Set();
@@ -565,14 +633,12 @@ function bindSvgEdges(svg, edges) {
     if (found >= 0 && !used.has(found)) { indexed.set(found, edge); used.add(found); }
     else pending.push(edge);
   }
-  // Multiple edges can share endpoints; match each duplicate only once.
   for (const edge of [...pending]) {
     const pair = edgeEndpoints(edge);
     if (!pair) continue;
     const index = edges.findIndex((value, i) => !used.has(i) && value[0] === pair[0] && value[1] === pair[1]);
     if (index >= 0) { indexed.set(index, edge); used.add(index); pending.splice(pending.indexOf(edge), 1); }
   }
-  // A final positional fallback applies only when ALL edges are present.
   if (rendered.length === edges.length && pending.length === edges.length - used.size) {
     const remaining = edges.map((_, i) => i).filter(i => !used.has(i));
     pending.forEach((edge, i) => indexed.set(remaining[i], edge));
@@ -580,8 +646,6 @@ function bindSvgEdges(svg, edges) {
   for (const [index, edge] of indexed) edge.setAttribute("data-infra-edge", String(index));
   return indexed;
 }
-
-// Pure topology utility, useful for the UI, tests and downstream features.
 export function infrastructureNodeRelations(model, selectedIndex) {
   const edges = model?.links || [];
   const neighbors = new Set();
@@ -733,16 +797,122 @@ function setInfrastructureSelection(diagram, index) {
   renderInfrastructureFocus(diagram, controller);
 }
 
-function updateInfrastructureZoom(diagram, controller) {
+export function updateInfrastructureZoomDirective(markdown, sourceLine, percentage) {
+  const value = Number(percentage);
+  if (!Number.isInteger(value) || value < 40 || value > 250 || value % 5 !== 0) return null;
+  const lines = String(markdown).split("\n");
+  const start = Number(sourceLine) - 1;
+  if (!Number.isInteger(start) || start < 0 || start >= lines.length) return null;
+  const opener = lines[start].match(/^([ \t]*)(`{3,}|~{3,})[ \t]*infra[ \t]*$/i);
+  if (!opener) return null;
+  const fence = opener[2];
+  let finish = -1;
+  for (let index = start + 1; index < lines.length; index++) {
+    const closing = lines[index].match(/^[ \t]*(`{3,}|~{3,})[ \t]*$/);
+    if (closing && closing[1][0] === fence[0] && closing[1].length >= fence.length) {
+      finish = index;
+      break;
+    }
+  }
+  if (finish < 0) return null;
+  let foundZoom = false;
+  let changed = false;
+  for (let index = start + 1; index < finish; index++) {
+    const existing = lines[index].match(/^([ \t]*)zoom[ \t]*:[ \t]*(.*)$/i);
+    if (!existing) continue;
+    foundZoom = true;
+    const updated = `${existing[1]}zoom: ${value}`;
+    if (lines[index] !== updated) { lines[index] = updated; changed = true; }
+  }
+  if (foundZoom) return changed ? lines.join("\n") : markdown;
+  let insertAt = start + 1;
+  for (let index = start + 1; index < finish; index++) {
+    const entry = lines[index].trim();
+    if (!entry || /^(#|\/\/|;)/.test(entry)) continue;
+    if (!/^(?:title|tytul|tytu\u0142|direction|kierunek|layout|uklad|uk\u0142ad|view|widok|node-size|density|print-hosts|expand-hosts-in-print)\s*:/i.test(entry)) break;
+    insertAt = index + 1;
+  }
+  lines.splice(insertAt, 0, `${opener[1]}zoom: ${value}`);
+  return lines.join("\n");
+}
+
+export function infrastructureZoomWidth(natural, available, view, percentage) {
+  const base = view === "scroll" ? natural : Math.min(natural, available);
+  return Math.max(1, Math.round(Math.max(1, base) * percentage / 100));
+}
+
+export function infrastructureOverviewWidth(naturalWidth, naturalHeight, availableWidth, availableHeight) {
+  if (![naturalWidth, naturalHeight, availableWidth, availableHeight].every(value => Number.isFinite(value) && value > 0)) return 0;
+  return Math.max(1, Math.min(naturalWidth, availableWidth, availableHeight * naturalWidth / naturalHeight));
+}
+
+export function infrastructureWheelZoomRatio(currentWidth, baseWidth, deltaPixels) {
+  if (![currentWidth, baseWidth, deltaPixels].every(Number.isFinite) || currentWidth <= 0 || baseWidth <= 0) return 0;
+  return Math.min(4, Math.max(.01, currentWidth / baseWidth * Math.exp(-Math.max(-400, Math.min(400, deltaPixels)) * .0012)));
+}
+
+function updateInfrastructureZoom(diagram, controller, anchor = null) {
   const graph = diagram.querySelector(".infrastructure-diagram__graph");
   const svg = controller?.svg;
   if (!graph || !svg) return;
-  const percentage = Math.min(300, Math.max(50, Number(diagram.dataset.infraZoom) || 100));
+  const requested = Number(diagram.dataset.infraZoom);
+  const percentage = Number.isFinite(requested) && requested > 0
+    ? Math.min(250, Math.max(40, requested)) : 100;
   diagram.dataset.infraZoom = String(percentage);
-  if (percentage === 100) svg.style.removeProperty("--infra-zoom-width");
-  else svg.style.setProperty("--infra-zoom-width", `${percentage}%`);
+  const overview = diagram.dataset.infraFit === "true";
+  const fitButton = diagram.querySelector("[data-infra-fit]");
+  if (fitButton) fitButton.setAttribute("aria-pressed", String(overview));
   const label = diagram.querySelector("[data-infra-zoom-label]");
   if (label) label.textContent = `${percentage}%`;
+  const slider = diagram.querySelector("[data-infra-zoom-range]");
+
+  const box = svg.getAttribute("viewBox")?.trim().split(/[ ,]+/).map(Number);
+  const natural = box?.length === 4 && Number.isFinite(box[2]) && box[2] > 0 ? box[2] : 0;
+  const naturalHeight = box?.length === 4 && Number.isFinite(box[3]) && box[3] > 0 ? box[3] : 0;
+  if (!natural || !naturalHeight) return;
+  if (graph.clientWidth <= 0) return;
+  const styles = getComputedStyle(graph);
+  const available = Math.max(1, graph.clientWidth - parseFloat(styles.paddingLeft || 0) - parseFloat(styles.paddingRight || 0) - 4);
+  const maxHeight = Number.parseFloat(styles.maxHeight);
+  const fallbackHeight = (graph.ownerDocument?.defaultView?.innerHeight || 800) * .65;
+  const availableHeight = Math.max(1, (Number.isFinite(maxHeight) && maxHeight > 0 ? maxHeight : fallbackHeight)
+    - parseFloat(styles.paddingTop || 0) - parseFloat(styles.paddingBottom || 0) - 4);
+  const view = diagram.classList.contains("infrastructure-diagram--scroll") ? "scroll" : "fit";
+  const baseWidth = infrastructureZoomWidth(natural, available, view, 100);
+  const wheelRatio = Number(diagram.dataset.infraWheelRatio);
+  const wheelActive = !overview && Number.isFinite(wheelRatio) && wheelRatio >= .01 && wheelRatio <= 4;
+  const width = overview
+    ? infrastructureOverviewWidth(natural, naturalHeight, available, availableHeight)
+    : wheelActive ? baseWidth * wheelRatio : infrastructureZoomWidth(natural, available, view, percentage);
+  if (overview && label) {
+    const scale = width / natural * 100;
+    label.textContent = `${scale < 10 ? scale.toFixed(1) : Math.round(scale)}%`;
+    label.title = fitButton?.title || "Fit entire diagram";
+  } else if (wheelActive && label) {
+    const scale = width / baseWidth * 100;
+    label.textContent = `${scale < 10 ? scale.toFixed(1) : Math.round(scale)}%`;
+    label.removeAttribute("title");
+  } else if (label) label.removeAttribute("title");
+  if (slider) slider.value = String(wheelActive
+    ? Math.round(Math.max(40, Math.min(250, wheelRatio * 100)) / 5) * 5 : percentage);
+
+  const before = anchor ? svg.getBoundingClientRect() : null;
+  const pointerX = before?.width > 0 ? Math.max(0, Math.min(1, (anchor.clientX - before.left) / before.width)) : 0;
+  const pointerY = before?.height > 0 ? Math.max(0, Math.min(1, (anchor.clientY - before.top) / before.height)) : 0;
+  const previous = svg.getBoundingClientRect().width;
+  if (Math.abs(previous - width) > .5) {
+    const horizontalCenter = !anchor ? (graph.scrollLeft + graph.clientWidth / 2) / Math.max(1, graph.scrollWidth) : 0;
+    const verticalCenter = !anchor ? (graph.scrollTop + graph.clientHeight / 2) / Math.max(1, graph.scrollHeight) : 0;
+    svg.style.setProperty("--infra-zoom-width", `${width}px`);
+    if (anchor) {
+      const after = svg.getBoundingClientRect();
+      graph.scrollLeft += after.left + pointerX * after.width - anchor.clientX;
+      graph.scrollTop += after.top + pointerY * after.height - anchor.clientY;
+    } else {
+      graph.scrollLeft = horizontalCenter * graph.scrollWidth - graph.clientWidth / 2;
+      graph.scrollTop = verticalCenter * graph.scrollHeight - graph.clientHeight / 2;
+    }
+  } else svg.style.setProperty("--infra-zoom-width", `${width}px`);
   updateInfrastructureMinimap(diagram, controller);
 }
 
@@ -816,10 +986,75 @@ function attachInfrastructureEvents(diagram, graph) {
   diagram.querySelector("[data-infra-filter]")?.addEventListener("change", () => {
     renderInfrastructureFocus(diagram, infrastructureControllers.get(diagram));
   });
-  for (const button of diagram.querySelectorAll("[data-infra-zoom-step]")) button.addEventListener("click", () => {
-    const step = Number(button.dataset.infraZoomStep);
-    diagram.dataset.infraZoom = String(step === 0 ? 100 : Math.min(300, Math.max(50, (Number(diagram.dataset.infraZoom) || 100) + step)));
+  const saveZoom = () => diagram.dispatchEvent(new CustomEvent("infrastructure:zoom-change", {
+    bubbles: true,
+    detail: { sourceLine: Number(diagram.dataset.sourceLine), zoom: Number(diagram.dataset.infraZoom) },
+  }));
+
+  diagram.querySelector("[data-infra-fit]")?.addEventListener("click", () => {
+    diagram.dataset.infraFit = String(diagram.dataset.infraFit !== "true");
     updateInfrastructureZoom(diagram, infrastructureControllers.get(diagram));
+  });
+  for (const button of diagram.querySelectorAll("[data-infra-zoom-step]")) button.addEventListener("click", () => {
+    diagram.dataset.infraFit = "false";
+    const step = Number(button.dataset.infraZoomStep);
+    const transient = Number(diagram.dataset.infraWheelRatio) * 100;
+    const current = Number.isFinite(transient) && transient > 0
+      ? Math.round(transient / 5) * 5 : (Number(diagram.dataset.infraZoom) || 100);
+    delete diagram.dataset.infraWheelRatio;
+    diagram.dataset.infraZoom = String(step === 0 ? 100 : current + step);
+    updateInfrastructureZoom(diagram, infrastructureControllers.get(diagram));
+    saveZoom();
+  });
+  diagram.querySelector("[data-infra-zoom-range]")?.addEventListener("input", event => {
+    diagram.dataset.infraFit = "false";
+    delete diagram.dataset.infraWheelRatio;
+    diagram.dataset.infraZoom = event.currentTarget.value;
+    updateInfrastructureZoom(diagram, infrastructureControllers.get(diagram));
+  });
+  diagram.querySelector("[data-infra-zoom-range]")?.addEventListener("change", saveZoom);
+  let wheelDelta = 0;
+  let wheelPointer = null;
+  let wheelScheduled = false;
+  graph.addEventListener("wheel", event => {
+    if (!event.ctrlKey) return;
+    event.preventDefault();
+    const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? Math.max(1, graph.clientHeight) : 1);
+    if (!Number.isFinite(pixels) || pixels === 0) return;
+    wheelDelta += pixels;
+    wheelPointer = { clientX: event.clientX, clientY: event.clientY };
+    if (wheelScheduled) return;
+    wheelScheduled = true;
+    graph.ownerDocument.defaultView.requestAnimationFrame(() => {
+      wheelScheduled = false;
+      const delta = wheelDelta;
+      wheelDelta = 0;
+      const active = infrastructureControllers.get(diagram);
+      const svg = active?.svg;
+      if (!svg?.isConnected || !graph.clientWidth) return;
+      const box = svg.getAttribute("viewBox")?.trim().split(/[ ,]+/).map(Number);
+      const natural = box?.length === 4 ? box[2] : 0;
+      if (!Number.isFinite(natural) || natural <= 0) return;
+      const styles = getComputedStyle(graph);
+      const available = Math.max(1, graph.clientWidth - parseFloat(styles.paddingLeft || 0) - parseFloat(styles.paddingRight || 0) - 4);
+      const view = diagram.classList.contains("infrastructure-diagram--scroll") ? "scroll" : "fit";
+      const base = infrastructureZoomWidth(natural, available, view, 100);
+      const ratio = infrastructureWheelZoomRatio(svg.getBoundingClientRect().width, base, delta);
+      if (!ratio) return;
+      diagram.dataset.infraWheelRatio = String(ratio);
+      diagram.dataset.infraFit = "false";
+      updateInfrastructureZoom(diagram, active, wheelPointer);
+    });
+  }, { passive: false });
+  diagram.querySelector("[data-infra-nodes]")?.addEventListener("change", event => {
+    if (setInfrastructureNodeDensity(diagram, event.currentTarget.value)) {
+      diagram.dispatchEvent(new CustomEvent("infrastructure:render", { bubbles: true }));
+    }
+  });
+  diagram.querySelector("[data-infra-density]")?.addEventListener("change", event => {
+    if (setInfrastructureLayoutDensity(diagram, event.currentTarget.value)) {
+      diagram.dispatchEvent(new CustomEvent("infrastructure:render", { bubbles: true }));
+    }
   });
   graph.addEventListener("scroll", () => updateInfrastructureMinimap(diagram, infrastructureControllers.get(diagram)), { passive: true });
   diagram.querySelector("[data-infra-minimap]")?.addEventListener("click", event => {
@@ -875,6 +1110,9 @@ const MESSAGE_KEYS = {
   missingTitle: ["infrastructure.error.missingTitle", "Enter a diagram title."],
   invalidDirection: ["infrastructure.error.invalidDirection", "Direction must be auto, LR, RL, TB, or BT."],
   invalidView: ["infrastructure.error.invalidView", "View must be fit or scroll."],
+  invalidNodes: ["infrastructure.error.invalidNodes", "Node size must be auto, compact, or full."],
+  invalidDensity: ["infrastructure.error.invalidDensity", "Density must be auto, tight, normal, or loose."],
+  invalidZoom: ["infrastructure.error.invalidZoom", "Zoom must be 40-250 in steps of 5 (e.g. zoom: 90)."],
   invalidPrintHosts: ["infrastructure.error.invalidPrintHosts", "Use print-hosts: yes or no."],
   invalidSelector: ["infrastructure.error.invalidSelector", "Unknown group selector: {name}."],
   emptySelector: ["infrastructure.error.emptySelector", "No groups match selector: {name}."],
@@ -913,31 +1151,24 @@ export function renderInfrastructureBlock(source, sourceLine = 1, translate = (_
   const total = model.groups.reduce((sum, group) => sum + group.count, 0);
   const names = escapeHtml(JSON.stringify(model.groups.map(group => group.name)));
   const edges = escapeHtml(JSON.stringify(model.links.map(link => ["<-", "<--"].includes(link.kind) ? [link.toIndex, link.fromIndex] : [link.fromIndex, link.toIndex])));
-  const topology = escapeHtml(JSON.stringify({ groups: model.groups.map(g => ({ name: g.name, type: g.type, hosts: g.hosts, count: g.count })), links: model.links }));
+  const topology = escapeHtml(JSON.stringify({ groups: model.groups.map(g => ({ name: g.name, type: g.type, hosts: g.hosts, patterns: g.patterns, count: g.count })), links: model.links }));
   const inventory = model.groups.map(group => {
     const hostList = group.hosts.length
       ? `<ul>${group.hosts.map(host => `<li><code>${escapeHtml(host)}</code></li>`).join("")}</ul>`
       : `<p>${escapeHtml(tr("infrastructure.unnamed", "Hostnames not specified"))}</p>`;
     return `<div class="infrastructure-diagram__group infrastructure-diagram__group--${group.type}"><div class="infrastructure-diagram__group-heading"><strong>${escapeHtml(group.name)}</strong><span>${group.count}</span></div>${hostList}</div>`;
   }).join("");
-  const help = `<details class="infrastructure-diagram__help"><summary aria-label="${escapeHtml(tr("infrastructure.helpTitle", "Diagram syntax help"))}" title="${escapeHtml(tr("infrastructure.helpTitle", "Diagram syntax help"))}">?</summary>`
-    + `<div class="infrastructure-diagram__help-body"><strong>${escapeHtml(tr("infrastructure.helpTitle", "Diagram syntax help"))}</strong>`
-    + `<p>${escapeHtml(tr("infrastructure.helpGroups", "Groups: Web[app]: web{01..04}.local; 3x for unnamed hosts."))}</p>`
-    + `<p>${escapeHtml(tr("infrastructure.helpLinks", "Links: -> normal, <- reverse, <-> both, => strong, -- plain, ~> dashed, ..> dotted, -x> blocked (not traversable), -o> circle."))}</p>`
-    + `<p><code>* ~> Logs</code> · <code>@app ~> Monitoring</code> · <code>A, B -> C: HTTPS [color=blue, width=3, line=dashed]</code></p>`
-    + `<p><code>direction: auto / TB / LR / RL / BT</code><br><code>view: fit / scroll</code><br><code>print-hosts: yes / no</code></p>`
-    + `<p>${escapeHtml(tr("infrastructure.focusHelp", "Click a block to highlight its connections; use Animate for moving lines, Clear or Escape to reset."))}</p>`
-    + `<p>${escapeHtml(tr("infrastructure.explorerHelp", "Modes: Connections (click one node); Path A → B (click start, then destination); Failure impact (click affected source). Filter links by relationship, use +/- to zoom, click the minimap to navigate. Details list hosts and relationships. Failure impact is estimated from the diagram, not live monitoring."))}</p>`
-    + `<p><code>A -> B: metrics [type=monitoring, color=blue]</code></p></div></details>`;
-  return `<section class="infrastructure-diagram${model.view === "scroll" ? " infrastructure-diagram--scroll" : ""} preview-source-line" data-source-line="${line}" data-infra-direction="${escapeHtml(model.direction)}" data-infra-groups="${model.groups.length}" data-infra-print-hosts="${model.printHosts}" data-infra-names="${names}" data-infra-edges="${edges}" data-infra-topology="${topology}" data-infra-hint="${escapeHtml(tr("infrastructure.focusHint", "Click a block to highlight connections"))}" data-infra-path-start="${escapeHtml(tr("infrastructure.pathStart", "Select the starting node"))}" data-infra-path-end="${escapeHtml(tr("infrastructure.pathEnd", "Select the destination node"))}" data-infra-path-missing="${escapeHtml(tr("infrastructure.pathMissing", "No directed path for the selected filter"))}" data-infra-failure-hint="${escapeHtml(tr("infrastructure.failureHint", "Select a failed node"))}" data-infra-potential="${escapeHtml(tr("infrastructure.potential", "potentially affected groups"))}" data-infra-unnamed="${escapeHtml(tr("infrastructure.unnamed", "Hostnames not specified"))}" data-infra-selected-message="${escapeHtml(tr("infrastructure.focusSelected", "{name}: {count} connections"))}" data-infra-node-message="${escapeHtml(tr("infrastructure.focusNode", "Show connections for {name}"))}">`
+  return `<section class="infrastructure-diagram${model.view === "scroll" ? " infrastructure-diagram--scroll" : ""} preview-source-line" data-source-line="${line}" data-infra-direction="${escapeHtml(model.direction)}" data-infra-groups="${model.groups.length}" data-infra-nodes="${escapeHtml(model.nodes)}" data-infra-effective-nodes="${infrastructureNodeDensity(model)}" data-infra-density="${escapeHtml(model.density)}" data-infra-effective-density="${infrastructureLayoutDensity(model)}" data-infra-zoom="${model.zoom}" data-infra-configured-zoom="${model.zoom}" data-infra-print-hosts="${model.printHosts}" data-infra-names="${names}" data-infra-edges="${edges}" data-infra-topology="${topology}" data-infra-hint="${escapeHtml(tr("infrastructure.focusHint", "Click a block to highlight connections"))}" data-infra-path-start="${escapeHtml(tr("infrastructure.pathStart", "Select the starting node"))}" data-infra-path-end="${escapeHtml(tr("infrastructure.pathEnd", "Select the destination node"))}" data-infra-path-missing="${escapeHtml(tr("infrastructure.pathMissing", "No directed path for the selected filter"))}" data-infra-failure-hint="${escapeHtml(tr("infrastructure.failureHint", "Select a failed node"))}" data-infra-potential="${escapeHtml(tr("infrastructure.potential", "potentially affected groups"))}" data-infra-unnamed="${escapeHtml(tr("infrastructure.unnamed", "Hostnames not specified"))}" data-infra-selected-message="${escapeHtml(tr("infrastructure.focusSelected", "{name}: {count} connections"))}" data-infra-node-message="${escapeHtml(tr("infrastructure.focusNode", "Show connections for {name}"))}">`
     + `<header class="infrastructure-diagram__header"><span class="infrastructure-diagram__eyebrow">${escapeHtml(tr("infrastructure.kind", "Infrastructure"))}</span>`
     + `<strong class="infrastructure-diagram__title">${escapeHtml(model.title || tr("infrastructure.defaultTitle", "Server topology"))}</strong>`
     + `<span class="infrastructure-diagram__stat">${escapeHtml(tr("infrastructure.groups", "Groups"))}: <b>${model.groups.length}</b></span>`
-    + `<span class="infrastructure-diagram__stat">${escapeHtml(tr("infrastructure.hosts", "Hosts"))}: <b>${total}</b></span>${help}</header>`
+    + `<span class="infrastructure-diagram__stat">${escapeHtml(tr("infrastructure.hosts", "Hosts"))}: <b>${total}</b></span></header>`
     + `<div class="infrastructure-diagram__tools"><span class="infrastructure-diagram__focus-status" data-infra-status role="status" aria-live="polite">${escapeHtml(tr("infrastructure.focusHint", "Click a block to highlight connections"))}</span>`
     + `<label class="infrastructure-diagram__control">${escapeHtml(tr("infrastructure.mode", "Mode"))} <select data-infra-mode><option value="focus">${escapeHtml(tr("infrastructure.modeFocus", "Connections"))}</option><option value="path">${escapeHtml(tr("infrastructure.modePath", "A → B path"))}</option><option value="failure">${escapeHtml(tr("infrastructure.modeFailure", "Failure impact"))}</option></select></label>`
     + `<label class="infrastructure-diagram__control">${escapeHtml(tr("infrastructure.filter", "Links"))} <select data-infra-filter><option value="all">${escapeHtml(tr("infrastructure.all", "All"))}</option>${LINK_CATEGORIES.map(key => `<option value="${key}">${escapeHtml(tr(`infrastructure.category.${key}`, key))}</option>`).join("")}</select></label>`
-    + `<button type="button" class="infrastructure-diagram__tool" data-infra-zoom-step="-25" aria-label="${escapeHtml(tr("infrastructure.zoomOut", "Zoom out"))}">−</button><span data-infra-zoom-label>100%</span><button type="button" class="infrastructure-diagram__tool" data-infra-zoom-step="25" aria-label="${escapeHtml(tr("infrastructure.zoomIn", "Zoom in"))}">+</button><button type="button" class="infrastructure-diagram__tool" data-infra-zoom-step="0">${escapeHtml(tr("infrastructure.zoomReset", "Reset zoom"))}</button>`
+    + `<label class="infrastructure-diagram__control">${escapeHtml(tr("infrastructure.nodes", "Nodes"))} <select data-infra-nodes><option value="auto"${model.nodes === "auto" ? " selected" : ""}>${escapeHtml(tr("infrastructure.nodesAuto", "Auto"))}</option><option value="compact"${model.nodes === "compact" ? " selected" : ""}>${escapeHtml(tr("infrastructure.nodesCompact", "Compact"))}</option><option value="full"${model.nodes === "full" ? " selected" : ""}>${escapeHtml(tr("infrastructure.nodesFull", "Detailed"))}</option></select></label>`
+    + `<label class="infrastructure-diagram__control">${escapeHtml(tr("infrastructure.density", "Spacing"))} <select data-infra-density><option value="auto"${model.density === "auto" ? " selected" : ""}>${escapeHtml(tr("infrastructure.densityAuto", "Auto"))}</option><option value="tight"${model.density === "tight" ? " selected" : ""}>${escapeHtml(tr("infrastructure.densityTight", "Tight"))}</option><option value="normal"${model.density === "normal" ? " selected" : ""}>${escapeHtml(tr("infrastructure.densityNormal", "Normal"))}</option><option value="loose"${model.density === "loose" ? " selected" : ""}>${escapeHtml(tr("infrastructure.densityLoose", "Loose"))}</option></select></label>`
+    + `<div class="infrastructure-diagram__zoom"><button type="button" class="infrastructure-diagram__tool" data-infra-zoom-step="-10" aria-label="${escapeHtml(tr("infrastructure.zoomOut", "Zoom out"))}">−</button><input type="range" min="40" max="250" step="5" value="${model.zoom}" data-infra-zoom-range aria-label="${escapeHtml(tr("infrastructure.zoomScale", "Diagram scale"))}"><output data-infra-zoom-label>${model.zoom}%</output><button type="button" class="infrastructure-diagram__tool" data-infra-zoom-step="10" aria-label="${escapeHtml(tr("infrastructure.zoomIn", "Zoom in"))}">+</button><button type="button" class="infrastructure-diagram__tool" data-infra-zoom-step="0">${escapeHtml(tr("infrastructure.zoomReset", "100%"))}</button><button type="button" class="infrastructure-diagram__tool" data-infra-fit aria-pressed="false" title="${escapeHtml(tr("infrastructure.fitScreenHint", "Fit the entire diagram to the visible area"))}">${escapeHtml(tr("infrastructure.fitScreen", "Fit all"))}</button></div>`
     + `<button type="button" class="infrastructure-diagram__tool" data-infra-animation aria-pressed="false">${escapeHtml(tr("infrastructure.animate", "Animate flow"))}</button>`
     + `<button type="button" class="infrastructure-diagram__tool" data-infra-clear hidden>${escapeHtml(tr("infrastructure.clear", "Clear selection"))}</button></div>`
     + `<div class="mermaid infrastructure-diagram__graph">${escapeHtml(infrastructureMermaid(model))}</div>`

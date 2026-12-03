@@ -2,6 +2,14 @@
 
 RustPad is a collaborative Markdown editor with standalone notes and workspaces.
 
+## Release 0.2.102 - dense infrastructure diagrams and persistent zoom
+
+- New `density: auto | tight | normal | loose` directive changes Mermaid node padding, font size and gaps before graph layout. This is independent of `node-size` (label detail) and zoom (whole diagram scale). The spacing control remains available in the diagram.
+- New `zoom: 40..250` directive, in increments of five percent, sets the initial zoom for every viewer (for example `zoom: 90`). The editable note preview writes zoom control changes back to the appropriate `infra` fenced block through normal collaborative autosave; read-only/public changes are temporary.
+- Ctrl + mouse wheel (or trackpad pinch) over an `infra` diagram zooms continuously around the pointer. This is a temporary view-only gesture, including after **Fit all**; the saved `zoom:` and ordinary page scrolling remain unchanged.
+- Full documentation for `infra` is kept as a standalone project Markdown file: [docs/infrastructure.md](docs/infrastructure.md) / [Polish](docs/infrastructure.pl.md). The editor and preview no longer contain an infrastructure help modal or help button.
+- Diagram direction switching and PDF auto-orientation remain compatible with diagram-scoped Mermaid layout configuration. Existing `infra` notes remain valid.
+
 ## Release 0.2.101 - interactive infrastructure diagrams
 
 - Infrastructure diagrams now highlight all directly connected links and adjacent groups when a node is selected. Unrelated paths fade; a second click, Escape, or **Clear selection** restores the whole graph. Selection supports keyboard navigation (Tab, Enter, Space).
@@ -184,114 +192,9 @@ Indent the opening and closing backtick fences and their content to move the ent
 
 ## Infrastructure topology diagrams (`infra`)
 
-Use **More → Infrastructure diagram** in a Markdown note. The adjacent **?** button displays the syntax cheat sheet. In the rendered diagram, **?** shows the same help. Diagram definitions are saved as Markdown and automatically rendered as SVG in the editor preview, public Pages and PDF export; no external API or AI service is needed.
+Use **More > Infrastructure diagram** to insert a template in a Markdown note. The complete reference is in [docs/infrastructure.md](docs/infrastructure.md) ([Polish documentation](docs/infrastructure.pl.md)), including syntax, group types, link operators, styles, selectors, filters, failure analysis, layout, zoom persistence, printing and limits. It is maintained with the project sources and is **not displayed in a modal or copied into a note**.
 
-````markdown
-```infra
-title: Production and observability
-direction: auto
-view: fit
-print-hosts: no
-
-Firewall[network]: fw{1..2}.local
-HAProxy[proxy]: haproxy{1..4}.local
-Varnish[cache]: varnish{1..24}.local
-APP[app]: app{1..8}.local
-MySQL[database]: mysql{1..2}.local
-Redis[cache]: redis{1..2}.local
-Storage[storage]: san{1..2}.local
-Monitor[monitoring]: prometheus.local
-Logs[logging]: graylog.local
-Backup[backup]: restic.local
-
-Firewall -> HAProxy -> Varnish -> APP: HTTPS
-APP -> MySQL, Redis, Storage: TCP [color=blue, width=2]
-APP <-> Redis: cache [color=teal]
-@proxy, @cache, @app ~> Monitor: metrics [line=dashed, color=cyan]
-* ..> Logs: syslog [color=orange]
-MySQL, Storage ~> Backup: snapshots
-Firewall -x> MySQL: blocked [color=red, width=3]
-```
-````
-
-Use group definitions such as `Web: web01.local, web02.local`, `Web: web{01..24}.local`, `Web: web01.local - web24.local`, `Web: 24x web{01..24}.local`, or `Web: 24x` (unnamed). `Group[type]: ...` explicitly selects the visual category. Preset types: `network`, `proxy`, `cache`, `app`, `database`, `storage`, `monitoring`, `logging`, `backup`, `security`, `messaging`, `dns`, `compute`, `client`, `cloud`, `external`, `ci`, `identity`, `analytics`, `other`. Unrecognized names use the neutral `other` category and may still be connected to any other group.
-
-Connections support chained paths (`A -> B -> C`), multiple origins/destinations (`A, B -> C, D`), wildcard all (`* ~> Logs`), and typed selectors (`@app, @database ~> Monitor`). The wildcard and selectors skip self-links; explicitly written `A -> A` is allowed. The following operators are supported:
-
-| Operator | Meaning | Rendering |
-| --- | --- | --- |
-| `->` / `-->` | Forward link | Solid arrow |
-| `<-` / `<--` | Reverse link | Arrow in opposite direction |
-| `<->` / `<-->` | Bidirectional | Arrows at both ends |
-| `--` / `---` | Undirected | Plain line |
-| `=>` / `==>` | Primary / important | Thick arrow |
-| `<=>` / `<==>` | Strong bidirectional | Thick bidirectional link |
-| `==` / `===` | Thick undirected | Thick line |
-| `~>` / `-.->` | Monitoring, logs, backup | Dashed arrow |
-| `<~>` / `<-.->` | Dashed bidirectional | Dashed link with two arrows |
-| `~~` / `-.-` | Dashed undirected | Dashed line |
-| `..>` / `<..>` / `..` | Dotted directed, both or plain | Dotted line |
-| `-x>` / `--x` | Blocked / denied link | Cross endpoint, red and thick by default; excluded from path and failure calculations |
-| `-o>` / `--o` | Optional / socket link | Circle endpoint |
-
-Add a label with `: TCP 443` and optional validated styling at the *end of the same line*: `[color=blue, width=3, line=dashed]`. On chains the label and style apply to the last edge only. Color accepts a CSS hex color (e.g. `#1a79af`) or `red`, `green`, `blue`, `yellow`, `orange`, `purple`, `cyan`, `teal`, `gray`, `pink`, `black`; width accepts integers 1–6, and `line`/`pattern` accepts `solid`, `dashed`, `dotted`. No arbitrary CSS is interpreted.
-
-Blocked `-x>` and `--x` links are displayed and remain visible in focus/security filters, but they are **not traversable** in the A → B path or failure-impact calculations. These are diagram annotations, not firewall configuration.
-
-Full end-to-end example (all explorer modes, link types, categories and printing): [examples/infrastructure-full.md](examples/infrastructure-full.md).
-
-### Diagram size, layout, and printing
-
-- `direction: auto` switches between horizontal (`LR`) and vertical (`TB`) flow based on preview width and topology size, and recalculates on window/editor resize. `direction: TB` fixes a top-to-bottom chart; `BT`, `LR` and `RL` are also available. Existing notes without a direction keep `LR`.
-- `view: fit` (default) scales the SVG to the preview's width. `view: scroll` keeps the diagram's natural width and enables horizontal scrolling so large graphs remain legible.
-- Each diagram displays **one node per group** (not one node per host); click the host inventory below it to expand all hostnames.
-- `print-hosts: yes` prints the full host list for that diagram. Alternatively choose **PDF → Expand hosts in print mode** to print all inventories regardless of the note directive. The print export allows long host inventories to flow across multiple pages, while keeping the diagram SVG fitted to the paper.
-- Errors are displayed with line numbers. Limits: 40 groups, 500 expanded relationships, 400 hosts per group, 2,000 hosts per diagram. The renderer does not scan or discover infrastructure automatically.
-
-### Other sample architectures
-
-**Container platform and event messaging**
-
-````markdown
-```infra
-title: Container platform
-direction: TB
-view: fit
-Ingress[proxy]: ingress{1..2}.local
-Cluster[compute]: worker{1..6}.local
-API[app]: api{1..5}.local
-MQ[messaging]: rabbit{1..3}.local
-Postgres[database]: pg{1..2}.local
-Monitor[monitoring]: prom.local
-Logs[logging]: loki.local
-Ingress -> API: TLS [color=blue]
-Cluster -- API: hosts
-API <-> MQ: AMQP
-API -> Postgres: SQL
-@app, @compute ~> Monitor: metrics
-* ..> Logs: logs
-```
-````
-
-**Networks, backups and access restrictions**
-
-````markdown
-```infra
-title: Perimeter and recovery
-WAF[security]: waf{1..2}.local
-DNS[dns]: dns1.local
-Web[app]: web{1..4}.local
-SAN[storage]: san.local
-Backup[backup]: backup1.local
-Audit[logging]: audit.local
-DNS -> WAF: resolution
-WAF => Web: HTTPS [color=green, width=4]
-WAF -x> SAN: denied
-Web -> SAN: NFS
-SAN ~> Backup: nightly snapshots
-* ..> Audit: audit events [color=orange, line=dotted]
-```
-````
+Set `zoom: 90` inside an `infra` block to make 90% the default for all viewers. Changing the zoom controls in an editable note updates this directive and is saved with the document; on public/read-only pages it changes only the current viewer's display. Use `density: tight` for physically smaller nodes and `node-size: compact` for short labels. A full reference architecture is in [examples/infrastructure-full.md](examples/infrastructure-full.md).
 
 ## Heading links and member mentions
 
@@ -590,6 +493,6 @@ Infrastructure diagrams (`infra` fences) support five integrated interactions:
 - **Relationship filters:** `traffic`, `monitoring`, `logging`, `backup`, `replication`, `storage`, `security`, `management`, `other`. For deterministic classification add e.g. `APP -> Prometheus: metrics [type=monitoring]`; otherwise an inferred category is used. Filtering does not edit the note.
 - **Zoom and minimap:** +/- in 25% steps (50–300%), 100% reset, click minimap to navigate large diagrams; print/PDF hides exploratory UI and shows the normal schematic.
 
-The sidebar shows expanded hostnames and existing declared group relationships, not IPs/ports that were not supplied. All interaction is client-side, with no infrastructure discovery or network polling. The direction, responsive fit/scroll options, and expanded-host PDF printing remain available. Diagram help (`?`) includes mode usage and category syntax.
+The sidebar shows expanded hostnames and existing declared group relationships, not IPs/ports that were not supplied. All interaction is client-side, with no infrastructure discovery or network polling. The direction, responsive fit/scroll options, and expanded-host PDF printing remain available. The editor's infrastructure help (`?`, next to **More → Infrastructure diagram**) opens the complete manual, including operators, host patterns, styles, modes, layout, printing and limits; the rendered diagram does not display help controls.
 
 Tests: `node scripts/test_infrastructure_explorer.mjs` and `python scripts/test_infrastructure_explorer_browser.py` (Chromium/Playwright), alongside existing infrastructure tests.

@@ -841,7 +841,6 @@ function printStyles(cssSize, pageWidthMm, pageHeightMm, marginMm, darkMode) {
       page-break-inside: avoid;
       box-shadow: none !important;
     }
-    .pdf-content .infrastructure-diagram__help { display: none !important; }
     .pdf-content .infrastructure-diagram__tools { display: none !important; }
     .pdf-content .infrastructure-diagram:not(.infrastructure-diagram--print-expanded) .infrastructure-diagram__inventory { display: none !important; }
     .pdf-content .infrastructure-diagram--print-expanded {
@@ -998,18 +997,16 @@ function openPrintWindow({ preview, title, formatKey, marginMm, includeTitle, da
   try { printWindow.opener = null; } catch { /* same-origin hardening is best effort */ }
 
   const content = preparePreview(preview);
-  // Respect per-diagram print-hosts: yes and the optional PDF dialog override.
   for (const diagram of content.querySelectorAll(".infrastructure-diagram")) {
     if (expandInfraHosts || diagram.dataset.infraPrintHosts === "true") {
       diagram.classList.add("infrastructure-diagram--print-expanded");
     }
-    // Auto diagrams adapt to the selected paper format, not the editor width.
     if (diagram.dataset.infraDirection === "AUTO") {
       const graph = diagram.querySelector(".infrastructure-diagram__graph");
       if (graph) {
         const source = graph.dataset.mermaidSource || graph.textContent || "";
         const orient = format.widthMm - 2 * safeMargin < 240 ? "TB" : "LR";
-        const updated = source.replace(/^flowchart (LR|RL|TB|BT)/, `flowchart ${orient}`);
+        const updated = source.replace(/(^|\n)flowchart (LR|RL|TB|BT)(?=\r?\n|$)/, (_match, leading) => `${leading}flowchart ${orient}`);
         graph.dataset.mermaidSource = updated;
         graph.textContent = updated;
         graph.removeAttribute("data-processed");

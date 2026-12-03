@@ -36,7 +36,7 @@ import { getTheme } from "@rustpad/theme";
 import { isResourceAccessError } from "@rustpad/security";
 import { syncSelectControl } from "@rustpad/select";
 import { loadHighlight, loadMediaPlayer, loadMermaid } from "@rustpad/vendor-libs";
-import { updateInfrastructureResponsiveLayout, finalizeInfrastructureSvg } from "@rustpad/infrastructure";
+import { updateInfrastructureResponsiveLayout, finalizeInfrastructureSvg, setInfrastructureNodeDensity, setInfrastructureLayoutDensity, updateInfrastructureZoomDirective } from "@rustpad/infrastructure";
 
 export function startNoteEditor(adapter) {
   const editor = document.querySelector("#editor"), preview = document.querySelector("#preview"), editorWorkspace = document.querySelector("#editor-workspace"), gutter = document.querySelector("#line-gutter"), ownerLabels = document.querySelector("#owner-labels"), authorshipLayer = document.querySelector("#authorship-layer"), documentTitle = document.querySelector("#document-title");
@@ -624,6 +624,21 @@ export function startNoteEditor(adapter) {
       });
     }
   }
+  preview.addEventListener("infrastructure:render", () => { void renderMermaid(); });
+  preview.addEventListener("infrastructure:zoom-change", event => {
+    if (uiState.mode !== "markdown" || !canEditDocument()) return;
+    const source = editor.value;
+    const updated = updateInfrastructureZoomDirective(source, event.detail?.sourceLine, event.detail?.zoom);
+    if (updated === null || updated === source) return;
+    const position = mapSelectionThroughEdit(source, updated, editor.selectionStart, editor.selectionEnd);
+    const scrollTop = editor.scrollTop, scrollLeft = editor.scrollLeft;
+    const direction = editor.selectionDirection;
+    editor.value = updated;
+    editor.setSelectionRange(position.start, position.end, direction);
+    editor.scrollTop = scrollTop;
+    editor.scrollLeft = scrollLeft;
+    editor.dispatchEvent(new Event("input", { bubbles: true }));
+  });
   async function renderCodeHighlight() { const nodes = preview.querySelectorAll('pre code[class^="language-"]:not(.language-mermaid)'); if (!nodes.length) return; try { const hljs = await loadHighlight(); nodes.forEach(node => { const lines = node.querySelectorAll(".code-line"); if (!lines.length) { hljs.highlightElement(node); return; } const language = [...node.classList].find(name => name.startsWith("language-"))?.slice(9); lines.forEach(line => { try { line.innerHTML = hljs.highlight(line.textContent, { language, ignoreIllegals: true }).value; } catch { line.innerHTML = hljs.highlightAuto(line.textContent).value; } }); node.classList.add("hljs"); }); } catch { } }
   async function renderMediaPlayers() { const nodes = preview.querySelectorAll("[data-rustpad-player]"); if (!nodes.length) return; try { const { hydrateMediaPlayers } = await loadMediaPlayer(); hydrateMediaPlayers(preview); } catch { } }
   let renderedAuthorshipOwners = [];
@@ -1387,6 +1402,7 @@ export function startNoteEditor(adapter) {
   window.addEventListener("resize", () => {
     repositionSelectedImageTools();
     if (virtualLayers.active) virtualLayers.sync();
+    if (updateInfrastructureResponsiveLayout(preview)) void renderMermaid();
   });
   window.addEventListener("scroll", repositionSelectedImageTools, { passive: true, capture: true });
   document.fonts?.addEventListener?.("loadingdone", invalidatePreviewPositions);
@@ -1570,12 +1586,16 @@ export function startNoteEditor(adapter) {
           .filter(node => node.querySelector("details.infrastructure-diagram__inventory[open]"))
           .map(node => node.dataset.sourceLine))
         : new Set();
-      // Preserve focus by group name across collaborative edits and renderer rebuilds.
       const infrastructureFocus = uiState.mode === "markdown"
         ? new Map([...preview.querySelectorAll(".infrastructure-diagram[data-source-line]")].map(node => {
           let selectedName = null;
           try { selectedName = JSON.parse(node.dataset.infraNames || "[]")[Number(node.dataset.infraSelected)] || null; } catch { /* ignore malformed metadata */ }
-          return [node.dataset.sourceLine, { selectedName, animated: node.dataset.infraAnimated }];
+          return [node.dataset.sourceLine, {
+            selectedName, animated: node.dataset.infraAnimated,
+            nodes: node.dataset.infraNodes, density: node.dataset.infraDensity, zoom: node.dataset.infraZoom,
+            configuredZoom: node.dataset.infraConfiguredZoom, fit: node.dataset.infraFit,
+            wheelRatio: node.dataset.infraWheelRatio,
+          }];
         }))
         : new Map();
       if (uiState.mode === "markdown") {
@@ -1590,6 +1610,13 @@ export function startNoteEditor(adapter) {
           const previous = infrastructureFocus.get(node.dataset.sourceLine);
           if (!previous) return;
           if (previous.animated) node.dataset.infraAnimated = previous.animated;
+          if (previous.configuredZoom === node.dataset.infraConfiguredZoom) {
+            if (previous.zoom) node.dataset.infraZoom = previous.zoom;
+            if (previous.fit === "true") node.dataset.infraFit = "true";
+            if (previous.wheelRatio) node.dataset.infraWheelRatio = previous.wheelRatio;
+          }
+          if (previous.nodes) setInfrastructureNodeDensity(node, previous.nodes);
+          if (previous.density) setInfrastructureLayoutDensity(node, previous.density);
           if (!previous.selectedName) return;
           try {
             const index = JSON.parse(node.dataset.infraNames || "[]").indexOf(previous.selectedName);

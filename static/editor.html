@@ -88,11 +88,14 @@
             <div class="editor-toolbar">
                 <div class="toolbar-group"><button data-format="bold" title="Bold"><strong>B</strong></button><button
                         data-format="italic" title="Italic"><em>I</em></button><button data-format="strike"
-                        title="Strikethrough"><s>S</s></button><button id="mobile-upload-button" class="mobile-upload-button" type="button" title="Upload a file" aria-label="Upload a file"><span aria-hidden="true"></span> Upload</button><button data-format="heading1">H1</button><button
-                        data-format="heading2">H2</button><button data-format="heading3">H3</button><button
-                        data-format="heading4">H4</button><button data-format="bullet">• List</button><button
-                        data-format="number" title="Numbered list · Ctrl/Cmd+Shift+7">1. List</button><button
-                        data-format="task" title="Task list · Ctrl/Cmd+Shift+9">☑ Task</button><button
+                        title="Strikethrough"><s>S</s></button><button id="mobile-upload-button"
+                        class="mobile-upload-button" type="button" title="Upload a file"
+                        aria-label="Upload a file"><span aria-hidden="true"></span> Upload</button><button
+                        data-format="heading1">H1</button><button data-format="heading2">H2</button><button
+                        data-format="heading3">H3</button><button data-format="heading4">H4</button><button
+                        data-format="bullet">• List</button><button data-format="number"
+                        title="Numbered list · Ctrl/Cmd+Shift+7">1. List</button><button data-format="task"
+                        title="Task list · Ctrl/Cmd+Shift+9">☑ Task</button><button
                         data-format="quote">Quote</button><button data-format="link">Link</button>
                     <details id="emoji-picker" class="emoji-picker">
                         <summary title="Insert emoji" aria-label="Insert emoji">😀 Emoji</summary>
@@ -122,7 +125,10 @@
                                 code</button><button type="button" data-format="codeblock">Code block</button><button
                                 type="button" data-format="codeblock-lines">Code block with line
                                 numbers</button><button type="button" data-format="mermaid">Mermaid
-                                diagram</button><div class="infrastructure-insert-row"><button type="button" data-format="infrastructure" data-i18n="editor.infrastructureButton" data-i18n-title="editor.infrastructureTitle" title="Generate an infrastructure topology diagram">Infrastructure diagram</button><details class="infrastructure-menu-help"><summary data-i18n-title="infrastructure.helpTitle" data-i18n-aria-label="infrastructure.helpTitle" aria-label="Diagram syntax help" title="Diagram syntax help">?</summary><div class="infrastructure-menu-help__body"><strong data-i18n="infrastructure.helpTitle">Diagram syntax help</strong><p data-i18n="infrastructure.helpGroups">Groups: Web[app]: web{01..04}.local; 3x for unnamed hosts.</p><p data-i18n="infrastructure.helpLinks">Links: -&gt; normal, &lt;- reverse, &lt;-&gt; both, =&gt; strong, -- plain, ~&gt; dashed, ..&gt; dotted, -x&gt; blocked (not traversable), -o&gt; circle.</p><code>* ~&gt; Logs</code> · <code>@app ~&gt; Monitoring</code><p><code>direction: auto / TB / LR</code><br><code>view: fit / scroll</code><br><code>print-hosts: yes / no</code></p><p><code>A -&gt; B: HTTPS [color=blue, width=3, line=dashed]</code></p><p data-i18n="infrastructure.helpInteraction">Click blocks to focus links; Animate flow for selected links; Clear or Escape to reset.</p><p>Modes: Connections, Path A → B, Failure impact. Filter categories with <code>[type=monitoring]</code>, zoom +/- and navigate with the minimap.</p></div></details></div><button type="button" data-format="table">Table</button><button
+                                diagram</button><button type="button" data-format="infrastructure"
+                                data-i18n="editor.infrastructureButton" data-i18n-title="editor.infrastructureTitle"
+                                title="Generate an infrastructure topology diagram">Infrastructure
+                                diagram</button><button type="button" data-format="table">Table</button><button
                                 type="button" data-format="footnote">Footnote</button><button type="button"
                                 data-format="definition">Definition</button><button type="button"
                                 data-format="highlight">Highlight</button><button type="button"
@@ -186,14 +192,15 @@
                 <div class="editor-column">
                     <div class="column-label editor-column-label"><span>Editor</span>
                         <div class="authorship-controls"><label class="switch-control authorship-colors-switch"
-                                data-i18n-title="editor.authorshipTitle" title="Show or hide author coloring"><input id="authorship-colors-toggle"
-                                    type="checkbox" checked disabled><span class="switch-control__track"
-                                    aria-hidden="true"></span><span id="authorship-colors-label">Colors
+                                data-i18n-title="editor.authorshipTitle" title="Show or hide author coloring"><input
+                                    id="authorship-colors-toggle" type="checkbox" checked disabled><span
+                                    class="switch-control__track" aria-hidden="true"></span><span
+                                    id="authorship-colors-label">Colors
                                     on</span></label>
-                            <label class="switch-control editor-wrap-switch"
-                                data-i18n-title="editor.wrapTitle" title="Wrap long lines"><input id="editor-wrap-toggle"
-                                    type="checkbox" disabled><span class="switch-control__track"
-                                    aria-hidden="true"></span><span id="editor-wrap-label">Wrap off</span></label>
+                            <label class="switch-control editor-wrap-switch" data-i18n-title="editor.wrapTitle"
+                                title="Wrap long lines"><input id="editor-wrap-toggle" type="checkbox" disabled><span
+                                    class="switch-control__track" aria-hidden="true"></span><span
+                                    id="editor-wrap-label">Wrap off</span></label>
                             <div class="authorship-mode-control" role="group" aria-label="Authorship display"><button
                                     type="button" data-authorship-mode="simple" class="active"
                                     disabled>Simple</button><button type="button" data-authorship-mode="full"
@@ -343,7 +350,8 @@
                         checked> <span data-i18n="editor.darkPdf">Dark PDF</span></label>
                 <label class="public-task-toggle pdf-export-title-toggle"><input id="pdf-include-title" type="checkbox">
                     Include document title</label>
-                <label class="public-task-toggle pdf-export-infra-toggle"><input id="pdf-expand-infra-hosts" type="checkbox">
+                <label class="public-task-toggle pdf-export-infra-toggle"><input id="pdf-expand-infra-hosts"
+                        type="checkbox">
                     <span data-i18n="editor.pdfExpandInfraHosts">Expand hosts in print mode</span></label>
             </div>
             <p class="pdf-export-help"><span data-i18n="editor.pdfTagsHelp">PDF tags: [PDF_PAGEBREAK] starts a new page.

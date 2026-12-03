@@ -9613,7 +9613,6 @@ dialog::backdrop {
   }
 }
 
-/* Soft editor wrapping is visual only: source lines and their links do not change. */
 .editor-shell textarea {
   tab-size: 4;
 }
@@ -9626,7 +9625,6 @@ dialog::backdrop {
   word-break: normal;
 }
 
-/* Compact, generated infrastructure topology (```infra Markdown blocks). */
 .infrastructure-diagram {
   width: 100%;
   min-width: 0;
@@ -9643,7 +9641,7 @@ dialog::backdrop {
   gap: 8px 12px;
   align-items: center;
   flex-wrap: wrap;
-  padding: 14px 18px;
+  padding: 10px 14px;
   background: var(--surface-2);
 }
 
@@ -9687,7 +9685,7 @@ dialog::backdrop {
   border-radius: 0;
   margin: 0;
   min-height: 140px;
-  padding: 24px 12px;
+  padding: 12px 10px;
   background: var(--surface-deep);
 }
 
@@ -9893,82 +9891,6 @@ dialog::backdrop {
   }
 }
 
-/* Infrastructure diagram help, layout and print-safe responsive SVGs. */
-.infrastructure-diagram__help {
-  position: relative;
-  flex: 0 0 auto;
-  margin-left: auto;
-}
-
-.infrastructure-diagram__help>summary,
-.infrastructure-menu-help>summary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--border-strong);
-  border-radius: 50%;
-  background: var(--surface);
-  color: var(--accent-text);
-  cursor: pointer;
-  list-style: none;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.infrastructure-diagram__help>summary::-webkit-details-marker,
-.infrastructure-menu-help>summary::-webkit-details-marker {
-  display: none;
-}
-
-.infrastructure-diagram__help>summary:hover,
-.infrastructure-diagram__help>summary:focus-visible,
-.infrastructure-menu-help>summary:hover,
-.infrastructure-menu-help>summary:focus-visible {
-  border-color: var(--accent-border);
-  outline-offset: 2px;
-  background: var(--surface-hover);
-}
-
-.infrastructure-diagram__help-body {
-  position: absolute;
-  z-index: 20;
-  right: 0;
-  top: calc(100% + 8px);
-  width: min(340px, 75vw);
-  max-height: 340px;
-  overflow: auto;
-  padding: 14px;
-  border: 1px solid var(--border-strong);
-  border-radius: 10px;
-  background: var(--surface-raised);
-  box-shadow: 0 12px 32px var(--shadow-40);
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--text);
-}
-
-.infrastructure-diagram__help-body strong {
-  display: block;
-  font-size: 13px;
-}
-
-.infrastructure-diagram__help-body p {
-  margin: 8px 0 0;
-}
-
-.infrastructure-diagram__help-body code,
-.infrastructure-menu-help__body code {
-  overflow-wrap: anywhere;
-  font-size: 11px;
-}
-
-/* Visible help must not be clipped by the diagram's border. */
-.infrastructure-diagram:has(.infrastructure-diagram__help[open]) {
-  overflow: visible;
-}
-
 .infrastructure-diagram__graph {
   max-width: 100%;
   overflow-x: auto !important;
@@ -9977,7 +9899,7 @@ dialog::backdrop {
 
 .infrastructure-diagram__graph svg {
   width: var(--infra-zoom-width, min(100%, var(--infra-natural-width, 100%))) !important;
-  max-width: 100% !important;
+  max-width: none !important;
   height: auto !important;
 }
 
@@ -9986,58 +9908,7 @@ dialog::backdrop {
   max-width: none !important;
 }
 
-.infrastructure-insert-row {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: flex-start;
-  gap: 5px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-
-.markdown-more-menu .infrastructure-insert-row>button {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.infrastructure-menu-help {
-  flex: 0 0 auto;
-}
-
-.infrastructure-menu-help>summary {
-  width: 30px;
-  height: 30px;
-}
-
-.infrastructure-menu-help[open] {
-  flex: 0 0 100%;
-}
-
-.infrastructure-menu-help__body {
-  overflow-wrap: anywhere;
-  font-size: 11px;
-  line-height: 1.5;
-  padding: 10px;
-  background: var(--surface-2);
-  color: var(--text-secondary);
-  border: 1px solid var(--border);
-  border-radius: 7px;
-}
-
-.infrastructure-menu-help__body p {
-  margin: 6px 0;
-}
-
-.infrastructure-menu-help__body strong {
-  display: block;
-  color: var(--text);
-}
-
 @media print {
-  .infrastructure-diagram__help {
-    display: none !important;
-  }
-
   .infrastructure-diagram__graph {
     overflow: hidden !important;
   }
@@ -10048,8 +9919,42 @@ dialog::backdrop {
   }
 }
 
+.infrastructure-diagram__zoom [data-infra-fit][aria-pressed="true"] {
+  border-color: var(--accent-text);
+  color: var(--accent-text);
+  background: var(--surface-hover);
+}
 
-/* RustPad 0.2.101: focus controls for infrastructure topology only. */
+.infrastructure-diagram__zoom {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 6px;
+}
+
+.infrastructure-diagram__zoom input[type="range"] {
+  width: 92px;
+  height: 22px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--accent-text);
+}
+
+.infrastructure-diagram__zoom input[type="range"]:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 3px;
+}
+
+.infrastructure-diagram__zoom output {
+  min-width: 39px;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 .infrastructure-diagram__tools {
   display: flex;
   flex-wrap: wrap;
@@ -10073,9 +9978,10 @@ dialog::backdrop {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  height: 30px;
   border: 1px solid var(--border-strong);
   border-radius: 7px;
-  padding: 5px 9px;
+  padding: 0 9px;
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -10200,18 +10106,28 @@ dialog::backdrop {
 .infrastructure-diagram__control select {
   min-width: 90px;
   max-width: 160px;
+  height: 30px;
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  padding: 5px;
+  border-radius: 7px;
+  padding: 0 7px;
+  font-size: 12px;
+}
+
+.infrastructure-diagram__control .app-select--field .app-select-trigger {
+  height: 30px;
+  min-height: 30px;
+  border-radius: 7px;
+  padding: 0 9px;
+  background: var(--surface);
   font-size: 12px;
 }
 
 .infrastructure-diagram__graph {
   max-height: 65vh;
   overflow-y: auto !important;
-  scroll-behavior: smooth;
+  scroll-behavior: auto;
 }
 
 .infrastructure-diagram__graph .infra-edge--filtered {
