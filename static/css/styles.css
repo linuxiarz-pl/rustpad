@@ -9637,16 +9637,17 @@ dialog::backdrop {
 }
 
 .infrastructure-diagram__header {
-  display: flex;
-  gap: 8px 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "eyebrow actions" "title actions";
+  gap: 3px 12px;
   align-items: center;
-  flex-wrap: wrap;
   padding: 10px 14px;
   background: var(--surface-2);
 }
 
 .infrastructure-diagram__eyebrow {
-  flex: 0 0 100%;
+  grid-area: eyebrow;
   color: var(--accent-text);
   font-size: 10px;
   font-weight: 750;
@@ -9655,21 +9656,54 @@ dialog::backdrop {
 }
 
 .infrastructure-diagram__title {
-  flex: 1 1 220px;
+  grid-area: title;
+  min-width: 0;
   font-size: 16px;
   font-weight: 700;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
+/* The three viewer/export actions live in the header, not the filter/zoom row. */
+.infrastructure-diagram__header-actions {
+  grid-area: actions;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  min-width: 0;
+}
+
+/* A shared footer: counters on the left, minimap opposite on the right. */
+.infrastructure-diagram__canvas-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 14px 12px;
+}
+
+.infrastructure-diagram__stats {
+  display: inline-flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.infrastructure-diagram__canvas-footer .infrastructure-diagram__minimap {
+  margin: 0;
+}
+
 .infrastructure-diagram__stat {
   display: inline-flex;
-  gap: 6px;
+  gap: 5px;
   align-items: center;
   border: 1px solid var(--border-strong);
-  padding: 5px 9px;
+  padding: 4px 8px;
   border-radius: 99px;
-  font-size: 12px;
+  font-size: 11px;
   color: var(--text-tertiary);
   white-space: nowrap;
 }
@@ -9917,6 +9951,13 @@ dialog::backdrop {
     max-width: 100% !important;
     width: 100% !important;
   }
+}
+
+.infrastructure-diagram__view-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
 }
 
 .infrastructure-diagram__zoom [data-infra-fit][aria-pressed="true"] {
@@ -10248,5 +10289,347 @@ dialog::backdrop {
 
   .infrastructure-diagram__graph .infra-edge--filtered {
     opacity: 1 !important;
+  }
+}
+
+.infrastructure-viewer-active,
+.infrastructure-viewer-active body,
+.infrastructure-viewer-page {
+  overflow: hidden !important;
+}
+
+body.infrastructure-viewer-page {
+  margin: 0;
+  padding: 0;
+  height: 100dvh;
+  background: var(--surface-deep);
+}
+
+.infrastructure-diagram--expanded,
+.infrastructure-diagram--standalone {
+  box-sizing: border-box;
+  display: flex !important;
+  flex-direction: column;
+  width: 100% !important;
+  height: 100dvh !important;
+  max-width: none !important;
+  max-height: none !important;
+  min-height: 0;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden;
+  border: none !important;
+  border-radius: 0 !important;
+  color: var(--text);
+  background: var(--surface-deep);
+}
+
+.infrastructure-diagram--standalone {
+  position: relative;
+}
+
+.infrastructure-diagram--expanded {
+  position: fixed !important;
+  inset: 0;
+  z-index: 2147483000;
+  width: 100vw !important;
+}
+
+.infrastructure-diagram--expanded:fullscreen {
+  position: relative !important;
+  inset: auto;
+}
+
+:is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone)>:is(.infrastructure-diagram__inventory, .infrastructure-diagram__details) {
+  display: none !important;
+}
+
+:is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone)>.infrastructure-diagram__header {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 4;
+  display: block !important;
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+:is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__header> :is(.infrastructure-diagram__eyebrow, .infrastructure-diagram__title) {
+  display: none !important;
+}
+
+:is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__header-actions {
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface-2);
+  box-shadow: 0 5px 18px rgb(0 0 0 / 16%);
+  pointer-events: auto;
+}
+
+:is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__canvas-footer {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 70px;
+  z-index: 2;
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding: 0;
+  pointer-events: none;
+}
+
+:is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__stats {
+  min-width: 0;
+  gap: 5px;
+  pointer-events: none;
+}
+
+:is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__stat {
+  background: var(--surface-2);
+  box-shadow: 0 3px 12px rgb(0 0 0 / 12%);
+}
+
+:is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__tools {
+  position: absolute;
+  inset: auto 14px 14px;
+  z-index: 3;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+:is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__focus-status,
+:is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__control,
+:is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) :is([data-infra-animation], [data-infra-clear]) {
+  display: none !important;
+}
+
+:is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__zoom {
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface-2);
+  box-shadow: 0 5px 18px rgb(0 0 0 / 16%);
+  pointer-events: auto;
+}
+
+:is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__zoom {
+  justify-content: flex-start;
+  min-width: 0;
+}
+
+:is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__tool {
+  height: 28px;
+  padding: 0 7px;
+}
+
+:is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__zoom input[type="range"] {
+  width: 76px;
+}
+
+:is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__zoom output {
+  min-width: 34px;
+}
+
+:is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__header-actions :is([data-infra-fullscreen], [data-infra-popout], [data-infra-png], [data-infra-close-window]) {
+  width: 32px;
+  min-width: 32px;
+  padding: 0;
+  font-size: 0;
+}
+
+:is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) [data-infra-fullscreen]::before {
+  content: "⛶";
+  font-size: 22px;
+  line-height: 1;
+}
+
+:is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) [data-infra-fullscreen][aria-pressed="true"]::before {
+  content: "⤡";
+  font-size: 20px;
+}
+
+:is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) [data-infra-close-window]::before {
+  content: "×";
+  font-size: 21px;
+  line-height: 1;
+}
+
+:is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) [data-infra-popout]::before {
+  content: "↗";
+  font-size: 19px;
+  line-height: 1;
+}
+
+:is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) [data-infra-png]::before {
+  content: "PNG";
+  font-size: 10px;
+  line-height: 1;
+}
+
+:is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__graph {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  width: 100% !important;
+  height: auto !important;
+  min-width: 0;
+  min-height: 0 !important;
+  max-height: none !important;
+  padding: 14px 14px 60px !important;
+  overflow: auto !important;
+  border: none;
+}
+
+:is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__minimap {
+  position: relative;
+  flex: 0 0 156px;
+  width: 156px;
+  height: 86px;
+  margin: 0;
+  max-width: none;
+  opacity: .92;
+  pointer-events: auto;
+}
+
+@media (max-width: 620px) {
+  :is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__header {
+    top: 8px;
+    right: 8px;
+  }
+
+  :is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__tools {
+    inset: auto 8px 8px;
+    gap: 5px;
+  }
+
+  .infrastructure-diagram__canvas-footer {
+    gap: 5px;
+    padding: 8px;
+  }
+
+  .infrastructure-diagram__canvas-footer .infrastructure-diagram__minimap {
+    width: 126px;
+    height: 75px;
+  }
+
+  :is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__canvas-footer {
+    left: 8px;
+    right: 8px;
+    bottom: 58px;
+    padding: 0;
+  }
+
+  :is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__stats {
+    flex: 0 1 auto;
+    max-width: calc(100% - 134px);
+    gap: 4px;
+  }
+
+  :is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__zoom {
+    gap: 3px;
+    padding: 3px;
+  }
+
+  :is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__zoom input[type="range"] {
+    width: 46px;
+  }
+
+  :is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__zoom output {
+    min-width: 28px;
+    font-size: 11px;
+  }
+
+  :is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__tool {
+    height: 28px;
+    padding: 0 5px;
+    font-size: 11px;
+  }
+
+  :is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__header-actions :is([data-infra-fullscreen], [data-infra-popout], [data-infra-png], [data-infra-close-window]) {
+    min-width: 28px;
+    width: 28px;
+    padding: 0;
+    font-size: 0;
+  }
+
+  :is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__graph {
+    padding: 8px 8px 52px !important;
+  }
+
+  :is(.infrastructure-diagram--expanded, .infrastructure-diagram--standalone) .infrastructure-diagram__minimap {
+    flex-basis: 126px;
+    width: 126px;
+    height: 75px;
+  }
+}
+
+@media print {
+  .infrastructure-diagram__header-actions {
+    display: none !important;
+  }
+
+  .infrastructure-diagram--standalone,
+  .infrastructure-diagram--expanded {
+    position: static !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+}
+
+@media (max-width: 620px) {
+  .infrastructure-diagram__header {
+    gap: 3px 6px;
+  }
+
+  .infrastructure-diagram__header-actions,
+  .infrastructure-diagram__header-actions .infrastructure-diagram__view-actions {
+    gap: 4px;
+  }
+
+  .infrastructure-diagram__header-actions :is([data-infra-fullscreen], [data-infra-popout], [data-infra-png]) {
+    width: 30px;
+    min-width: 30px;
+    height: 28px;
+    padding: 0;
+    font-size: 0;
+  }
+
+  .infrastructure-diagram__header-actions [data-infra-fullscreen]::before {
+    content: "⛶";
+    font-size: 20px;
+    line-height: 1;
+  }
+
+  .infrastructure-diagram__header-actions [data-infra-fullscreen][aria-pressed="true"]::before {
+    content: "⤡";
+  }
+
+  .infrastructure-diagram__header-actions [data-infra-popout]::before {
+    content: "↗";
+    font-size: 19px;
+    line-height: 1;
+  }
+
+  .infrastructure-diagram__header-actions [data-infra-png]::before {
+    content: "PNG";
+    font-size: 10px;
+    line-height: 1;
   }
 }

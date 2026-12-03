@@ -1,6 +1,6 @@
 # Diagramy infrastruktury `infra`
 
-Dokumentacja funkcji `infra` w projekcie RustPad 0.2.102. Ten plik jest częścią repozytorium (`docs/`), a nie notatką w aplikacji. Nie ma przycisku pomocy ani modalu w edytorze lub podglądzie.
+Dokumentacja funkcji `infra` w projekcie RustPad 0.2.103. Ten plik jest częścią repozytorium (`docs/`), a nie notatką w aplikacji. Nie ma przycisku pomocy ani modalu w edytorze lub podglądzie.
 
 ## Szybki start
 
@@ -140,9 +140,17 @@ W `view: scroll` skala jest liczona od naturalnego rozmiaru SVG, a w `view: fit`
 
 Tab przełącza między blokami, Enter/Spacja zaznacza, a Escape lub Wyczyść zaznaczenie przywraca schemat. Panel szczegółów pokazuje hosty i powiązane relacje.
 
+## Pełny ekran i osobne okno (0.2.103)
+
+Przyciski **Pełny ekran**, **Nowe okno** i **Pobierz PNG** są razem w **prawym górnym rogu** nagłówka diagramu, poza paskiem filtrów i zoomu. W trybie pełnoekranowym oraz w osobnym oknie pozostają w prawym górnym rogu jako kompaktowe ikonki. Pastylki **Grupy / Hosty** są w dolnym pasku po lewej, naprzeciw minimapy po prawej.
+
+- **Pełny ekran** otwiera sam diagram, bez nagłówka notatki i list hostów, na maksymalnym dostępnym obszarze. Widok początkowo dopasowuje całą topologię; do powiększania użyj +/- lub suwaka, **Ctrl + kółko myszy / gestu szczypania** (skalowanie wokół wskaźnika). Przesuwaj grafikę przeciągając myszą albo kliknij minimapę. Zamknij przez **Wyjdź z pełnego ekranu** lub **Esc**. W przeglądarkach blokujących API pełnego ekranu pozostaje pełnoekranowy widok w karcie.
+- **Nowe okno** tworzy osobny widok tylko z diagramem i małym paskiem narzędzi, bez edytora, treści notatki i nawigacji. Obsługuje te same funkcje zoomu/przesuwania oraz wybór węzłów. **Zamknij okno** zamyka ten widok. Pop-up musi być dozwolony w przeglądarce.
+- W trybie pełnoekranowym po zamknięciu wraca poprzedni tryb dopasowania podglądu; zmiany skali wykonane przyciskami w edytowalnym dokumencie nadal aktualizują `zoom:`. W osobnym oknie skala jest lokalna i nie zmienia dokumentu.
+
 ## Eksport PNG
 
-Przycisk **Pobierz PNG** w pasku narzędzi każdego diagramu `infra` zapisuje jego schemat do osobnego pliku `infra-<tytuł>.png` (dostępny także na opublikowanych stronach). Eksport obejmuje **cały diagram** w rozdzielczości 2×, z aktualnym motywem kolorystycznym. Nie jest przycinany do obszaru przewijania ani zależny od powiększenia, trybu Całość lub zaznaczenia. Kontrolki, minimapa, panel szczegółów i lista hostów nie są dodawane do PNG. Bardzo duże diagramy są skalowane do limitów pamięci przeglądarki.
+Przycisk **Pobierz PNG** w prawym górnym rogu każdego diagramu `infra` (również w trybie pełnoekranowym i osobnym oknie) zapisuje jego schemat do osobnego pliku `infra-<tytuł>.png` (dostępny także na opublikowanych stronach). Eksport obejmuje **cały diagram** w rozdzielczości 2×, z aktualnym motywem kolorystycznym. Nie jest przycinany do obszaru przewijania ani zależny od powiększenia, trybu Całość lub zaznaczenia. Kontrolki, minimapa, panel szczegółów i lista hostów nie są dodawane do PNG. Bardzo duże diagramy są skalowane do limitów pamięci przeglądarki.
 
 ## PDF i drukowanie
 

@@ -2,6 +2,14 @@
 
 RustPad is a collaborative Markdown editor with standalone notes and workspaces.
 
+## Release 0.2.103 - fullscreen and standalone infrastructure canvas
+
+- Infrastructure diagrams place **Fullscreen / Pełny ekran**, **New window / Nowe okno** and **Download PNG / Pobierz PNG** together at the **upper-right corner** of the diagram header, separate from the filters and zoom toolbar. Compact icon buttons stay in the top-right corner in fullscreen and separate-window viewers (also on narrow screens).
+- Fullscreen opens just the SVG canvas with compact zoom controls, upper-right actions and a minimap, uses all available screen space, and closes with Escape or **Exit fullscreen**. If the browser blocks the native Fullscreen API, an in-page full-viewport fallback is used.
+- **New window** opens a standalone, resizable diagram viewer (without the editor, note, host inventory or site chrome) with zoom, pointer-centered Ctrl + wheel scaling, drag-to-pan, fit-all, minimap and node selection. The graph is cloned locally; no infrastructure data is put into a URL or sent to a server. Popout zoom is local to that window.
+- The **Groups / Hosts** counters sit on the left opposite the minimap on the right, rather than taking up header space, including in fullscreen and the standalone viewer.
+- Opening the fullscreen view initially fits the entire graph and restores the previous preview fit/zoom mode when closed. The existing persisted `zoom:` directive and PDF/PNG behavior remain unchanged.
+
 ## Release 0.2.102 - dense infrastructure diagrams and persistent zoom
 
 - Infrastructure uses Mermaid **ELK** by default. Set `engine: dagre` in an `infra` block to opt into Dagre and reveal the **Spacing** control. Only Dagre applies `density: auto | tight | normal | loose` to node dimensions and graph gaps; with ELK the density directive is ignored and its toolbar control is hidden. `node-size` and zoom work with either engine.
@@ -10,7 +18,7 @@ RustPad is a collaborative Markdown editor with standalone notes and workspaces.
 - Full documentation for `infra` is kept as a standalone project Markdown file: [docs/infrastructure.md](docs/infrastructure.md) / [Polish](docs/infrastructure.pl.md). The editor and preview no longer contain an infrastructure help modal or help button.
 - Diagram direction switching and PDF auto-orientation remain compatible with diagram-scoped Mermaid layout configuration. Existing `infra` notes remain valid.
 
-# `infra` PNG export
+### `infra` PNG export
 
 - Each rendered `infra` topology has a **Download PNG / Pobierz PNG** control in the editor preview and on public Pages. It exports the full graph, not the zoomed or scrolled viewport, with a transparent-free background matching the active theme.
 - PNG files use the diagram title (`infra-<title>.png`). The export uses 2× pixels where possible, limits very large canvases, and converts Mermaid HTML labels into SVG text to avoid browser canvas security restrictions.

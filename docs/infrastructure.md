@@ -71,6 +71,16 @@ The directive **`zoom: 90`** is persisted in Markdown. Every person opening the 
 
 The slider runs from 40% to 250% in 5% increments; +/- buttons move by 10%.
 
+## Fullscreen and separate window (0.2.103)
+
+**Fullscreen**, **New window**, and **Download PNG** are grouped at the **upper-right corner** of the diagram header, above the filter/zoom toolbar. In fullscreen and the standalone viewer, compact icon controls remain at the upper-right corner.
+
+The **Groups / Hosts** counters are in the lower left, directly opposite the minimap on the lower right, not in the diagram header.
+
+- **Fullscreen** displays only the diagram on the available screen, without the editor, header or host inventory. It starts with **Fit all**. Use +/-, the slider, **Ctrl + wheel / pinch** zoom centered on the pointer, drag to pan, or click the minimap. Exit with **Exit fullscreen** or **Escape**. If the native Fullscreen API is blocked, the diagram expands to the browser viewport instead.
+- **New window** opens a separate, resizable viewer containing only the diagram and compact controls. Zoom, panning, minimap and node selection remain usable. Close it with **Close window**; allow popups for the site if required.
+- Closing fullscreen restores the previous preview fitting mode; normal edit permissions still govern whether toolbar zoom changes update `zoom:` in Markdown. Zoom in a separate window is temporary and does not change the document.
+
 ## Groups, host lists, and types
 
 Declare nodes as `Group: hostnames` or `Group[type]: hostnames`:
@@ -174,7 +184,7 @@ Keyboard: Tab focuses diagram nodes; Enter/Space selects a node; Escape clears s
 
 ## PNG export
 
-Use **Download PNG** in the toolbar of any `infra` diagram to save its graph as an individual `infra-<title>.png` file, including on public Pages. The entire graph is exported at 2× resolution in the current color theme, irrespective of zoom, Fit all, scroll position or selection. The PNG does not include controls, minimap, detail panels or the hostname inventory. Very large diagrams are downscaled to stay within browser canvas limits.
+Use **Download PNG** in the upper-right corner of any `infra` diagram (also in fullscreen and the standalone viewer) to save its graph as an individual `infra-<title>.png` file, including on public Pages. The entire graph is exported at 2× resolution in the current color theme, irrespective of zoom, Fit all, scroll position or selection. The PNG does not include controls, minimap, detail panels or the hostname inventory. Very large diagrams are downscaled to stay within browser canvas limits.
 
 ## PDF export and printing
 

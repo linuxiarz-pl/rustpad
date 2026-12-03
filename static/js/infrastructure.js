@@ -1039,7 +1039,10 @@ function updateInfrastructureZoom(diagram, controller, anchor = null) {
   const available = Math.max(1, graph.clientWidth - parseFloat(styles.paddingLeft || 0) - parseFloat(styles.paddingRight || 0) - 4);
   const maxHeight = Number.parseFloat(styles.maxHeight);
   const fallbackHeight = (graph.ownerDocument?.defaultView?.innerHeight || 800) * .65;
-  const availableHeight = Math.max(1, (Number.isFinite(maxHeight) && maxHeight > 0 ? maxHeight : fallbackHeight)
+  const viewer = diagram.classList.contains("infrastructure-diagram--expanded") ||
+    diagram.classList.contains("infrastructure-diagram--standalone");
+  const height = viewer ? graph.clientHeight : (Number.isFinite(maxHeight) && maxHeight > 0 ? maxHeight : fallbackHeight);
+  const availableHeight = Math.max(1, height
     - parseFloat(styles.paddingTop || 0) - parseFloat(styles.paddingBottom || 0) - 4);
   const view = diagram.classList.contains("infrastructure-diagram--scroll") ? "scroll" : "fit";
   const baseWidth = infrastructureZoomWidth(natural, available, view, 100);
@@ -1078,6 +1081,11 @@ function updateInfrastructureZoom(diagram, controller, anchor = null) {
     }
   } else svg.style.setProperty("--infra-zoom-width", `${width}px`);
   updateInfrastructureMinimap(diagram, controller);
+}
+
+export function refreshInfrastructureViewport(diagram) {
+  const controller = infrastructureControllers.get(diagram);
+  if (controller) updateInfrastructureZoom(diagram, controller);
 }
 
 function updateInfrastructureMinimap(diagram, controller) {
@@ -1119,8 +1127,6 @@ function updateInfrastructureMinimap(diagram, controller) {
 }
 
 function attachInfrastructurePan(diagram, graph) {
-  // Drag the diagram itself rather than using the scrollbars. Keep regular
-  // clicks on nodes intact by only entering pan mode after a short movement.
   let gesture = null;
   let suppressClick = false;
   const win = graph.ownerDocument.defaultView;
@@ -1157,7 +1163,7 @@ function attachInfrastructurePan(diagram, graph) {
 
   graph.addEventListener("pointerdown", event => {
     if (event.button !== 0 || !event.isPrimary || gesture ||
-        event.target?.closest?.("a, button, input, select, textarea, [contenteditable='true']")) return;
+      event.target?.closest?.("a, button, input, select, textarea, [contenteditable='true']")) return;
     suppressClick = false;
     gesture = {
       pointerId: event.pointerId,
@@ -1170,7 +1176,7 @@ function attachInfrastructurePan(diagram, graph) {
     win.addEventListener("pointercancel", onCancel);
     win.addEventListener("blur", onCancel);
   });
-  // The click produced by releasing a drag must not select a diagram node.
+
   graph.addEventListener("click", event => {
     if (!suppressClick) return;
     event.preventDefault();
@@ -1180,6 +1186,147 @@ function attachInfrastructurePan(diagram, graph) {
   graph.addEventListener("dragstart", event => {
     if (gesture) event.preventDefault();
   });
+}
+
+let infrastructureFullscreenSession = null;
+
+function openInfrastructureFullscreen(diagram) {
+  if (infrastructureFullscreenSession?.diagram === diagram) return;
+  infrastructureFullscreenSession?.close();
+  const doc = diagram.ownerDocument;
+  const win = doc.defaultView;
+  const button = diagram.querySelector("[data-infra-fullscreen]");
+  const graph = diagram.querySelector(".infrastructure-diagram__graph");
+  if (!graph) return;
+  const previousFit = diagram.dataset.infraFit;
+  const previousWheelRatio = diagram.dataset.infraWheelRatio;
+  const oldRole = diagram.getAttribute("role");
+  const oldModal = diagram.getAttribute("aria-modal");
+  const oldLabel = diagram.getAttribute("aria-label");
+  const observer = new MutationObserver(() => {
+    if (!diagram.isConnected) session.close();
+  });
+  let closed = false;
+  const refresh = () => win.requestAnimationFrame(() => {
+    if (!closed && diagram.isConnected) refreshInfrastructureViewport(diagram);
+  });
+  const restore = () => {
+    if (closed) return;
+    closed = true;
+    observer.disconnect();
+    doc.removeEventListener("fullscreenchange", onFullscreenChange);
+    doc.removeEventListener("keydown", onKeydown, true);
+    win.removeEventListener("resize", refresh);
+    doc.documentElement.classList.remove("infrastructure-viewer-active");
+    diagram.classList.remove("infrastructure-diagram--expanded");
+    if (oldRole === null) diagram.removeAttribute("role"); else diagram.setAttribute("role", oldRole);
+    if (oldModal === null) diagram.removeAttribute("aria-modal"); else diagram.setAttribute("aria-modal", oldModal);
+    if (oldLabel === null) diagram.removeAttribute("aria-label"); else diagram.setAttribute("aria-label", oldLabel);
+    if (previousFit === undefined) delete diagram.dataset.infraFit; else diagram.dataset.infraFit = previousFit;
+    if (previousWheelRatio === undefined) delete diagram.dataset.infraWheelRatio;
+    else diagram.dataset.infraWheelRatio = previousWheelRatio;
+    button?.setAttribute("aria-pressed", "false");
+    if (button) {
+      button.textContent = button.dataset.infraOpenLabel || "Fullscreen";
+      button.setAttribute("aria-label", button.textContent);
+      button.title = button.textContent;
+    }
+    if (infrastructureFullscreenSession === session) infrastructureFullscreenSession = null;
+    refreshInfrastructureViewport(diagram);
+    if (diagram.isConnected) button?.focus({ preventScroll: true });
+  };
+  const close = () => {
+    if (closed) return;
+    if (doc.fullscreenElement === diagram) {
+      void doc.exitFullscreen().catch(restore);
+    } else restore();
+  };
+  const onFullscreenChange = () => {
+    if (closed) return;
+    if (doc.fullscreenElement === diagram) refresh();
+    else restore(); // Escape may exit native fullscreen before its entry event fires.
+  };
+  const onKeydown = event => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      close();
+    }
+  };
+  const session = { diagram, close };
+  infrastructureFullscreenSession = session;
+  diagram.classList.add("infrastructure-diagram--expanded");
+  doc.documentElement.classList.add("infrastructure-viewer-active");
+  diagram.setAttribute("role", "dialog");
+  diagram.setAttribute("aria-modal", "true");
+  diagram.setAttribute("aria-label", diagram.querySelector(".infrastructure-diagram__title")?.textContent || "Infrastructure diagram");
+  button?.setAttribute("aria-pressed", "true");
+  if (button) {
+    button.textContent = button.dataset.infraCloseLabel || "Exit fullscreen";
+    button.setAttribute("aria-label", button.textContent);
+    button.title = button.textContent;
+  }
+  delete diagram.dataset.infraWheelRatio;
+  diagram.dataset.infraFit = "true";
+  doc.addEventListener("keydown", onKeydown, true);
+  doc.addEventListener("fullscreenchange", onFullscreenChange);
+  win.addEventListener("resize", refresh);
+  observer.observe(doc.body, { childList: true, subtree: true });
+  refresh();
+  button?.focus({ preventScroll: true });
+  if (typeof diagram.requestFullscreen === "function") {
+    try { void diagram.requestFullscreen().catch(() => { /* CSS fullscreen remains available. */ }); }
+    catch { /* CSS fallback remains active. */ }
+  }
+}
+
+function openInfrastructureWindow(diagram) {
+  const win = diagram.ownerDocument.defaultView;
+  const popup = win.open("about:blank", "_blank", "width=1400,height=900,resizable=yes,scrollbars=yes");
+  if (!popup) return false;
+  try {
+    const source = diagram.ownerDocument;
+    const doc = popup.document;
+    const title = diagram.querySelector(".infrastructure-diagram__title")?.textContent || "Infrastructure diagram";
+    doc.title = title;
+    doc.documentElement.lang = source.documentElement.lang;
+    doc.documentElement.dataset.theme = source.documentElement.dataset.theme || "dark";
+    doc.documentElement.style.colorScheme = source.documentElement.style.colorScheme || doc.documentElement.dataset.theme;
+    doc.body.className = "infrastructure-viewer-page";
+    const viewport = doc.createElement("meta");
+    viewport.name = "viewport";
+    viewport.content = "width=device-width, initial-scale=1";
+    doc.head.append(viewport);
+    for (const sheet of source.querySelectorAll('link[data-rustpad-shell-css]')) {
+      doc.head.append(sheet.cloneNode(true));
+    }
+    const importMap = source.querySelector('script[type="importmap"]');
+    if (importMap) {
+      const map = doc.createElement("script");
+      map.type = "importmap";
+      map.textContent = importMap.textContent;
+      doc.head.append(map);
+    }
+    const clone = doc.importNode(diagram, true);
+    clone.classList.remove("infrastructure-diagram--expanded");
+    clone.classList.add("infrastructure-diagram--standalone");
+    clone.removeAttribute("role");
+    clone.removeAttribute("aria-modal");
+    doc.body.append(clone);
+    const script = doc.createElement("script");
+    script.type = "module";
+    const moduleUrl = new URL("infrastructure-viewer.js", import.meta.url);
+    moduleUrl.search = new URL(import.meta.url).search;
+    script.src = moduleUrl.href;
+    doc.head.append(script);
+    popup.opener = null;
+    popup.focus();
+    return true;
+  } catch (error) {
+    console.error("Could not open infrastructure viewer", error);
+    popup.close();
+    return false;
+  }
 }
 
 function attachInfrastructureEvents(diagram, graph) {
@@ -1198,6 +1345,16 @@ function attachInfrastructureEvents(diagram, graph) {
     } else if (event.key === "Escape") {
       resetInfrastructureMode(diagram);
       renderInfrastructureFocus(diagram, infrastructureControllers.get(diagram));
+    }
+  });
+  diagram.querySelector("[data-infra-fullscreen]")?.addEventListener("click", () => {
+    if (infrastructureFullscreenSession?.diagram === diagram) infrastructureFullscreenSession.close();
+    else openInfrastructureFullscreen(diagram);
+  });
+  diagram.querySelector("[data-infra-popout]")?.addEventListener("click", () => {
+    if (!openInfrastructureWindow(diagram)) {
+      const status = diagram.querySelector("[data-infra-status]");
+      if (status) status.textContent = diagram.dataset.infraWindowError || "Could not open a new window. Allow popups for this site.";
     }
   });
   diagram.querySelector("[data-infra-clear]")?.addEventListener("click", () => {
@@ -1407,22 +1564,25 @@ export function renderInfrastructureBlock(source, sourceLine = 1, translate = (_
       : `<p>${escapeHtml(tr("infrastructure.unnamed", "Hostnames not specified"))}</p>`;
     return `<div class="infrastructure-diagram__group infrastructure-diagram__group--${group.type}"><div class="infrastructure-diagram__group-heading"><strong>${escapeHtml(group.name)}</strong><span>${group.count}</span></div>${hostList}</div>`;
   }).join("");
-  return `<section class="infrastructure-diagram${model.view === "scroll" ? " infrastructure-diagram--scroll" : ""} preview-source-line" data-source-line="${line}" data-infra-direction="${escapeHtml(model.direction)}" data-infra-groups="${model.groups.length}" data-infra-nodes="${escapeHtml(model.nodes)}" data-infra-configured-nodes="${escapeHtml(model.nodes)}" data-infra-effective-nodes="${infrastructureNodeDensity(model)}" data-infra-engine="${escapeHtml(model.engine)}" data-infra-density="${escapeHtml(model.density)}" data-infra-configured-density="${escapeHtml(model.density)}" data-infra-effective-density="${effectiveInfrastructureDensity(model)}" data-infra-zoom="${model.zoom}" data-infra-configured-zoom="${model.zoom}" data-infra-print-hosts="${model.printHosts}" data-infra-names="${names}" data-infra-edges="${edges}" data-infra-topology="${topology}" data-infra-hint="${escapeHtml(tr("infrastructure.focusHint", "Click a block to highlight connections"))}" data-infra-path-start="${escapeHtml(tr("infrastructure.pathStart", "Select the starting node"))}" data-infra-path-end="${escapeHtml(tr("infrastructure.pathEnd", "Select the destination node"))}" data-infra-path-missing="${escapeHtml(tr("infrastructure.pathMissing", "No directed path for the selected filter"))}" data-infra-failure-hint="${escapeHtml(tr("infrastructure.failureHint", "Select a failed node"))}" data-infra-potential="${escapeHtml(tr("infrastructure.potential", "potentially affected groups"))}" data-infra-unnamed="${escapeHtml(tr("infrastructure.unnamed", "Hostnames not specified"))}" data-infra-selected-message="${escapeHtml(tr("infrastructure.focusSelected", "{name}: {count} connections"))}" data-infra-png-error="${escapeHtml(tr("infrastructure.pngFailed", "Could not export PNG"))}" data-infra-node-message="${escapeHtml(tr("infrastructure.focusNode", "Show connections for {name}"))}">`
+  return `<section class="infrastructure-diagram${model.view === "scroll" ? " infrastructure-diagram--scroll" : ""} preview-source-line" data-source-line="${line}" data-infra-direction="${escapeHtml(model.direction)}" data-infra-groups="${model.groups.length}" data-infra-nodes="${escapeHtml(model.nodes)}" data-infra-configured-nodes="${escapeHtml(model.nodes)}" data-infra-effective-nodes="${infrastructureNodeDensity(model)}" data-infra-engine="${escapeHtml(model.engine)}" data-infra-density="${escapeHtml(model.density)}" data-infra-configured-density="${escapeHtml(model.density)}" data-infra-effective-density="${effectiveInfrastructureDensity(model)}" data-infra-zoom="${model.zoom}" data-infra-configured-zoom="${model.zoom}" data-infra-print-hosts="${model.printHosts}" data-infra-names="${names}" data-infra-edges="${edges}" data-infra-topology="${topology}" data-infra-hint="${escapeHtml(tr("infrastructure.focusHint", "Click a block to highlight connections"))}" data-infra-path-start="${escapeHtml(tr("infrastructure.pathStart", "Select the starting node"))}" data-infra-path-end="${escapeHtml(tr("infrastructure.pathEnd", "Select the destination node"))}" data-infra-path-missing="${escapeHtml(tr("infrastructure.pathMissing", "No directed path for the selected filter"))}" data-infra-failure-hint="${escapeHtml(tr("infrastructure.failureHint", "Select a failed node"))}" data-infra-potential="${escapeHtml(tr("infrastructure.potential", "potentially affected groups"))}" data-infra-unnamed="${escapeHtml(tr("infrastructure.unnamed", "Hostnames not specified"))}" data-infra-selected-message="${escapeHtml(tr("infrastructure.focusSelected", "{name}: {count} connections"))}" data-infra-png-error="${escapeHtml(tr("infrastructure.pngFailed", "Could not export PNG"))}" data-infra-node-message="${escapeHtml(tr("infrastructure.focusNode", "Show connections for {name}"))}" data-infra-close-window="${escapeHtml(tr("infrastructure.closeWindow", "Close window"))}" data-infra-window-error="${escapeHtml(tr("infrastructure.windowBlocked", "Could not open a new window. Allow popups for this site."))}">`
     + `<header class="infrastructure-diagram__header"><span class="infrastructure-diagram__eyebrow">${escapeHtml(tr("infrastructure.kind", "Infrastructure"))}</span>`
     + `<strong class="infrastructure-diagram__title">${escapeHtml(model.title || tr("infrastructure.defaultTitle", "Server topology"))}</strong>`
-    + `<span class="infrastructure-diagram__stat">${escapeHtml(tr("infrastructure.groups", "Groups"))}: <b>${model.groups.length}</b></span>`
-    + `<span class="infrastructure-diagram__stat">${escapeHtml(tr("infrastructure.hosts", "Hosts"))}: <b>${total}</b></span></header>`
+    + `<div class="infrastructure-diagram__header-actions"><div class="infrastructure-diagram__view-actions"><button type="button" class="infrastructure-diagram__tool" data-infra-fullscreen data-infra-open-label="${escapeHtml(tr("infrastructure.fullscreen", "Fullscreen"))}" data-infra-close-label="${escapeHtml(tr("infrastructure.exitFullscreen", "Exit fullscreen"))}" aria-label="${escapeHtml(tr("infrastructure.fullscreen", "Fullscreen"))}" title="${escapeHtml(tr("infrastructure.fullscreen", "Fullscreen"))}" aria-pressed="false">${escapeHtml(tr("infrastructure.fullscreen", "Fullscreen"))}</button>`
+    + `<button type="button" class="infrastructure-diagram__tool" data-infra-popout title="${escapeHtml(tr("infrastructure.newWindow", "New window"))}">${escapeHtml(tr("infrastructure.newWindow", "New window"))}</button></div>`
+    + `<button type="button" class="infrastructure-diagram__tool" data-infra-png title="${escapeHtml(tr("infrastructure.exportPng", "Download PNG"))}" disabled>${escapeHtml(tr("infrastructure.exportPng", "Download PNG"))}</button></div></header>`
     + `<div class="infrastructure-diagram__tools"><span class="infrastructure-diagram__focus-status" data-infra-status role="status" aria-live="polite">${escapeHtml(tr("infrastructure.focusHint", "Click a block to highlight connections"))}</span>`
     + `<label class="infrastructure-diagram__control">${escapeHtml(tr("infrastructure.mode", "Mode"))} <select data-infra-mode><option value="focus">${escapeHtml(tr("infrastructure.modeFocus", "Connections"))}</option><option value="path">${escapeHtml(tr("infrastructure.modePath", "A → B path"))}</option><option value="failure">${escapeHtml(tr("infrastructure.modeFailure", "Failure impact"))}</option></select></label>`
     + `<label class="infrastructure-diagram__control">${escapeHtml(tr("infrastructure.filter", "Links"))} <select data-infra-filter><option value="all">${escapeHtml(tr("infrastructure.all", "All"))}</option>${LINK_CATEGORIES.map(key => `<option value="${key}">${escapeHtml(tr(`infrastructure.category.${key}`, key))}</option>`).join("")}</select></label>`
     + `<label class="infrastructure-diagram__control">${escapeHtml(tr("infrastructure.nodes", "Nodes"))} <select data-infra-nodes><option value="auto"${model.nodes === "auto" ? " selected" : ""}>${escapeHtml(tr("infrastructure.nodesAuto", "Auto"))}</option><option value="compact"${model.nodes === "compact" ? " selected" : ""}>${escapeHtml(tr("infrastructure.nodesCompact", "Compact"))}</option><option value="full"${model.nodes === "full" ? " selected" : ""}>${escapeHtml(tr("infrastructure.nodesFull", "Detailed"))}</option></select></label>`
     + (model.engine === "dagre" ? `<label class="infrastructure-diagram__control">${escapeHtml(tr("infrastructure.density", "Spacing"))} <select data-infra-density><option value="auto"${model.density === "auto" ? " selected" : ""}>${escapeHtml(tr("infrastructure.densityAuto", "Auto"))}</option><option value="tight"${model.density === "tight" ? " selected" : ""}>${escapeHtml(tr("infrastructure.densityTight", "Tight"))}</option><option value="normal"${model.density === "normal" ? " selected" : ""}>${escapeHtml(tr("infrastructure.densityNormal", "Normal"))}</option><option value="loose"${model.density === "loose" ? " selected" : ""}>${escapeHtml(tr("infrastructure.densityLoose", "Loose"))}</option></select></label>` : "")
     + `<div class="infrastructure-diagram__zoom"><button type="button" class="infrastructure-diagram__tool" data-infra-zoom-step="-10" aria-label="${escapeHtml(tr("infrastructure.zoomOut", "Zoom out"))}">−</button><input type="range" min="40" max="250" step="5" value="${model.zoom}" data-infra-zoom-range aria-label="${escapeHtml(tr("infrastructure.zoomScale", "Diagram scale"))}"><output data-infra-zoom-label>${model.zoom}%</output><button type="button" class="infrastructure-diagram__tool" data-infra-zoom-step="10" aria-label="${escapeHtml(tr("infrastructure.zoomIn", "Zoom in"))}">+</button><button type="button" class="infrastructure-diagram__tool" data-infra-zoom-step="0">${escapeHtml(tr("infrastructure.zoomReset", "100%"))}</button><button type="button" class="infrastructure-diagram__tool" data-infra-fit aria-pressed="false" title="${escapeHtml(tr("infrastructure.fitScreenHint", "Fit the entire diagram to the visible area"))}">${escapeHtml(tr("infrastructure.fitScreen", "Fit all"))}</button></div>`
-    + `<button type="button" class="infrastructure-diagram__tool" data-infra-png disabled>${escapeHtml(tr("infrastructure.exportPng", "Download PNG"))}</button>`
     + `<button type="button" class="infrastructure-diagram__tool" data-infra-animation aria-pressed="false">${escapeHtml(tr("infrastructure.animate", "Animate flow"))}</button>`
     + `<button type="button" class="infrastructure-diagram__tool" data-infra-clear hidden>${escapeHtml(tr("infrastructure.clear", "Clear selection"))}</button></div>`
     + `<div class="mermaid infrastructure-diagram__graph">${escapeHtml(infrastructureMermaid(model))}</div>`
-    + `<div class="infrastructure-diagram__minimap" data-infra-minimap title="${escapeHtml(tr("infrastructure.minimap", "Minimap: click to navigate"))}"></div>`
+    + `<div class="infrastructure-diagram__canvas-footer"><div class="infrastructure-diagram__stats">`
+    + `<span class="infrastructure-diagram__stat">${escapeHtml(tr("infrastructure.groups", "Groups"))}: <b>${model.groups.length}</b></span>`
+    + `<span class="infrastructure-diagram__stat">${escapeHtml(tr("infrastructure.hosts", "Hosts"))}: <b>${total}</b></span></div>`
+    + `<div class="infrastructure-diagram__minimap" data-infra-minimap title="${escapeHtml(tr("infrastructure.minimap", "Minimap: click to navigate"))}"></div></div>`
     + (model.advancedConnections ? `<aside class="infrastructure-diagram__details" data-infra-details hidden></aside>` : "")
     + `<details class="infrastructure-diagram__inventory"${model.advancedServers ? "" : " hidden"}><summary>${escapeHtml(tr("infrastructure.showHosts", "Show hostname inventory"))}</summary><div class="infrastructure-diagram__inventory-grid">${inventory}</div></details>`
     + `</section>`;
