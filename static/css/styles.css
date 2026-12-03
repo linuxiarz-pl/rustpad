@@ -9612,12 +9612,706 @@ dialog::backdrop {
     align-items: stretch;
   }
 }
+
 /* Soft editor wrapping is visual only: source lines and their links do not change. */
-.editor-shell textarea { tab-size: 4; }
+.editor-shell textarea {
+  tab-size: 4;
+}
+
 .editor-wrap-enabled .editor-shell textarea,
 .editor-wrap-enabled .authorship-canvas,
 .editor-wrap-enabled .authorship-viewport {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   word-break: normal;
+}
+
+/* Compact, generated infrastructure topology (```infra Markdown blocks). */
+.infrastructure-diagram {
+  width: 100%;
+  min-width: 0;
+  margin: 18px 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.infrastructure-diagram__header {
+  display: flex;
+  gap: 8px 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  background: var(--surface-2);
+}
+
+.infrastructure-diagram__eyebrow {
+  flex: 0 0 100%;
+  color: var(--accent-text);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+.infrastructure-diagram__title {
+  flex: 1 1 220px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.infrastructure-diagram__stat {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  border: 1px solid var(--border-strong);
+  padding: 5px 9px;
+  border-radius: 99px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.infrastructure-diagram__stat b {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.infrastructure-diagram .infrastructure-diagram__graph {
+  border: none;
+  border-block: 1px solid var(--border);
+  border-radius: 0;
+  margin: 0;
+  min-height: 140px;
+  padding: 24px 12px;
+  background: var(--surface-deep);
+}
+
+.infrastructure-diagram__graph svg {
+  display: block;
+  height: auto;
+  margin: 0 auto;
+}
+
+.infrastructure-diagram__inventory>summary {
+  cursor: pointer;
+  padding: 12px 18px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 650;
+  list-style-position: inside;
+  user-select: none;
+}
+
+.infrastructure-diagram__inventory>summary:hover,
+.infrastructure-diagram__inventory>summary:focus-visible {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.infrastructure-diagram__inventory-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+  padding: 4px 16px 16px;
+  max-height: 450px;
+  overflow: auto;
+}
+
+.infrastructure-diagram__group {
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--text-muted-strong);
+  background: var(--surface-2);
+  border-radius: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.infrastructure-diagram__group--network {
+  border-top-color: #4775b5;
+}
+
+.infrastructure-diagram__group--proxy {
+  border-top-color: #6766b5;
+}
+
+.infrastructure-diagram__group--cache {
+  border-top-color: #c18c32;
+}
+
+.infrastructure-diagram__group--app {
+  border-top-color: #4b9968;
+}
+
+.infrastructure-diagram__group--database {
+  border-top-color: #9975c6;
+}
+
+.infrastructure-diagram__group--storage {
+  border-top-color: #bc74a0;
+}
+
+.infrastructure-diagram__group--monitoring {
+  border-top-color: #0891b2;
+}
+
+.infrastructure-diagram__group--logging {
+  border-top-color: #c2410c;
+}
+
+.infrastructure-diagram__group--backup {
+  border-top-color: #059669;
+}
+
+.infrastructure-diagram__group--security {
+  border-top-color: #dc2626;
+}
+
+.infrastructure-diagram__group--messaging {
+  border-top-color: #7c3aed;
+}
+
+.infrastructure-diagram__group--dns {
+  border-top-color: #0284c7;
+}
+
+.infrastructure-diagram__group--compute {
+  border-top-color: #475569;
+}
+
+.infrastructure-diagram__group--client {
+  border-top-color: #00838f;
+}
+
+.infrastructure-diagram__group--cloud {
+  border-top-color: #2563eb;
+}
+
+.infrastructure-diagram__group--external {
+  border-top-color: #ca8a04;
+}
+
+.infrastructure-diagram__group--ci {
+  border-top-color: #047857;
+}
+
+.infrastructure-diagram__group--identity {
+  border-top-color: #be185d;
+}
+
+.infrastructure-diagram__group--analytics {
+  border-top-color: #7c3aed;
+}
+
+.infrastructure-diagram__group-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px 7px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.infrastructure-diagram__group-heading span {
+  flex: none;
+  border: 1px solid var(--border-strong);
+  border-radius: 100px;
+  padding: 1px 8px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.infrastructure-diagram__group ul {
+  padding: 0 12px 10px;
+  margin: 0;
+  list-style: none;
+}
+
+.infrastructure-diagram__group li {
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+
+.infrastructure-diagram__group li+li {
+  border-top: 1px solid var(--border);
+}
+
+.infrastructure-diagram__group code {
+  font-size: 11px;
+  color: var(--code-text);
+}
+
+.infrastructure-diagram__group p {
+  padding: 0 12px 10px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.infrastructure-diagram--error {
+  padding: 14px 18px;
+  border-color: var(--danger-border);
+  overflow-wrap: anywhere;
+}
+
+.infrastructure-diagram--error>strong {
+  color: var(--danger);
+}
+
+.infrastructure-diagram--error ul {
+  padding-left: 22px;
+  margin: 8px 0;
+  font-size: 12px;
+}
+
+.infrastructure-diagram--error pre {
+  max-height: 240px;
+  overflow: auto;
+  font-size: 11px;
+}
+
+@media (max-width: 720px) {
+  .infrastructure-diagram__header {
+    padding: 12px;
+  }
+
+  .infrastructure-diagram .infrastructure-diagram__graph {
+    padding: 12px 6px;
+  }
+
+  .infrastructure-diagram__inventory>summary {
+    padding: 11px 12px;
+  }
+
+  .infrastructure-diagram__inventory-grid {
+    padding: 4px 12px 12px;
+  }
+}
+
+/* Infrastructure diagram help, layout and print-safe responsive SVGs. */
+.infrastructure-diagram__help {
+  position: relative;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.infrastructure-diagram__help>summary,
+.infrastructure-menu-help>summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--accent-text);
+  cursor: pointer;
+  list-style: none;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.infrastructure-diagram__help>summary::-webkit-details-marker,
+.infrastructure-menu-help>summary::-webkit-details-marker {
+  display: none;
+}
+
+.infrastructure-diagram__help>summary:hover,
+.infrastructure-diagram__help>summary:focus-visible,
+.infrastructure-menu-help>summary:hover,
+.infrastructure-menu-help>summary:focus-visible {
+  border-color: var(--accent-border);
+  outline-offset: 2px;
+  background: var(--surface-hover);
+}
+
+.infrastructure-diagram__help-body {
+  position: absolute;
+  z-index: 20;
+  right: 0;
+  top: calc(100% + 8px);
+  width: min(340px, 75vw);
+  max-height: 340px;
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  box-shadow: 0 12px 32px var(--shadow-40);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text);
+}
+
+.infrastructure-diagram__help-body strong {
+  display: block;
+  font-size: 13px;
+}
+
+.infrastructure-diagram__help-body p {
+  margin: 8px 0 0;
+}
+
+.infrastructure-diagram__help-body code,
+.infrastructure-menu-help__body code {
+  overflow-wrap: anywhere;
+  font-size: 11px;
+}
+
+/* Visible help must not be clipped by the diagram's border. */
+.infrastructure-diagram:has(.infrastructure-diagram__help[open]) {
+  overflow: visible;
+}
+
+.infrastructure-diagram__graph {
+  max-width: 100%;
+  overflow-x: auto !important;
+  overflow-y: hidden;
+}
+
+.infrastructure-diagram__graph svg {
+  width: var(--infra-zoom-width, min(100%, var(--infra-natural-width, 100%))) !important;
+  max-width: 100% !important;
+  height: auto !important;
+}
+
+.infrastructure-diagram--scroll .infrastructure-diagram__graph svg {
+  width: var(--infra-zoom-width, var(--infra-natural-width, 100%)) !important;
+  max-width: none !important;
+}
+
+.infrastructure-insert-row {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.markdown-more-menu .infrastructure-insert-row>button {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.infrastructure-menu-help {
+  flex: 0 0 auto;
+}
+
+.infrastructure-menu-help>summary {
+  width: 30px;
+  height: 30px;
+}
+
+.infrastructure-menu-help[open] {
+  flex: 0 0 100%;
+}
+
+.infrastructure-menu-help__body {
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  line-height: 1.5;
+  padding: 10px;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+
+.infrastructure-menu-help__body p {
+  margin: 6px 0;
+}
+
+.infrastructure-menu-help__body strong {
+  display: block;
+  color: var(--text);
+}
+
+@media print {
+  .infrastructure-diagram__help {
+    display: none !important;
+  }
+
+  .infrastructure-diagram__graph {
+    overflow: hidden !important;
+  }
+
+  .infrastructure-diagram__graph svg {
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+}
+
+
+/* RustPad 0.2.101: focus controls for infrastructure topology only. */
+.infrastructure-diagram__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.infrastructure-diagram__focus-status {
+  flex: 1 1 180px;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.infrastructure-diagram__tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  padding: 5px 9px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.infrastructure-diagram__tool:hover {
+  background: var(--surface-hover);
+}
+
+.infrastructure-diagram__tool:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.infrastructure-diagram__tool[aria-pressed="true"] {
+  border-color: var(--accent-border);
+  background: var(--surface-hover);
+  color: var(--accent-text);
+}
+
+.infrastructure-diagram__tool[hidden] {
+  display: none !important;
+}
+
+.infrastructure-diagram__graph [data-infra-node] {
+  cursor: pointer;
+  outline: none;
+}
+
+.infrastructure-diagram__graph [data-infra-node]:focus-visible> :is(rect, polygon, path, circle),
+.infrastructure-diagram__graph [data-infra-node]:focus-visible> :is(.label-container, .basic) {
+  stroke: var(--accent-text) !important;
+  stroke-width: 4px !important;
+}
+
+.infrastructure-diagram--focused :is(.infra-node--dim, .infra-edge--dim) {
+  opacity: .14 !important;
+}
+
+.infrastructure-diagram--focused .infra-node--neighbor {
+  opacity: .85 !important;
+}
+
+.infrastructure-diagram--focused .infra-node--selected {
+  opacity: 1 !important;
+}
+
+.infrastructure-diagram--focused .infra-node--selected> :is(rect, polygon, path, circle),
+.infrastructure-diagram--focused .infra-node--selected>.label-container {
+  stroke: var(--accent-text) !important;
+  stroke-width: 3.5px !important;
+}
+
+.infrastructure-diagram--focused .infra-edge--active {
+  opacity: 1 !important;
+}
+
+.infrastructure-diagram--focused :is(g.infra-edge--active path, path.infra-edge--active) {
+  stroke-width: 4px !important;
+  filter: drop-shadow(0 0 1.5px var(--accent-text));
+}
+
+.infrastructure-diagram__group.infra-group--selected {
+  border-color: var(--accent-border);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
+}
+
+@keyframes infrastructure-flow-stroke {
+  from {
+    stroke-dashoffset: 0;
+  }
+
+  to {
+    stroke-dashoffset: -30;
+  }
+}
+
+.infrastructure-diagram--flowing :is(g.infra-edge--active path, path.infra-edge--active) {
+  stroke-dasharray: 9 6 !important;
+  animation: infrastructure-flow-stroke 1.2s linear infinite !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .infrastructure-diagram--flowing :is(g.infra-edge--active path, path.infra-edge--active) {
+    animation: none !important;
+  }
+}
+
+@media print {
+  .infrastructure-diagram__tools {
+    display: none !important;
+  }
+
+  .infrastructure-diagram--focused :is(.infra-node--dim, .infra-edge--dim, .infra-node--selected, .infra-node--neighbor, .infra-edge--active) {
+    opacity: 1 !important;
+  }
+
+  .infrastructure-diagram--focused :is(g.infra-edge--active path, path.infra-edge--active),
+  .infrastructure-diagram--focused .infra-node--selected> :is(rect, polygon, path, circle) {
+    filter: none !important;
+    stroke-width: revert-layer !important;
+  }
+
+  .infrastructure-diagram--flowing :is(g.infra-edge--active path, path.infra-edge--active) {
+    animation: none !important;
+    stroke-dasharray: revert-layer !important;
+  }
+}
+
+.infrastructure-diagram__control {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.infrastructure-diagram__control select {
+  min-width: 90px;
+  max-width: 160px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  padding: 5px;
+  font-size: 12px;
+}
+
+.infrastructure-diagram__graph {
+  max-height: 65vh;
+  overflow-y: auto !important;
+  scroll-behavior: smooth;
+}
+
+.infrastructure-diagram__graph .infra-edge--filtered {
+  opacity: .06 !important;
+  pointer-events: none;
+}
+
+.infrastructure-diagram__details {
+  margin: 10px 14px;
+  padding: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 12px;
+}
+
+.infrastructure-diagram__details[hidden] {
+  display: none;
+}
+
+.infrastructure-diagram__details strong {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.infrastructure-diagram__details ul {
+  margin: 10px 0 0;
+  padding-left: 18px;
+}
+
+.infrastructure-diagram__details li {
+  margin: 3px 0;
+  overflow-wrap: anywhere;
+}
+
+.infrastructure-diagram__host-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 140px;
+  overflow: auto;
+}
+
+.infrastructure-diagram__host-list code {
+  padding: 4px 6px;
+  border-radius: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.infrastructure-diagram__minimap {
+  width: 200px;
+  height: 100px;
+  max-width: calc(100% - 28px);
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  border-radius: 7px;
+  margin: 8px 14px 12px auto;
+  cursor: crosshair;
+}
+
+.infrastructure-diagram__minimap>svg {
+  position: absolute !important;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  pointer-events: none;
+}
+
+.infrastructure-diagram__minimap-viewport {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--accent-text);
+  background: color-mix(in srgb, var(--accent-text) 10%, transparent);
+  pointer-events: none;
+}
+
+@media print {
+
+  .infrastructure-diagram__minimap,
+  .infrastructure-diagram__details {
+    display: none !important;
+  }
+
+  .infrastructure-diagram__graph {
+    max-height: none !important;
+    overflow: hidden !important;
+  }
+
+  .infrastructure-diagram__graph svg {
+    --infra-zoom-width: 100%;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  .infrastructure-diagram__graph .infra-edge--filtered {
+    opacity: 1 !important;
+  }
 }

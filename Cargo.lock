@@ -2674,7 +2674,7 @@ dependencies = [
 
 [[package]]
 name = "rustpad"
-version = "0.2.100"
+version = "0.2.101"
 dependencies = [
  "argon2",
  "aws-config",

@@ -213,6 +213,8 @@ function previousNonBlank(node) {
 function groupAtomicVisuals(root) {
   const blocks = new Set();
   root.querySelectorAll(".mermaid, .rustpad-media").forEach(node => {
+    // Expanded host lists must flow across PDF pages, never be scaled to one.
+    if (node.closest(".infrastructure-diagram--print-expanded")) return;
     const block = directPrintBlock(root, node);
     if (block) blocks.add(block);
   });
@@ -538,6 +540,19 @@ function preparePreview(preview) {
 
   clone.querySelectorAll('[contenteditable="true"]').forEach(node => node.removeAttribute("contenteditable"));
   clone.querySelectorAll(".image-alias-tools, .image-alias-resize-handle").forEach(node => node.remove());
+  clone.querySelectorAll(".infrastructure-diagram").forEach(diagram => {
+    diagram.classList.remove("infrastructure-diagram--focused", "infrastructure-diagram--flowing");
+    delete diagram.dataset.infraSelected;
+    delete diagram.dataset.infraAnimated;
+    diagram.querySelector(".infrastructure-diagram__tools")?.remove();
+    diagram.querySelectorAll("[data-infra-node], [data-infra-edge]").forEach(element => {
+      element.classList.remove("infra-node--selected", "infra-node--neighbor", "infra-node--dim", "infra-edge--active", "infra-edge--dim");
+      element.removeAttribute("role");
+      element.removeAttribute("tabindex");
+      element.removeAttribute("aria-pressed");
+    });
+    diagram.querySelectorAll(".infra-group--selected").forEach(node => node.classList.remove("infra-group--selected"));
+  });
   clone.querySelectorAll("details").forEach(node => {
     node.open = true;
     const replacement = document.createElement("section");
@@ -821,6 +836,34 @@ function printStyles(cssSize, pageWidthMm, pageHeightMm, marginMm, darkMode) {
       max-width: 100% !important;
       height: auto !important;
     }
+    .pdf-content .infrastructure-diagram {
+      break-inside: avoid-page;
+      page-break-inside: avoid;
+      box-shadow: none !important;
+    }
+    .pdf-content .infrastructure-diagram__help { display: none !important; }
+    .pdf-content .infrastructure-diagram__tools { display: none !important; }
+    .pdf-content .infrastructure-diagram:not(.infrastructure-diagram--print-expanded) .infrastructure-diagram__inventory { display: none !important; }
+    .pdf-content .infrastructure-diagram--print-expanded {
+      break-inside: auto !important;
+      page-break-inside: auto !important;
+    }
+    .pdf-content .infrastructure-diagram--print-expanded .infrastructure-diagram__inventory,
+    .pdf-content .infrastructure-diagram--print-expanded .infrastructure-diagram__inventory-grid {
+      display: block !important;
+      max-height: none !important;
+      overflow: visible !important;
+    }
+    .pdf-content .infrastructure-diagram--print-expanded .infrastructure-diagram__group {
+      margin-block: 8px;
+      break-inside: auto;
+      page-break-inside: auto;
+    }
+    .pdf-content .infrastructure-diagram--print-expanded .infrastructure-diagram__group-heading,
+    .pdf-content .infrastructure-diagram--print-expanded .infrastructure-diagram__group li {
+      break-inside: avoid-page;
+      page-break-inside: avoid;
+    }
     .pdf-content .mermaid {
       overflow: hidden !important;
       break-inside: avoid-page;
@@ -947,7 +990,7 @@ function printStyles(cssSize, pageWidthMm, pageHeightMm, marginMm, darkMode) {
   `;
 }
 
-function openPrintWindow({ preview, title, formatKey, marginMm, includeTitle, darkMode, verticalAlign }) {
+function openPrintWindow({ preview, title, formatKey, marginMm, includeTitle, darkMode, verticalAlign, expandInfraHosts = false }) {
   const format = PAGE_FORMATS[formatKey] || PAGE_FORMATS["a4-portrait"];
   const safeMargin = [0, 8, 12, 20].includes(Number(marginMm)) ? Number(marginMm) : 12;
   const printWindow = window.open("", "_blank");
@@ -955,6 +998,24 @@ function openPrintWindow({ preview, title, formatKey, marginMm, includeTitle, da
   try { printWindow.opener = null; } catch { /* same-origin hardening is best effort */ }
 
   const content = preparePreview(preview);
+  // Respect per-diagram print-hosts: yes and the optional PDF dialog override.
+  for (const diagram of content.querySelectorAll(".infrastructure-diagram")) {
+    if (expandInfraHosts || diagram.dataset.infraPrintHosts === "true") {
+      diagram.classList.add("infrastructure-diagram--print-expanded");
+    }
+    // Auto diagrams adapt to the selected paper format, not the editor width.
+    if (diagram.dataset.infraDirection === "AUTO") {
+      const graph = diagram.querySelector(".infrastructure-diagram__graph");
+      if (graph) {
+        const source = graph.dataset.mermaidSource || graph.textContent || "";
+        const orient = format.widthMm - 2 * safeMargin < 240 ? "TB" : "LR";
+        const updated = source.replace(/^flowchart (LR|RL|TB|BT)/, `flowchart ${orient}`);
+        graph.dataset.mermaidSource = updated;
+        graph.textContent = updated;
+        graph.removeAttribute("data-processed");
+      }
+    }
+  }
   const pdfLayout = extractPdfLayout(content);
   const resolvedVerticalAlign = pdfLayout.verticalAlign || (verticalAlign === "center" ? "center" : "top");
   const titleBlock = includeTitle && title
@@ -1012,6 +1073,7 @@ export function bindPdfExport({ button, dialog, form, preview, title }) {
   const verticalAlignSelect = form.querySelector("#pdf-vertical-align");
   const darkMode = form.querySelector("#pdf-dark-mode");
   const includeTitle = form.querySelector("#pdf-include-title");
+  const expandInfraHosts = form.querySelector("#pdf-expand-infra-hosts");
   const cancelButtons = form.querySelectorAll("[data-pdf-cancel]");
 
   const savedFormat = saved("format", "a4-portrait");
@@ -1026,6 +1088,7 @@ export function bindPdfExport({ button, dialog, form, preview, title }) {
   }
   if (darkMode) darkMode.checked = saved("dark-mode", "on") !== "off";
   includeTitle.checked = saved("include-title", "off") === "on";
+  if (expandInfraHosts) expandInfraHosts.checked = saved("expand-infra-hosts", "off") === "on";
 
   button.addEventListener("click", () => dialog.showModal());
   cancelButtons.forEach(cancel => cancel.addEventListener("click", () => dialog.close("cancel")));
@@ -1040,6 +1103,7 @@ export function bindPdfExport({ button, dialog, form, preview, title }) {
     save("vertical-align", verticalAlignSelect?.value === "center" ? "center" : "top");
     save("dark-mode", darkMode?.checked === false ? "off" : "on");
     save("include-title", includeTitle.checked ? "on" : "off");
+    save("expand-infra-hosts", expandInfraHosts?.checked ? "on" : "off");
     try {
       const printJob = openPrintWindow({
         preview,
@@ -1047,6 +1111,7 @@ export function bindPdfExport({ button, dialog, form, preview, title }) {
         formatKey,
         marginMm,
         includeTitle: includeTitle.checked,
+        expandInfraHosts: Boolean(expandInfraHosts?.checked),
         darkMode: darkMode?.checked !== false,
         verticalAlign: verticalAlignSelect?.value === "center" ? "center" : "top",
       });

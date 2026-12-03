@@ -36,6 +36,7 @@ import { getTheme } from "@rustpad/theme";
 import { isResourceAccessError } from "@rustpad/security";
 import { syncSelectControl } from "@rustpad/select";
 import { loadHighlight, loadMediaPlayer, loadMermaid } from "@rustpad/vendor-libs";
+import { updateInfrastructureResponsiveLayout, finalizeInfrastructureSvg } from "@rustpad/infrastructure";
 
 export function startNoteEditor(adapter) {
   const editor = document.querySelector("#editor"), preview = document.querySelector("#preview"), editorWorkspace = document.querySelector("#editor-workspace"), gutter = document.querySelector("#line-gutter"), ownerLabels = document.querySelector("#owner-labels"), authorshipLayer = document.querySelector("#authorship-layer"), documentTitle = document.querySelector("#document-title");
@@ -596,6 +597,7 @@ export function startNoteEditor(adapter) {
   let mermaidRenderVersion = 0;
   async function renderMermaid() {
     const renderVersion = ++mermaidRenderVersion;
+    updateInfrastructureResponsiveLayout(preview);
     const nodes = [...preview.querySelectorAll(".mermaid")];
     if (!nodes.length) return;
     preview.querySelectorAll(".mermaid-error").forEach(error => error.remove());
@@ -606,7 +608,10 @@ export function startNoteEditor(adapter) {
       const mermaid = await loadMermaid();
       mermaid.initialize({ startOnLoad: false, theme: getTheme() === "dark" ? "dark" : "default", securityLevel: "strict" });
       await mermaid.run({ nodes });
-      if (renderVersion === mermaidRenderVersion) preview.querySelectorAll(".mermaid-error").forEach(error => error.remove());
+      if (renderVersion === mermaidRenderVersion) {
+        finalizeInfrastructureSvg(preview);
+        preview.querySelectorAll(".mermaid-error").forEach(error => error.remove());
+      }
     } catch {
       if (renderVersion !== mermaidRenderVersion) return;
       nodes.forEach(node => {
@@ -1365,7 +1370,10 @@ export function startNoteEditor(adapter) {
   let cachedPreviewWidth = -1;
   function invalidatePreviewPositions() { previewPositionCache = null; }
   if (typeof ResizeObserver !== "undefined") {
-    new ResizeObserver(invalidatePreviewPositions).observe(preview);
+    new ResizeObserver(() => {
+      invalidatePreviewPositions();
+      if (updateInfrastructureResponsiveLayout(preview)) void renderMermaid();
+    }).observe(preview);
   }
   if (typeof MutationObserver !== "undefined") {
     new MutationObserver(invalidatePreviewPositions).observe(preview, {
@@ -1557,11 +1565,36 @@ export function startNoteEditor(adapter) {
       const openDetailsLines = uiState.mode === "markdown"
         ? new Set([...preview.querySelectorAll("details.markdown-details[open][data-source-line]")].map(node => node.dataset.sourceLine))
         : new Set();
+      const openInfrastructureLines = uiState.mode === "markdown"
+        ? new Set([...preview.querySelectorAll(".infrastructure-diagram[data-source-line]")]
+          .filter(node => node.querySelector("details.infrastructure-diagram__inventory[open]"))
+          .map(node => node.dataset.sourceLine))
+        : new Set();
+      // Preserve focus by group name across collaborative edits and renderer rebuilds.
+      const infrastructureFocus = uiState.mode === "markdown"
+        ? new Map([...preview.querySelectorAll(".infrastructure-diagram[data-source-line]")].map(node => {
+          let selectedName = null;
+          try { selectedName = JSON.parse(node.dataset.infraNames || "[]")[Number(node.dataset.infraSelected)] || null; } catch { /* ignore malformed metadata */ }
+          return [node.dataset.sourceLine, { selectedName, animated: node.dataset.infraAnimated }];
+        }))
+        : new Map();
       if (uiState.mode === "markdown") {
         preview.classList.remove("preview--raw");
         preview.innerHTML = renderMarkdown(editor.value);
         preview.querySelectorAll("details.markdown-details[data-source-line]").forEach(node => {
           node.open = openDetailsLines.has(node.dataset.sourceLine);
+        });
+        preview.querySelectorAll(".infrastructure-diagram[data-source-line]").forEach(node => {
+          const details = node.querySelector("details.infrastructure-diagram__inventory");
+          if (details) details.open = openInfrastructureLines.has(node.dataset.sourceLine);
+          const previous = infrastructureFocus.get(node.dataset.sourceLine);
+          if (!previous) return;
+          if (previous.animated) node.dataset.infraAnimated = previous.animated;
+          if (!previous.selectedName) return;
+          try {
+            const index = JSON.parse(node.dataset.infraNames || "[]").indexOf(previous.selectedName);
+            if (index >= 0) node.dataset.infraSelected = String(index);
+          } catch { /* invalid diagram must not break preview */ }
         });
         scheduleAliasFileRefresh(editor.value);
         document.querySelector("#preview-label").textContent = "Preview (media / mermaid / markdown)";

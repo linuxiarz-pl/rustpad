@@ -29,6 +29,7 @@ const MODULES: &[&str] = &[
     "emoji-shortcodes",
     "image-alias",
     "image-upload",
+    "infrastructure",
     "i18n",
     "logger",
     "line-links",

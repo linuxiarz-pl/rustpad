@@ -13,7 +13,7 @@ use super::*;
 fn boolean_projections_are_normalized_for_sqlx_any() {
     // MySQL BOOLEAN is TINYINT(1), which sqlx::Any 0.8 cannot map directly.
     for (query, expected_casts) in [
-        (Query::RESOURCE_EDITOR_SETTINGS_SELECT, 1),
+        (Query::RESOURCE_EDITOR_SETTINGS_SELECT, 2), // colors_enabled and wrap_enabled
         (Query::EDITOR_PREFERENCES_SELECT_PAD, 6),
         (Query::EDITOR_PREFERENCES_SELECT_NOTE, 6),
         (Query::AUTH_USER_BY_EXTERNAL_ID, 1),

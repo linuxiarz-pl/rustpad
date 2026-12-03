@@ -10,6 +10,7 @@
 import { EMOJI_SHORTCODES } from "@rustpad/emoji-shortcodes";
 import { t } from "@rustpad/i18n";
 import { parseImageAlias } from "@rustpad/image-alias";
+import { renderInfrastructureBlock } from "@rustpad/infrastructure";
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]));
@@ -239,7 +240,7 @@ const languageAliases = {
   lua: "lua", perl: "perl", pl: "perl", r: "r", matlab: "matlab",
   nginx: "nginx", apache: "apache", diff: "diff", patch: "diff",
   text: "plaintext", txt: "plaintext", plaintext: "plaintext", none: "plaintext",
-  mermaid: "mermaid"
+  mermaid: "mermaid", infra: "infra", infrastructure: "infra"
 };
 
 function normalizeLanguage(value) {
@@ -483,6 +484,9 @@ export function renderMarkdown(source, lineOffset = 0, documentHeadings = null) 
     const indentStyle = fenceIndent > 0 ? ` style="margin-left:${fenceIndent}ch"` : "";
     if (lang === "mermaid") {
       html += `<div class="mermaid preview-source-line" data-source-line="${codeStart + lineOffset + 1}"${indentStyle}>${body}</div>`;
+    } else if (lang === "infra") {
+      const diagram = renderInfrastructureBlock(code.join("\n"), codeStart + lineOffset + 1, t);
+      html += fenceIndent > 0 ? `<div style="margin-left:${fenceIndent}ch">${diagram}</div>` : diagram;
     } else if (codeLineStart !== null) {
       const numbered = body.split("\n").map((line, index) => `<span class="code-line" data-line="${codeLineStart + index}">${line || " "}</span>`).join("");
       const languageClass = lang ? ` class="language-${escapeHtml(lang)}"` : "";

@@ -2,6 +2,14 @@
 
 RustPad is a collaborative Markdown editor with standalone notes and workspaces.
 
+## Release 0.2.101 - interactive infrastructure diagrams
+
+- Infrastructure diagrams now highlight all directly connected links and adjacent groups when a node is selected. Unrelated paths fade; a second click, Escape, or **Clear selection** restores the whole graph. Selection supports keyboard navigation (Tab, Enter, Space).
+- The diagram toolbar includes optional **Animate flow**, which animates only currently highlighted links while honoring reduced-motion preferences.
+- Stable Mermaid edge IDs distinguish parallel relationships between the same groups. Interactions work in the note preview and on public pages, survive responsive rerenders, and remain excluded from printed/PDF diagrams.
+- All help and controls are localized in Polish and English. Existing `infra` definitions remain valid.
+- Focus works per diagram on the editor preview and public pages; no selection state is written to Markdown. The interactive buttons and highlights are excluded from PDF output.
+
 ## Release 0.2.100 - mobile editor controls
 
 - Mobile editor toolbar keeps **Upload** as a compact action inside the scrollable formatting strip instead of a full-width second row, leaving more vertical room for editing.
@@ -67,7 +75,6 @@ node --experimental-vm-modules scripts/test_auth_session.mjs
 
 The script creates `data/db` and `data/files`, refreshes the generated browser libraries, builds the project, and starts it with Cargo. If Cargo is unavailable, it runs `docker compose up --build` instead; the Docker build downloads the libraries in a separate stage.
 
-
 ## Interface languages
 
 Frontend translations live in the top-level `lang/` directory and are embedded into the Rust binary during the build. There is no separate language manifest: every `*.json` file is discovered automatically and its `meta` block is used to populate the language selector in the profile.
@@ -103,7 +110,7 @@ The selected interface language is stored in the browser and can be changed from
 - Image and file uploads to `data/files/pads/<id>_<token>/` or `data/files/notes/<id>_<token>/`.
 - Compact attachment aliases are inserted after upload: `[file=name.ext,label]`, `[image=name.ext,alt]`, and `[video=name.ext,label]`. Video uploads can be inserted as an embedded player or a forced-download link.
 - Standalone YouTube links are rendered as responsive privacy-enhanced players.
-- Markdown and Mermaid diagram rendering.
+- Markdown, Mermaid and generated infrastructure topology diagram rendering.
 - History with snippets, previews, and version restore.
 - Alert blocks: `success`, `info`, `warning`, and `danger`.
 - Table of contents generated with `[TOC]`, using headings after the marker and nesting them by level.
@@ -174,6 +181,117 @@ print("Hello")
 The `=number` suffix is a RustPad extension and may not be supported by other Markdown renderers.
 
 Indent the opening and closing backtick fences and their content to move the entire displayed code block right by the same number of columns; RustPad strips the common indentation from the code itself.
+
+## Infrastructure topology diagrams (`infra`)
+
+Use **More → Infrastructure diagram** in a Markdown note. The adjacent **?** button displays the syntax cheat sheet. In the rendered diagram, **?** shows the same help. Diagram definitions are saved as Markdown and automatically rendered as SVG in the editor preview, public Pages and PDF export; no external API or AI service is needed.
+
+````markdown
+```infra
+title: Production and observability
+direction: auto
+view: fit
+print-hosts: no
+
+Firewall[network]: fw{1..2}.local
+HAProxy[proxy]: haproxy{1..4}.local
+Varnish[cache]: varnish{1..24}.local
+APP[app]: app{1..8}.local
+MySQL[database]: mysql{1..2}.local
+Redis[cache]: redis{1..2}.local
+Storage[storage]: san{1..2}.local
+Monitor[monitoring]: prometheus.local
+Logs[logging]: graylog.local
+Backup[backup]: restic.local
+
+Firewall -> HAProxy -> Varnish -> APP: HTTPS
+APP -> MySQL, Redis, Storage: TCP [color=blue, width=2]
+APP <-> Redis: cache [color=teal]
+@proxy, @cache, @app ~> Monitor: metrics [line=dashed, color=cyan]
+* ..> Logs: syslog [color=orange]
+MySQL, Storage ~> Backup: snapshots
+Firewall -x> MySQL: blocked [color=red, width=3]
+```
+````
+
+Use group definitions such as `Web: web01.local, web02.local`, `Web: web{01..24}.local`, `Web: web01.local - web24.local`, `Web: 24x web{01..24}.local`, or `Web: 24x` (unnamed). `Group[type]: ...` explicitly selects the visual category. Preset types: `network`, `proxy`, `cache`, `app`, `database`, `storage`, `monitoring`, `logging`, `backup`, `security`, `messaging`, `dns`, `compute`, `client`, `cloud`, `external`, `ci`, `identity`, `analytics`, `other`. Unrecognized names use the neutral `other` category and may still be connected to any other group.
+
+Connections support chained paths (`A -> B -> C`), multiple origins/destinations (`A, B -> C, D`), wildcard all (`* ~> Logs`), and typed selectors (`@app, @database ~> Monitor`). The wildcard and selectors skip self-links; explicitly written `A -> A` is allowed. The following operators are supported:
+
+| Operator | Meaning | Rendering |
+| --- | --- | --- |
+| `->` / `-->` | Forward link | Solid arrow |
+| `<-` / `<--` | Reverse link | Arrow in opposite direction |
+| `<->` / `<-->` | Bidirectional | Arrows at both ends |
+| `--` / `---` | Undirected | Plain line |
+| `=>` / `==>` | Primary / important | Thick arrow |
+| `<=>` / `<==>` | Strong bidirectional | Thick bidirectional link |
+| `==` / `===` | Thick undirected | Thick line |
+| `~>` / `-.->` | Monitoring, logs, backup | Dashed arrow |
+| `<~>` / `<-.->` | Dashed bidirectional | Dashed link with two arrows |
+| `~~` / `-.-` | Dashed undirected | Dashed line |
+| `..>` / `<..>` / `..` | Dotted directed, both or plain | Dotted line |
+| `-x>` / `--x` | Blocked / denied link | Cross endpoint, red and thick by default; excluded from path and failure calculations |
+| `-o>` / `--o` | Optional / socket link | Circle endpoint |
+
+Add a label with `: TCP 443` and optional validated styling at the *end of the same line*: `[color=blue, width=3, line=dashed]`. On chains the label and style apply to the last edge only. Color accepts a CSS hex color (e.g. `#1a79af`) or `red`, `green`, `blue`, `yellow`, `orange`, `purple`, `cyan`, `teal`, `gray`, `pink`, `black`; width accepts integers 1–6, and `line`/`pattern` accepts `solid`, `dashed`, `dotted`. No arbitrary CSS is interpreted.
+
+Blocked `-x>` and `--x` links are displayed and remain visible in focus/security filters, but they are **not traversable** in the A → B path or failure-impact calculations. These are diagram annotations, not firewall configuration.
+
+Full end-to-end example (all explorer modes, link types, categories and printing): [examples/infrastructure-full.md](examples/infrastructure-full.md).
+
+### Diagram size, layout, and printing
+
+- `direction: auto` switches between horizontal (`LR`) and vertical (`TB`) flow based on preview width and topology size, and recalculates on window/editor resize. `direction: TB` fixes a top-to-bottom chart; `BT`, `LR` and `RL` are also available. Existing notes without a direction keep `LR`.
+- `view: fit` (default) scales the SVG to the preview's width. `view: scroll` keeps the diagram's natural width and enables horizontal scrolling so large graphs remain legible.
+- Each diagram displays **one node per group** (not one node per host); click the host inventory below it to expand all hostnames.
+- `print-hosts: yes` prints the full host list for that diagram. Alternatively choose **PDF → Expand hosts in print mode** to print all inventories regardless of the note directive. The print export allows long host inventories to flow across multiple pages, while keeping the diagram SVG fitted to the paper.
+- Errors are displayed with line numbers. Limits: 40 groups, 500 expanded relationships, 400 hosts per group, 2,000 hosts per diagram. The renderer does not scan or discover infrastructure automatically.
+
+### Other sample architectures
+
+**Container platform and event messaging**
+
+````markdown
+```infra
+title: Container platform
+direction: TB
+view: fit
+Ingress[proxy]: ingress{1..2}.local
+Cluster[compute]: worker{1..6}.local
+API[app]: api{1..5}.local
+MQ[messaging]: rabbit{1..3}.local
+Postgres[database]: pg{1..2}.local
+Monitor[monitoring]: prom.local
+Logs[logging]: loki.local
+Ingress -> API: TLS [color=blue]
+Cluster -- API: hosts
+API <-> MQ: AMQP
+API -> Postgres: SQL
+@app, @compute ~> Monitor: metrics
+* ..> Logs: logs
+```
+````
+
+**Networks, backups and access restrictions**
+
+````markdown
+```infra
+title: Perimeter and recovery
+WAF[security]: waf{1..2}.local
+DNS[dns]: dns1.local
+Web[app]: web{1..4}.local
+SAN[storage]: san.local
+Backup[backup]: backup1.local
+Audit[logging]: audit.local
+DNS -> WAF: resolution
+WAF => Web: HTTPS [color=green, width=4]
+WAF -x> SAN: denied
+Web -> SAN: NFS
+SAN ~> Backup: nightly snapshots
+* ..> Audit: audit events [color=orange, line=dotted]
+```
+````
 
 ## Heading links and member mentions
 
@@ -410,7 +528,6 @@ phpLDAPadmin: `http://10.0.0.1:8088`
 
 Administrator: `cn=admin,dc=example,dc=org` / `admin`
 
-
 ## CLI and YAML configuration
 
 RustPad reads `.env` as before and can additionally load a YAML file. Environment variables have higher priority than YAML values.
@@ -462,3 +579,17 @@ HTTP_COMPRESSION=true
 ```
 
 Defaults to `false`. When enabled, the server selects Brotli or gzip supported by the browser via `Accept-Encoding`, and sends ordinary responses otherwise. This does **not** compress live WebSocket messages. When a reverse proxy already applies HTTP compression, avoid double configuration where possible.
+
+### Infrastructure explorer (0.2.101)
+
+Infrastructure diagrams (`infra` fences) support five integrated interactions:
+
+- **Connections:** click a group to focus on its direct links and open a host/relationship panel.
+- **A → B path:** choose the starting group and then the destination; highlights the shortest *directed* path (in number of hops), respecting the active relationship filter. Clicking a third group starts a new path.
+- **Failure impact:** choose a group to highlight upstream groups depending on the selected group (reverse traversing declared arrows). By default, only traffic, replication and storage relationships are considered. This is a hypothetical topology analysis, **not** live health checks, guaranteed outage prediction, or high-availability analysis.
+- **Relationship filters:** `traffic`, `monitoring`, `logging`, `backup`, `replication`, `storage`, `security`, `management`, `other`. For deterministic classification add e.g. `APP -> Prometheus: metrics [type=monitoring]`; otherwise an inferred category is used. Filtering does not edit the note.
+- **Zoom and minimap:** +/- in 25% steps (50–300%), 100% reset, click minimap to navigate large diagrams; print/PDF hides exploratory UI and shows the normal schematic.
+
+The sidebar shows expanded hostnames and existing declared group relationships, not IPs/ports that were not supplied. All interaction is client-side, with no infrastructure discovery or network polling. The direction, responsive fit/scroll options, and expanded-host PDF printing remain available. Diagram help (`?`) includes mode usage and category syntax.
+
+Tests: `node scripts/test_infrastructure_explorer.mjs` and `python scripts/test_infrastructure_explorer_browser.py` (Chromium/Playwright), alongside existing infrastructure tests.

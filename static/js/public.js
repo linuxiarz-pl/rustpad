@@ -18,6 +18,7 @@ import { toast } from "@rustpad/toast";
 import { formatDateTime, t } from "@rustpad/i18n";
 import { getTheme } from "@rustpad/theme";
 import { loadHighlight, loadMediaPlayer, loadMermaid } from "@rustpad/vendor-libs";
+import { updateInfrastructureResponsiveLayout, finalizeInfrastructureSvg } from "@rustpad/infrastructure";
 
 const token = location.pathname.split("/").filter(Boolean)[1];
 const content = document.querySelector("#public-content");
@@ -35,6 +36,7 @@ let publicAnchorSettleCleanup = null;
 function pageHeaders() { return pagePassword ? { "X-RustPad-Page-Password": pagePassword } : {}; }
 async function renderMermaid() {
   const renderVersion = ++mermaidRenderVersion;
+  updateInfrastructureResponsiveLayout(content);
   const nodes = [...content.querySelectorAll(".mermaid")];
   if (!nodes.length) return;
   content.querySelectorAll(".mermaid-error").forEach(error => error.remove());
@@ -45,7 +47,10 @@ async function renderMermaid() {
     const mermaid = await loadMermaid();
     mermaid.initialize({ startOnLoad: false, theme: getTheme() === "dark" ? "dark" : "default", securityLevel: "strict" });
     await mermaid.run({ nodes });
-    if (renderVersion === mermaidRenderVersion) content.querySelectorAll(".mermaid-error").forEach(error => error.remove());
+    if (renderVersion === mermaidRenderVersion) {
+      finalizeInfrastructureSvg(content);
+      content.querySelectorAll(".mermaid-error").forEach(error => error.remove());
+    }
   } catch {
     if (renderVersion !== mermaidRenderVersion) return;
     nodes.forEach(node => {
@@ -245,6 +250,11 @@ content.addEventListener("change", async event => { const box = event.target.clo
 lineNumbersToggle.addEventListener("change", () => { document.body.classList.toggle("hide-preview-line-numbers", !lineNumbersToggle.checked); });
 lineLinksToggle.addEventListener("change", () => { document.body.classList.toggle("line-links-enabled", lineLinksToggle.checked); });
 fullWidthToggle.addEventListener("change", () => setFullWidth(fullWidthToggle.checked));
+if (typeof ResizeObserver !== "undefined") {
+  new ResizeObserver(() => {
+    if (updateInfrastructureResponsiveLayout(content)) void renderMermaid();
+  }).observe(content);
+}
 window.addEventListener("resize", () => requestAnimationFrame(() => alignPreviewLineNumbers(content)));
 passwordForm.addEventListener("submit", async event => { event.preventDefault(); pagePassword = passwordInput.value; await initialize(); if (!passwordDialog.open) toast.success("The published page has been unlocked.", { title: "Page unlocked" }); else toast.danger(passwordError.textContent || "Enter the correct password.", { title: "Could not unlock page" }); });
 passwordDialog.addEventListener("cancel", event => event.preventDefault());
