@@ -89,6 +89,7 @@ const DENSITY_PROFILES = Object.freeze({
   loose: Object.freeze({ nodeSpacing: 50, rankSpacing: 55, padding: 15, diagramPadding: 20, minNodeWidth: 0, fontSize: 16 }),
 });
 const DENSITY_VALUES = ["auto", ...Object.keys(DENSITY_PROFILES)];
+const INFRA_ENGINE_VALUES = ["elk", "dagre"];
 const FLOWCHART_DIRECTION = /(?:^|\n)flowchart (LR|RL|TB|BT)(?=\r?\n|$)/;
 
 export function infrastructureMermaidDirection(source) {
@@ -238,9 +239,12 @@ export function parseInfrastructure(source) {
   let direction = "LR";
   let view = "fit";
   let nodes = "auto";
+  let engine = "elk";
   let density = "auto";
   let zoom = 100;
   let printHosts = false;
+  let advancedServers = false;
+  let advancedConnections = false;
   const lines = String(source ?? "").split(/\r?\n/);
   const byName = new Map();
   const addError = (line, code, extra = {}) => errors.push({ line, code, ...extra });
@@ -252,7 +256,7 @@ export function parseInfrastructure(source) {
     if (!line || /^(#|\/\/|;)/.test(line)) continue;
     if (line.length > MAX_LINE_LENGTH) { addError(lineNumber, "longLine"); continue; }
 
-    const directive = line.match(/^(title|tytuł|tytul|direction|kierunek|layout|uklad|układ|view|widok|node-size|density|zoom|print-hosts|expand-hosts-in-print)\s*:\s*(.*)$/i);
+    const directive = line.match(/^(title|tytuł|tytul|direction|kierunek|layout|uklad|układ|view|widok|node-size|engine|layout-engine|density|zoom|print-hosts|expand-hosts-in-print|advanced_servers|advanced_connections|advenced_servers|advenced_connections)\s*:\s*(.*)$/i);
     if (directive) {
       const key = directive[1].toLowerCase();
       const value = directive[2].trim();
@@ -268,6 +272,10 @@ export function parseInfrastructure(source) {
       } else if (key === "node-size") {
         nodes = value.toLowerCase();
         if (!["auto", "compact", "full"].includes(nodes)) addError(lineNumber, "invalidNodes");
+      } else if (key === "engine" || key === "layout-engine") {
+        const candidate = value.toLowerCase();
+        if (!INFRA_ENGINE_VALUES.includes(candidate)) addError(lineNumber, "invalidEngine");
+        else engine = candidate;
       } else if (key === "density") {
         density = value.toLowerCase();
         if (!DENSITY_VALUES.includes(density)) addError(lineNumber, "invalidDensity");
@@ -276,6 +284,10 @@ export function parseInfrastructure(source) {
         const percent = match ? Number(match[1]) : NaN;
         if (!Number.isInteger(percent) || percent < 40 || percent > 250 || percent % 5 !== 0) addError(lineNumber, "invalidZoom");
         else zoom = percent;
+      } else if (["advanced_servers", "advenced_servers", "advanced_connections", "advenced_connections"].includes(key)) {
+        if (!/^(yes|no|true|false|on|off|1|0)$/i.test(value)) addError(lineNumber, "invalidAdvancedOption");
+        else if (key.endsWith("servers")) advancedServers = /^(yes|true|on|1)$/i.test(value);
+        else advancedConnections = /^(yes|true|on|1)$/i.test(value);
       } else {
         if (!/^(yes|no|true|false|on|off|1|0)$/i.test(value)) addError(lineNumber, "invalidPrintHosts");
         else printHosts = /^(yes|true|on|1)$/i.test(value);
@@ -360,7 +372,7 @@ export function parseInfrastructure(source) {
       resolved.push({ fromIndex, toIndex, kind: link.kind, label: link.label, style: link.style, line: link.line });
     }
   }
-  return { title, direction, view, nodes, density, zoom, printHosts, groups, links: errors.length ? [] : resolved, errors };
+  return { title, direction, view, nodes, engine, density, zoom, printHosts, advancedServers, advancedConnections, groups, links: errors.length ? [] : resolved, errors };
 
 }
 
@@ -452,13 +464,27 @@ export function infrastructureLayoutDensity(model) {
   return model.groups.length >= 10 || model.links.length >= 24 ? "tight" : "normal";
 }
 
+function effectiveInfrastructureDensity(model) {
+  return model.engine === "dagre" ? infrastructureLayoutDensity(model) : "normal";
+}
+
 export function infrastructureMermaid(model, overrideDirection) {
   if (model.errors?.length) throw new Error("Cannot generate a diagram from invalid infrastructure definitions");
   const direction = ["LR", "RL", "TB", "BT"].includes(overrideDirection)
     ? overrideDirection : (model.direction === "AUTO" ? "LR" : model.direction);
   const compact = infrastructureNodeDensity(model) === "compact";
-  const profile = DENSITY_PROFILES[infrastructureLayoutDensity(model)];
-  const settings = { flowchart: { nodeSpacing: profile.nodeSpacing, rankSpacing: profile.rankSpacing, padding: profile.padding, diagramPadding: profile.diagramPadding, minNodeWidth: profile.minNodeWidth }, themeVariables: { fontSize: `${profile.fontSize}px` } };
+  const engine = model.engine === "dagre" ? "dagre" : "elk";
+  const profile = DENSITY_PROFILES[effectiveInfrastructureDensity(model)];
+  const settings = {
+    layout: engine,
+    flowchart: {
+      padding: profile.padding,
+      diagramPadding: profile.diagramPadding,
+      minNodeWidth: profile.minNodeWidth,
+      ...(engine === "dagre" ? { nodeSpacing: profile.nodeSpacing, rankSpacing: profile.rankSpacing } : {}),
+    },
+    themeVariables: { fontSize: `${profile.fontSize}px` },
+  };
   const lines = [`%%{init: ${JSON.stringify(settings)}}%%`, `flowchart ${direction}`];
   model.groups.forEach((group, index) => {
     const header = mermaidLabel(group.name);
@@ -515,7 +541,7 @@ export function infrastructureMermaid(model, overrideDirection) {
 
 function setInfrastructureLayoutOption(diagram, option, value) {
   const values = option === "nodes" ? ["auto", "compact", "full"] : DENSITY_VALUES;
-  if (!values.includes(value)) return false;
+  if (!values.includes(value) || (option === "density" && diagram.dataset.infraEngine !== "dagre")) return false;
   const graph = diagram.querySelector(".infrastructure-diagram__graph");
   const metadata = edgeMetadata(diagram);
   if (!graph || !metadata) return false;
@@ -523,6 +549,7 @@ function setInfrastructureLayoutOption(diagram, option, value) {
   const model = {
     ...metadata.topology,
     direction: diagram.dataset.infraDirection,
+    engine: diagram.dataset.infraEngine || "elk",
     nodes: option === "nodes" ? value : (diagram.dataset.infraNodes || "auto"),
     density: option === "density" ? value : (diagram.dataset.infraDensity || "auto"),
   };
@@ -530,13 +557,15 @@ function setInfrastructureLayoutOption(diagram, option, value) {
   diagram.dataset.infraNodes = model.nodes;
   diagram.dataset.infraEffectiveNodes = infrastructureNodeDensity(model);
   diagram.dataset.infraDensity = model.density;
-  diagram.dataset.infraEffectiveDensity = infrastructureLayoutDensity(model);
+  diagram.dataset.infraEffectiveDensity = effectiveInfrastructureDensity(model);
   const select = diagram.querySelector(option === "nodes" ? "[data-infra-nodes]" : "[data-infra-density]");
   if (select) select.value = value;
   if (updated === current) return false;
   graph.dataset.mermaidSource = updated;
   graph.textContent = updated;
   graph.removeAttribute("data-processed");
+  const png = diagram.querySelector("[data-infra-png]");
+  if (png) png.disabled = true;
   return true;
 }
 
@@ -829,7 +858,7 @@ export function updateInfrastructureZoomDirective(markdown, sourceLine, percenta
   for (let index = start + 1; index < finish; index++) {
     const entry = lines[index].trim();
     if (!entry || /^(#|\/\/|;)/.test(entry)) continue;
-    if (!/^(?:title|tytul|tytu\u0142|direction|kierunek|layout|uklad|uk\u0142ad|view|widok|node-size|density|print-hosts|expand-hosts-in-print)\s*:/i.test(entry)) break;
+    if (!/^(?:title|tytul|tytu\u0142|direction|kierunek|layout|uklad|uk\u0142ad|view|widok|node-size|engine|layout-engine|density|print-hosts|expand-hosts-in-print|advanced_servers|advanced_connections|advenced_servers|advenced_connections)\s*:/i.test(entry)) break;
     insertAt = index + 1;
   }
   lines.splice(insertAt, 0, `${opener[1]}zoom: ${value}`);
@@ -849,6 +878,141 @@ export function infrastructureOverviewWidth(naturalWidth, naturalHeight, availab
 export function infrastructureWheelZoomRatio(currentWidth, baseWidth, deltaPixels) {
   if (![currentWidth, baseWidth, deltaPixels].every(Number.isFinite) || currentWidth <= 0 || baseWidth <= 0) return 0;
   return Math.min(4, Math.max(.01, currentWidth / baseWidth * Math.exp(-Math.max(-400, Math.min(400, deltaPixels)) * .0012)));
+}
+
+const INFRA_PNG_PADDING = 16;
+const INFRA_PNG_MAX_SIDE = 8192;
+const INFRA_PNG_MAX_PIXELS = 32_000_000;
+
+export function infrastructurePngFilename(title) {
+  const safe = String(title || "").normalize("NFKC")
+    .replace(/[\x00-\x1f\x7f/\\:*?"<>|]+/g, "-")
+    .replace(/\s+/g, " ").replace(/^[.\s-]+|[.\s-]+$/g, "")
+    .slice(0, 90).replace(/[.\s-]+$/g, "");
+  return `infra-${safe || "diagram"}.png`;
+}
+
+export function infrastructurePngDimensions(width, height) {
+  if (![width, height].every(value => Number.isFinite(value) && value > 0)) return null;
+  const paddedWidth = width + INFRA_PNG_PADDING * 2;
+  const paddedHeight = height + INFRA_PNG_PADDING * 2;
+  const scale = Math.min(2, INFRA_PNG_MAX_SIDE / paddedWidth, INFRA_PNG_MAX_SIDE / paddedHeight,
+    Math.sqrt(INFRA_PNG_MAX_PIXELS / (paddedWidth * paddedHeight)));
+  return {
+    width: Math.max(1, Math.floor(paddedWidth * scale)),
+    height: Math.max(1, Math.floor(paddedHeight * scale)), scale
+  };
+}
+
+function infrastructureSvgViewBox(svg) {
+  const box = svg.getAttribute("viewBox")?.trim().split(/[ ,]+/).map(Number);
+  if (!box || box.length !== 4 || !box.every(Number.isFinite) || box[2] <= 0 || box[3] <= 0) return null;
+  return { width: box[2], height: box[3] };
+}
+
+function prepareInfrastructureSvgForPng(svg) {
+  const copy = svg.cloneNode(true);
+  const svgNs = "http://www.w3.org/2000/svg";
+  const foreignObjects = [...svg.querySelectorAll("foreignObject")];
+  const copies = [...copy.querySelectorAll("foreignObject")];
+  foreignObjects.forEach((source, index) => {
+    const target = copies[index];
+    if (!target) return;
+    const label = source.querySelector(".nodeLabel, .edgeLabel, span, p") || source.firstElementChild || source;
+    const style = source.ownerDocument.defaultView.getComputedStyle(label);
+    const bounds = source.getBBox();
+    const centerX = bounds.x + bounds.width / 2;
+    const centerY = bounds.y + bounds.height / 2;
+    const fontSize = Number.parseFloat(style.fontSize) || 14;
+    const lineHeight = Number.parseFloat(style.lineHeight) || fontSize * 1.2;
+    const lines = String(source.firstElementChild?.innerText || label.innerText || source.textContent || "").replace(/\u00a0/g, " ")
+      .split(/\r?\n/).map(line => line.trim());
+    while (lines.length > 1 && !lines[lines.length - 1]) lines.pop();
+    const text = source.ownerDocument.createElementNS(svgNs, "text");
+    text.setAttribute("text-anchor", "middle");
+    text.setAttribute("dominant-baseline", "middle");
+    text.setAttribute("fill", style.color || "#333333");
+    text.setAttribute("font-family", style.fontFamily || "Arial, sans-serif");
+    text.setAttribute("font-size", String(fontSize));
+    text.setAttribute("font-weight", style.fontWeight || "400");
+    if (style.fontStyle !== "normal") text.setAttribute("font-style", style.fontStyle);
+    text.setAttribute("x", String(centerX));
+    text.setAttribute("y", String(centerY - (lines.length - 1) * lineHeight / 2));
+    lines.forEach((line, lineIndex) => {
+      const span = source.ownerDocument.createElementNS(svgNs, "tspan");
+      span.setAttribute("x", String(centerX));
+      if (lineIndex) span.setAttribute("dy", String(lineHeight));
+      span.textContent = line || " ";
+      text.append(span);
+    });
+    target.replaceWith(text);
+  });
+  copy.querySelectorAll("script, animate, animateMotion, animateTransform").forEach(element => element.remove());
+  copy.querySelectorAll(".infra-node--selected, .infra-node--neighbor, .infra-node--dim, .infra-edge--active, .infra-edge--dim, .infra-edge--filtered")
+    .forEach(element => element.classList.remove("infra-node--selected", "infra-node--neighbor", "infra-node--dim",
+      "infra-edge--active", "infra-edge--dim", "infra-edge--filtered"));
+  copy.removeAttribute("style"); // Drop preview zoom and its CSS custom properties.
+  copy.setAttribute("xmlns", svgNs);
+  const box = infrastructureSvgViewBox(svg);
+  if (box) {
+    copy.setAttribute("width", String(box.width));
+    copy.setAttribute("height", String(box.height));
+  }
+  return copy;
+}
+
+async function infrastructureSvgImage(svgMarkup) {
+  const url = URL.createObjectURL(new Blob([svgMarkup], { type: "image/svg+xml;charset=utf-8" }));
+  try {
+    const image = new Image();
+    await new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = () => reject(new Error("Could not render infrastructure SVG"));
+      image.src = url;
+    });
+    return image;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+export async function exportInfrastructurePng(diagram) {
+  const graph = diagram.querySelector(".infrastructure-diagram__graph");
+  const svg = graph?.querySelector("svg");
+  const viewBox = svg && infrastructureSvgViewBox(svg);
+  if (!viewBox) throw new Error("Infrastructure SVG is not ready");
+  const dimensions = infrastructurePngDimensions(viewBox.width, viewBox.height);
+  if (!dimensions) throw new Error("Invalid infrastructure SVG dimensions");
+  const clone = prepareInfrastructureSvgForPng(svg);
+  const markup = new XMLSerializer().serializeToString(clone);
+  const image = await infrastructureSvgImage(markup);
+  const canvas = diagram.ownerDocument.createElement("canvas");
+  canvas.width = dimensions.width;
+  canvas.height = dimensions.height;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Canvas is unavailable");
+  const background = graph.ownerDocument.defaultView.getComputedStyle(graph).backgroundColor;
+  context.fillStyle = background && background !== "transparent" && !/^rgba\([^)]*,\s*0\s*\)$/.test(background)
+    ? background : "#ffffff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  const offset = INFRA_PNG_PADDING * dimensions.scale;
+  context.drawImage(image, offset, offset, viewBox.width * dimensions.scale, viewBox.height * dimensions.scale);
+  const blob = await new Promise((resolve, reject) => {
+    try { canvas.toBlob(resolve, "image/png"); } catch (error) { reject(error); }
+  });
+  if (!blob) throw new Error("Could not encode infrastructure PNG");
+  const file = infrastructurePngFilename(diagram.querySelector(".infrastructure-diagram__title")?.textContent);
+  const url = URL.createObjectURL(blob);
+  try {
+    const anchor = diagram.ownerDocument.createElement("a");
+    anchor.href = url;
+    anchor.download = file;
+    anchor.hidden = true;
+    diagram.ownerDocument.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+  return file;
 }
 
 function updateInfrastructureZoom(diagram, controller, anchor = null) {
@@ -986,6 +1150,22 @@ function attachInfrastructureEvents(diagram, graph) {
   diagram.querySelector("[data-infra-filter]")?.addEventListener("change", () => {
     renderInfrastructureFocus(diagram, infrastructureControllers.get(diagram));
   });
+  diagram.querySelector("[data-infra-png]")?.addEventListener("click", async event => {
+    const button = event.currentTarget;
+    if (button.disabled) return;
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+    try {
+      await exportInfrastructurePng(diagram);
+    } catch (error) {
+      const status = diagram.querySelector("[data-infra-status]");
+      if (status) status.textContent = diagram.dataset.infraPngError || "Could not export PNG";
+      console.error("Infrastructure PNG export failed", error);
+    } finally {
+      button.removeAttribute("aria-busy");
+      button.disabled = !diagram.querySelector(".infrastructure-diagram__graph svg");
+    }
+  });
   const saveZoom = () => diagram.dispatchEvent(new CustomEvent("infrastructure:zoom-change", {
     bubbles: true,
     detail: { sourceLine: Number(diagram.dataset.sourceLine), zoom: Number(diagram.dataset.infraZoom) },
@@ -1089,6 +1269,8 @@ export function hydrateInfrastructureSvg(diagram) {
   const controller = { ...model, svg, nodes, svgEdges };
   infrastructureControllers.set(diagram, controller);
   if (!old) attachInfrastructureEvents(diagram, graph);
+  const png = diagram.querySelector("[data-infra-png]");
+  if (png) png.disabled = false;
   renderInfrastructureFocus(diagram, controller);
   updateInfrastructureZoom(diagram, controller);
 }
@@ -1112,7 +1294,9 @@ const MESSAGE_KEYS = {
   invalidView: ["infrastructure.error.invalidView", "View must be fit or scroll."],
   invalidNodes: ["infrastructure.error.invalidNodes", "Node size must be auto, compact, or full."],
   invalidDensity: ["infrastructure.error.invalidDensity", "Density must be auto, tight, normal, or loose."],
+  invalidEngine: ["infrastructure.error.invalidEngine", "Engine must be elk or dagre."],
   invalidZoom: ["infrastructure.error.invalidZoom", "Zoom must be 40-250 in steps of 5 (e.g. zoom: 90)."],
+  invalidAdvancedOption: ["infrastructure.error.invalidAdvancedOption", "Use advanced_servers: yes/no or advanced_connections: yes/no."],
   invalidPrintHosts: ["infrastructure.error.invalidPrintHosts", "Use print-hosts: yes or no."],
   invalidSelector: ["infrastructure.error.invalidSelector", "Unknown group selector: {name}."],
   emptySelector: ["infrastructure.error.emptySelector", "No groups match selector: {name}."],
@@ -1158,7 +1342,7 @@ export function renderInfrastructureBlock(source, sourceLine = 1, translate = (_
       : `<p>${escapeHtml(tr("infrastructure.unnamed", "Hostnames not specified"))}</p>`;
     return `<div class="infrastructure-diagram__group infrastructure-diagram__group--${group.type}"><div class="infrastructure-diagram__group-heading"><strong>${escapeHtml(group.name)}</strong><span>${group.count}</span></div>${hostList}</div>`;
   }).join("");
-  return `<section class="infrastructure-diagram${model.view === "scroll" ? " infrastructure-diagram--scroll" : ""} preview-source-line" data-source-line="${line}" data-infra-direction="${escapeHtml(model.direction)}" data-infra-groups="${model.groups.length}" data-infra-nodes="${escapeHtml(model.nodes)}" data-infra-effective-nodes="${infrastructureNodeDensity(model)}" data-infra-density="${escapeHtml(model.density)}" data-infra-effective-density="${infrastructureLayoutDensity(model)}" data-infra-zoom="${model.zoom}" data-infra-configured-zoom="${model.zoom}" data-infra-print-hosts="${model.printHosts}" data-infra-names="${names}" data-infra-edges="${edges}" data-infra-topology="${topology}" data-infra-hint="${escapeHtml(tr("infrastructure.focusHint", "Click a block to highlight connections"))}" data-infra-path-start="${escapeHtml(tr("infrastructure.pathStart", "Select the starting node"))}" data-infra-path-end="${escapeHtml(tr("infrastructure.pathEnd", "Select the destination node"))}" data-infra-path-missing="${escapeHtml(tr("infrastructure.pathMissing", "No directed path for the selected filter"))}" data-infra-failure-hint="${escapeHtml(tr("infrastructure.failureHint", "Select a failed node"))}" data-infra-potential="${escapeHtml(tr("infrastructure.potential", "potentially affected groups"))}" data-infra-unnamed="${escapeHtml(tr("infrastructure.unnamed", "Hostnames not specified"))}" data-infra-selected-message="${escapeHtml(tr("infrastructure.focusSelected", "{name}: {count} connections"))}" data-infra-node-message="${escapeHtml(tr("infrastructure.focusNode", "Show connections for {name}"))}">`
+  return `<section class="infrastructure-diagram${model.view === "scroll" ? " infrastructure-diagram--scroll" : ""} preview-source-line" data-source-line="${line}" data-infra-direction="${escapeHtml(model.direction)}" data-infra-groups="${model.groups.length}" data-infra-nodes="${escapeHtml(model.nodes)}" data-infra-configured-nodes="${escapeHtml(model.nodes)}" data-infra-effective-nodes="${infrastructureNodeDensity(model)}" data-infra-engine="${escapeHtml(model.engine)}" data-infra-density="${escapeHtml(model.density)}" data-infra-configured-density="${escapeHtml(model.density)}" data-infra-effective-density="${effectiveInfrastructureDensity(model)}" data-infra-zoom="${model.zoom}" data-infra-configured-zoom="${model.zoom}" data-infra-print-hosts="${model.printHosts}" data-infra-names="${names}" data-infra-edges="${edges}" data-infra-topology="${topology}" data-infra-hint="${escapeHtml(tr("infrastructure.focusHint", "Click a block to highlight connections"))}" data-infra-path-start="${escapeHtml(tr("infrastructure.pathStart", "Select the starting node"))}" data-infra-path-end="${escapeHtml(tr("infrastructure.pathEnd", "Select the destination node"))}" data-infra-path-missing="${escapeHtml(tr("infrastructure.pathMissing", "No directed path for the selected filter"))}" data-infra-failure-hint="${escapeHtml(tr("infrastructure.failureHint", "Select a failed node"))}" data-infra-potential="${escapeHtml(tr("infrastructure.potential", "potentially affected groups"))}" data-infra-unnamed="${escapeHtml(tr("infrastructure.unnamed", "Hostnames not specified"))}" data-infra-selected-message="${escapeHtml(tr("infrastructure.focusSelected", "{name}: {count} connections"))}" data-infra-png-error="${escapeHtml(tr("infrastructure.pngFailed", "Could not export PNG"))}" data-infra-node-message="${escapeHtml(tr("infrastructure.focusNode", "Show connections for {name}"))}">`
     + `<header class="infrastructure-diagram__header"><span class="infrastructure-diagram__eyebrow">${escapeHtml(tr("infrastructure.kind", "Infrastructure"))}</span>`
     + `<strong class="infrastructure-diagram__title">${escapeHtml(model.title || tr("infrastructure.defaultTitle", "Server topology"))}</strong>`
     + `<span class="infrastructure-diagram__stat">${escapeHtml(tr("infrastructure.groups", "Groups"))}: <b>${model.groups.length}</b></span>`
@@ -1167,13 +1351,14 @@ export function renderInfrastructureBlock(source, sourceLine = 1, translate = (_
     + `<label class="infrastructure-diagram__control">${escapeHtml(tr("infrastructure.mode", "Mode"))} <select data-infra-mode><option value="focus">${escapeHtml(tr("infrastructure.modeFocus", "Connections"))}</option><option value="path">${escapeHtml(tr("infrastructure.modePath", "A → B path"))}</option><option value="failure">${escapeHtml(tr("infrastructure.modeFailure", "Failure impact"))}</option></select></label>`
     + `<label class="infrastructure-diagram__control">${escapeHtml(tr("infrastructure.filter", "Links"))} <select data-infra-filter><option value="all">${escapeHtml(tr("infrastructure.all", "All"))}</option>${LINK_CATEGORIES.map(key => `<option value="${key}">${escapeHtml(tr(`infrastructure.category.${key}`, key))}</option>`).join("")}</select></label>`
     + `<label class="infrastructure-diagram__control">${escapeHtml(tr("infrastructure.nodes", "Nodes"))} <select data-infra-nodes><option value="auto"${model.nodes === "auto" ? " selected" : ""}>${escapeHtml(tr("infrastructure.nodesAuto", "Auto"))}</option><option value="compact"${model.nodes === "compact" ? " selected" : ""}>${escapeHtml(tr("infrastructure.nodesCompact", "Compact"))}</option><option value="full"${model.nodes === "full" ? " selected" : ""}>${escapeHtml(tr("infrastructure.nodesFull", "Detailed"))}</option></select></label>`
-    + `<label class="infrastructure-diagram__control">${escapeHtml(tr("infrastructure.density", "Spacing"))} <select data-infra-density><option value="auto"${model.density === "auto" ? " selected" : ""}>${escapeHtml(tr("infrastructure.densityAuto", "Auto"))}</option><option value="tight"${model.density === "tight" ? " selected" : ""}>${escapeHtml(tr("infrastructure.densityTight", "Tight"))}</option><option value="normal"${model.density === "normal" ? " selected" : ""}>${escapeHtml(tr("infrastructure.densityNormal", "Normal"))}</option><option value="loose"${model.density === "loose" ? " selected" : ""}>${escapeHtml(tr("infrastructure.densityLoose", "Loose"))}</option></select></label>`
+    + (model.engine === "dagre" ? `<label class="infrastructure-diagram__control">${escapeHtml(tr("infrastructure.density", "Spacing"))} <select data-infra-density><option value="auto"${model.density === "auto" ? " selected" : ""}>${escapeHtml(tr("infrastructure.densityAuto", "Auto"))}</option><option value="tight"${model.density === "tight" ? " selected" : ""}>${escapeHtml(tr("infrastructure.densityTight", "Tight"))}</option><option value="normal"${model.density === "normal" ? " selected" : ""}>${escapeHtml(tr("infrastructure.densityNormal", "Normal"))}</option><option value="loose"${model.density === "loose" ? " selected" : ""}>${escapeHtml(tr("infrastructure.densityLoose", "Loose"))}</option></select></label>` : "")
     + `<div class="infrastructure-diagram__zoom"><button type="button" class="infrastructure-diagram__tool" data-infra-zoom-step="-10" aria-label="${escapeHtml(tr("infrastructure.zoomOut", "Zoom out"))}">−</button><input type="range" min="40" max="250" step="5" value="${model.zoom}" data-infra-zoom-range aria-label="${escapeHtml(tr("infrastructure.zoomScale", "Diagram scale"))}"><output data-infra-zoom-label>${model.zoom}%</output><button type="button" class="infrastructure-diagram__tool" data-infra-zoom-step="10" aria-label="${escapeHtml(tr("infrastructure.zoomIn", "Zoom in"))}">+</button><button type="button" class="infrastructure-diagram__tool" data-infra-zoom-step="0">${escapeHtml(tr("infrastructure.zoomReset", "100%"))}</button><button type="button" class="infrastructure-diagram__tool" data-infra-fit aria-pressed="false" title="${escapeHtml(tr("infrastructure.fitScreenHint", "Fit the entire diagram to the visible area"))}">${escapeHtml(tr("infrastructure.fitScreen", "Fit all"))}</button></div>`
+    + `<button type="button" class="infrastructure-diagram__tool" data-infra-png disabled>${escapeHtml(tr("infrastructure.exportPng", "Download PNG"))}</button>`
     + `<button type="button" class="infrastructure-diagram__tool" data-infra-animation aria-pressed="false">${escapeHtml(tr("infrastructure.animate", "Animate flow"))}</button>`
     + `<button type="button" class="infrastructure-diagram__tool" data-infra-clear hidden>${escapeHtml(tr("infrastructure.clear", "Clear selection"))}</button></div>`
     + `<div class="mermaid infrastructure-diagram__graph">${escapeHtml(infrastructureMermaid(model))}</div>`
     + `<div class="infrastructure-diagram__minimap" data-infra-minimap title="${escapeHtml(tr("infrastructure.minimap", "Minimap: click to navigate"))}"></div>`
-    + `<aside class="infrastructure-diagram__details" data-infra-details hidden></aside>`
-    + `<details class="infrastructure-diagram__inventory"><summary>${escapeHtml(tr("infrastructure.showHosts", "Show hostname inventory"))}</summary>`
-    + `<div class="infrastructure-diagram__inventory-grid">${inventory}</div></details></section>`;
+    + (model.advancedConnections ? `<aside class="infrastructure-diagram__details" data-infra-details hidden></aside>` : "")
+    + `<details class="infrastructure-diagram__inventory"${model.advancedServers ? "" : " hidden"}><summary>${escapeHtml(tr("infrastructure.showHosts", "Show hostname inventory"))}</summary><div class="infrastructure-diagram__inventory-grid">${inventory}</div></details>`
+    + `</section>`;
 }

@@ -1592,7 +1592,9 @@ export function startNoteEditor(adapter) {
           try { selectedName = JSON.parse(node.dataset.infraNames || "[]")[Number(node.dataset.infraSelected)] || null; } catch { /* ignore malformed metadata */ }
           return [node.dataset.sourceLine, {
             selectedName, animated: node.dataset.infraAnimated,
-            nodes: node.dataset.infraNodes, density: node.dataset.infraDensity, zoom: node.dataset.infraZoom,
+            nodes: node.dataset.infraNodes, configuredNodes: node.dataset.infraConfiguredNodes,
+            engine: node.dataset.infraEngine, density: node.dataset.infraDensity,
+            configuredDensity: node.dataset.infraConfiguredDensity, zoom: node.dataset.infraZoom,
             configuredZoom: node.dataset.infraConfiguredZoom, fit: node.dataset.infraFit,
             wheelRatio: node.dataset.infraWheelRatio,
           }];
@@ -1615,8 +1617,11 @@ export function startNoteEditor(adapter) {
             if (previous.fit === "true") node.dataset.infraFit = "true";
             if (previous.wheelRatio) node.dataset.infraWheelRatio = previous.wheelRatio;
           }
-          if (previous.nodes) setInfrastructureNodeDensity(node, previous.nodes);
-          if (previous.density) setInfrastructureLayoutDensity(node, previous.density);
+          if (previous.nodes && previous.configuredNodes === node.dataset.infraConfiguredNodes)
+            setInfrastructureNodeDensity(node, previous.nodes);
+          if (previous.engine === "dagre" && node.dataset.infraEngine === "dagre"
+            && previous.density && previous.configuredDensity === node.dataset.infraConfiguredDensity)
+            setInfrastructureLayoutDensity(node, previous.density);
           if (!previous.selectedName) return;
           try {
             const index = JSON.parse(node.dataset.infraNames || "[]").indexOf(previous.selectedName);

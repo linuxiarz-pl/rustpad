@@ -4,11 +4,16 @@ RustPad is a collaborative Markdown editor with standalone notes and workspaces.
 
 ## Release 0.2.102 - dense infrastructure diagrams and persistent zoom
 
-- New `density: auto | tight | normal | loose` directive changes Mermaid node padding, font size and gaps before graph layout. This is independent of `node-size` (label detail) and zoom (whole diagram scale). The spacing control remains available in the diagram.
+- Infrastructure uses Mermaid **ELK** by default. Set `engine: dagre` in an `infra` block to opt into Dagre and reveal the **Spacing** control. Only Dagre applies `density: auto | tight | normal | loose` to node dimensions and graph gaps; with ELK the density directive is ignored and its toolbar control is hidden. `node-size` and zoom work with either engine.
 - New `zoom: 40..250` directive, in increments of five percent, sets the initial zoom for every viewer (for example `zoom: 90`). The editable note preview writes zoom control changes back to the appropriate `infra` fenced block through normal collaborative autosave; read-only/public changes are temporary.
 - Ctrl + mouse wheel (or trackpad pinch) over an `infra` diagram zooms continuously around the pointer. This is a temporary view-only gesture, including after **Fit all**; the saved `zoom:` and ordinary page scrolling remain unchanged.
 - Full documentation for `infra` is kept as a standalone project Markdown file: [docs/infrastructure.md](docs/infrastructure.md) / [Polish](docs/infrastructure.pl.md). The editor and preview no longer contain an infrastructure help modal or help button.
 - Diagram direction switching and PDF auto-orientation remain compatible with diagram-scoped Mermaid layout configuration. Existing `infra` notes remain valid.
+
+# `infra` PNG export
+
+- Each rendered `infra` topology has a **Download PNG / Pobierz PNG** control in the editor preview and on public Pages. It exports the full graph, not the zoomed or scrolled viewport, with a transparent-free background matching the active theme.
+- PNG files use the diagram title (`infra-<title>.png`). The export uses 2× pixels where possible, limits very large canvases, and converts Mermaid HTML labels into SVG text to avoid browser canvas security restrictions.
 
 ## Release 0.2.101 - interactive infrastructure diagrams
 
@@ -194,7 +199,7 @@ Indent the opening and closing backtick fences and their content to move the ent
 
 Use **More > Infrastructure diagram** to insert a template in a Markdown note. The complete reference is in [docs/infrastructure.md](docs/infrastructure.md) ([Polish documentation](docs/infrastructure.pl.md)), including syntax, group types, link operators, styles, selectors, filters, failure analysis, layout, zoom persistence, printing and limits. It is maintained with the project sources and is **not displayed in a modal or copied into a note**.
 
-Set `zoom: 90` inside an `infra` block to make 90% the default for all viewers. Changing the zoom controls in an editable note updates this directive and is saved with the document; on public/read-only pages it changes only the current viewer's display. Use `density: tight` for physically smaller nodes and `node-size: compact` for short labels. A full reference architecture is in [examples/infrastructure-full.md](examples/infrastructure-full.md).
+Set `zoom: 90` inside an `infra` block to make 90% the default for all viewers. Changing the zoom controls in an editable note updates this directive and is saved with the document; on public/read-only pages it changes only the current viewer's display. Use `engine: dagre` with `density: tight` for tighter layouts, or keep the default `engine: elk` without the Spacing control. `node-size: compact` shortens labels with either engine. A full reference architecture is in [examples/infrastructure-full.md](examples/infrastructure-full.md).
 
 ## Heading links and member mentions
 

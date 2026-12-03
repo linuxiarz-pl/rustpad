@@ -9991,6 +9991,15 @@ dialog::backdrop {
   white-space: nowrap;
 }
 
+.infrastructure-diagram__tool:disabled {
+  cursor: wait;
+  opacity: .6;
+}
+
+.infrastructure-diagram__tool:disabled:hover {
+  background: var(--surface);
+}
+
 .infrastructure-diagram__tool:hover {
   background: var(--surface-hover);
 }

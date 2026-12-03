@@ -12,9 +12,12 @@ title: Infrastruktura produkcyjna
 direction: auto
 view: scroll
 node-size: compact
+engine: dagre
 density: tight
 zoom: 90
 print-hosts: yes
+advanced_servers: yes
+advanced_connections: yes
 
 WAF[security]: waf{1..2}.domena.local
 APP[app]: app{1..8}.domena.local
@@ -30,7 +33,7 @@ WAF -x> MySQL: blokada SQL [type=security]
 ```
 ````
 
-Dla dużych schematów użyj node-size: compact i density: tight. Opcja `view: fit` dopasowuje szerokość. Aby zobaczyć cały rysunek również w pionie, kliknij **Całość** przy powiększeniu.
+Domyślnie działa silnik **ELK** i pasek narzędzi nie pokazuje **Odstępów**. Aby zmieniać odstępy, ustaw `engine: dagre`, a następnie np. `density: tight`. Dla dużych schematów użyj `node-size: compact`. Opcja `view: fit` dopasowuje szerokość. Aby zobaczyć cały rysunek również w pionie, kliknij **Całość** przy powiększeniu.
 
 ## Grupy i hosty
 
@@ -103,19 +106,24 @@ Bez jawnego [type] kategoria jest ostrożnie wyznaczana z etykiety i kontekstu. 
 | `direction: auto | LR | RL | TB | BT` | Kierunek układu: adaptacyjny, od lewej, od prawej, od góry, od dołu. |
 | `view: fit | scroll` | Dopasowanie do szerokości podglądu (domyślnie) lub naturalny rozmiar z przewijaniem. |
 | `node-size: auto | compact | full` | Szczegółowość etykiet: compact w jednej linii, full z opisem hostów; auto wybiera compact dla dużych topologii. |
-| `density: auto | tight | normal | loose` | Rzeczywiste rozmiary bloków, tekstu i odstępy. Auto wybiera tight przy ≥10 grupach lub ≥24 połączeniach. Niezależne od zoomu i treści etykiet. |
+| `engine: elk | dagre` | Silnik układu Mermaid. Domyślnie `elk`. Akceptowany również zapis `layout-engine`. |
+| `density: auto | tight | normal | loose` | Odstępy, marginesy bloków i rozmiar tekstu **tylko przy `engine: dagre`**. Auto wybiera tight przy ≥10 grupach lub ≥24 połączeniach. Przy ELK ignorowane. |
+| `advanced_servers: yes | no` | Pokaż rozwijaną listę hostów pod schematem. Domyślnie `no` (cała lista ukryta). |
+| `advanced_connections: yes | no` | Pokaż panel szczegółów hostów i połączeń po wybraniu węzła. Domyślnie `no`. Podświetlanie połączeń działa nadal. |
 | `print-hosts: yes | no` | Dodaj rozwinięty spis hostów do eksportu PDF. |
 | `zoom: 40..250` | Początkowa skala diagramu od 40% do 250% co 5%, np. `zoom: 90` (domyślnie 100%). |
 
-Domyślnie: node-size auto i density auto. Duże topologie (≥10 grup lub ≥24 połączenia) używają krótkich etykiet i ciasnego układu. Mniejsze schematy mają pełne etykiety i normalne odstępy.
+Opcje `advanced_servers` i `advanced_connections` są niezależne i domyślnie wyłączone: widać sam schemat bez listy serwerów i panelu połączeń. Akceptowane są również warianty pisowni `advenced_servers` i `advenced_connections` oraz wartości `true/false`, `on/off`, `1/0`. Ustawienie `print-hosts` w eksporcie PDF działa niezależnie od `advanced_servers`.
 
-node-size zmienia zawartość bloków, density — nominalną wielkość tekstu, marginesy wewnętrzne i odstępy oraz przelicza trasy połączeń. Zoom skaluje cały rysunek niezależnie. Zmiany opcji `node-size` i `density` w pasku narzędzi dotyczą bieżącego podglądu; zapisz je ręcznie w Markdown.
+Domyślnie: `engine: elk` i `node-size: auto`. Duże topologie (≥10 grup lub ≥24 połączenia) używają krótkich etykiet. Silnik Dagre umożliwia dodatkową regulację odstępów; ELK samodzielnie oblicza układ.
+
+`node-size` zmienia zawartość bloków w obu silnikach. Przy `engine: dagre` parametr `density` zmienia wielkość tekstu, marginesy bloków oraz **rzeczywiste odstępy między węzłami i warstwami**, przeliczając też trasy połączeń. Przy `engine: elk` **przycisk Odstępy jest ukryty, a `density` nie ma wpływu na schemat**. Zoom skaluje rysunek niezależnie. W `view: fit` schemat jest dopasowywany do szerokości obszaru, dlatego odstępy najłatwiej porównać w `view: scroll`. Ustawienia `node-size` i `density` zmienione w pasku narzędzi dotyczą bieżącego podglądu; aby utrwalić je w notatce, zmień Markdown.
 
 ### Zapisywanie skali powiększenia
 
 Dyrektywa `zoom: 90` ustawia 90% jako domyślny poziom powiększenia u każdej osoby otwierającej diagram, także na stronie publicznej. W edytowalnej notatce zmiana skali przyciskami `+`/`-` lub zakończenie przesuwania suwaka automatycznie zapisuje dyrektywę `zoom:` do właściwego bloku `infra` i uruchamia zwykły zapis współdzielony. W widoku publicznym i tylko do odczytu zmiana jest tymczasowa. Przycisk `100%` zapisuje `zoom: 100` w edytowalnej notatce.
 
-W `view: scroll` skala jest liczona od naturalnego rozmiaru SVG, a w `view: fit` od szerokości dopasowanego diagramu. `zoom` nie zmienia nominalnych wymiarów węzłów ani odstępów - do tego służy `density`.
+W `view: scroll` skala jest liczona od naturalnego rozmiaru SVG, a w `view: fit` od szerokości dopasowanego diagramu. `zoom` nie zmienia nominalnych wymiarów węzłów ani odstępów — do tego służy `density`, o ile ustawiono `engine: dagre`.
 
 ## Eksplorator i nawigacja
 
@@ -128,9 +136,13 @@ W `view: scroll` skala jest liczona od naturalnego rozmiaru SVG, a w `view: fit`
 - **Ctrl + kółko myszy / gest szczypania na touchpadzie**: płynne powiększanie i pomniejszanie w miejscu wskazywanym kursorem. Skrót działa tylko nad diagramem (nie powiększa strony przeglądarki); zwykłe przewijanie bez Ctrl działa jak dotychczas. Pozwala na tymczasową skalę 1–400%, również po użyciu przycisku **Całość**, bez zmiany zapisanego `zoom:`. W edytowalnej notatce stałą skalę nadal ustawiają przyciski i suwak.
 - **Całość**: przycisk obok zoomu dopasowuje **cały diagram do szerokości i wysokości** dostępnego obszaru, nawet przy skali poniżej 40%. To tymczasowy tryb przeglądania, który nie zmienia `zoom:` w Markdown. Ponowne kliknięcie przywraca ręczną skalę; użycie suwaka lub +/- wyłącza dopasowanie. Przy zmianie rozmiaru okna dopasowanie aktualizuje się automatycznie. Przydaje się do szybkiego oglądu dużej topologii; eksport PDF ma niezależne dopasowanie do papieru.
 - **Minimapa**: kliknij, aby nawigować po przewijanym diagramie
-- **Nodes / Spacing**: kontrola zawartości etykiet i nominalnych rozmiarów węzłów. Trwałe ustawienia podaje się przez `node-size` i `density`.
+- **Bloki / Odstępy**: kontrola zawartości etykiet jest zawsze dostępna. **Odstępy** pojawiają się wyłącznie przy `engine: dagre`; przy domyślnym ELK są ukryte. Trwałe ustawienia podaje się przez `node-size`, `engine` i `density`.
 
 Tab przełącza między blokami, Enter/Spacja zaznacza, a Escape lub Wyczyść zaznaczenie przywraca schemat. Panel szczegółów pokazuje hosty i powiązane relacje.
+
+## Eksport PNG
+
+Przycisk **Pobierz PNG** w pasku narzędzi każdego diagramu `infra` zapisuje jego schemat do osobnego pliku `infra-<tytuł>.png` (dostępny także na opublikowanych stronach). Eksport obejmuje **cały diagram** w rozdzielczości 2×, z aktualnym motywem kolorystycznym. Nie jest przycinany do obszaru przewijania ani zależny od powiększenia, trybu Całość lub zaznaczenia. Kontrolki, minimapa, panel szczegółów i lista hostów nie są dodawane do PNG. Bardzo duże diagramy są skalowane do limitów pamięci przeglądarki.
 
 ## PDF i drukowanie
 

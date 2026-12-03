@@ -7,6 +7,7 @@ title: Produkcja - infrastruktura, obserwowalnosc i bezpieczenstwo
 direction: auto
 view: scroll
 node-size: auto
+engine: dagre
 density: auto
 zoom: 90
 print-hosts: yes
@@ -74,6 +75,6 @@ WAF --x Macierz: zakaz dostepu do SAN [type=security]
 5. **Awaria:** wybierz tryb **Symulacja awarii**, następnie **MySQL**. Zaznaczone zostaną usługi potencjalnie zależne od MySQL. Wynik opiera się wyłącznie na zadeklarowanych połączeniach.
 6. **Filtry:** wybierz **security**, aby wyświetlić relacje bezpieczeństwa, w tym obie blokady; **logging** pokazuje wysyłanie logów.
 7. **Skala i bloki:** użyj suwaka (co 5%) lub +/- (co 10%). Przy `view: scroll` 75% oznacza 75% naturalnej szerokości SVG, a nie szerokości okna. Przełącz **Bloki → Małe / Pełne**, aby niezależnie zmienić wymiary węzłów i przeliczyć połączenia. Minimapa służy do nawigacji; **Wyczyść** lub Escape resetuje zaznaczenie.
-8. **Układ/druk:** `direction: auto` dopasowuje orientację do szerokości, `direction: TB` wymusza pion, a `view: fit` skaluje do szerokości. `print-hosts: yes` rozwija listy hostów w PDF.
+8. **Układ/druk:** `engine: dagre` włącza kontrolkę **Odstępy**; bez tej dyrektywy domyślny ELK ją ukrywa. `direction: auto` dopasowuje orientację do szerokości, `direction: TB` wymusza pion, a `view: fit` skaluje do szerokości. `print-hosts: yes` rozwija listy hostów w PDF.
 
 Uwaga: `-x>` **nie blokuje faktycznego ruchu sieciowego**, tylko oznacza zakazaną relację i wyłącza ją z analizy tras. W notatce nie dodawaj ukośnika odwrotnego przed `:`, `~>` ani innymi operatorami.

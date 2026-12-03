@@ -12,9 +12,12 @@ title: Production infrastructure
 direction: auto
 view: scroll
 node-size: compact
+engine: dagre
 density: tight
 zoom: 90
 print-hosts: yes
+advanced_servers: yes
+advanced_connections: yes
 
 Clients[client]: client{1..2}.example.local
 WAF[security]: waf{1..2}.example.local
@@ -34,7 +37,7 @@ HAProxy -x> MySQL: forbidden direct SQL [type=security]
 ```
 ````
 
-Each named group is rendered as **one diagram node**, even if it includes many hosts. Full host lists are available in node details and in the inventory below the diagram.
+Each named group is rendered as **one diagram node**, even if it includes many hosts. Full host lists can be enabled in node details and in the inventory below the diagram using the independent `advanced_*` directives (both off by default).
 
 ## Directives and defaults
 
@@ -44,18 +47,23 @@ Each named group is rendered as **one diagram node**, even if it includes many h
 | `direction:` | `auto`, `LR`, `RL`, `TB`, `BT` | Responsive, left-to-right, right-to-left, top-to-bottom, or bottom-to-top. The default is `LR`. |
 | `view:` | `fit`, `scroll` | Fit to the available preview width (default) or show the diagram at natural size with scrolling. |
 | `node-size:` | `auto`, `compact`, `full` | How much text appears inside each node. Default: `auto`. |
-| `density:` | `auto`, `tight`, `normal`, `loose` | Nominal node padding, font size, and spacing between nodes/ranks. Default: `auto`. |
+| `engine:` | `elk`, `dagre` | Mermaid layout engine. Default: **`elk`**. `layout-engine:` is an alias. |
+| `density:` | `auto`, `tight`, `normal`, `loose` | Node padding, font size, and spacing between nodes/ranks, **only with `engine: dagre`**. Ignored with ELK. Default: `auto`. |
 | `zoom:` | `40` to `250`, steps of `5`; optional `%` suffix | Initial diagram zoom, saved in the note; default: `100`. Example: `zoom: 90`. |
+| `advanced_servers:` | `yes`, `no` and boolean synonyms | Show the expandable hostname inventory below the diagram. Default: `no` (hidden entirely). |
+| `advanced_connections:` | `yes`, `no` and boolean synonyms | Show the selected node details and connections panel. Default: `no`; diagram highlighting stays available. |
 | `print-hosts:` | `yes`, `no` and boolean synonyms | Expand the host inventory in exported PDFs. Default: `no`. |
 | `expand-hosts-in-print:` | Same values as `print-hosts` | Alternative syntax for `print-hosts`. |
 
-`title`, `direction`, `view`, `node-size`, and `density` are independent. In particular:
+`advanced_servers` and `advanced_connections` are independent and both disabled by default, leaving only the diagram without the hostname inventory or node details panel. The spelling aliases `advenced_servers` and `advenced_connections` are also accepted. PDF `print-hosts` works independently of `advanced_servers`.
+
+`title`, `direction`, `view`, and `node-size` work with both layout engines. In particular:
 
 - `node-size: compact` produces single-line labels with the group name and host count. `full` also adds a host summary. `auto` selects compact when there are at least 10 groups **or** 24 expanded links.
-- `density: tight` reduces the actual layout dimensions and reroutes the links; it does not merely scale the finished SVG. `normal` and `loose` leave progressively more space. `auto` selects tight for topologies with at least 10 groups or 24 links, and normal otherwise.
+- The default **ELK** engine computes its own node and rank spacing; the **Spacing** toolbar control is absent and `density:` is ignored. Configure `engine: dagre` to reveal **Spacing** and enable the spacing profiles. With Dagre, `density: tight` reduces actual layout dimensions and reroutes links; `normal` and `loose` increase spacing, while `auto` selects tight for topologies with at least 10 groups or 24 links.
 - `zoom` scales the complete diagram independently of node text and layout. The zoom percentage is based on the natural SVG width in `scroll` mode or the fitted width in `fit` mode. It is not a percentage of the surrounding page width in scroll mode.
 
-For large topologies, start with `node-size: compact`, `density: tight` and `zoom: 90`. `view: fit` fits the diagram to the preview width; use **Fit all** next to zoom to fit both the width and height.
+For large topologies, start with `node-size: compact` and `zoom: 90`; when using Dagre, also try `density: tight`. `view: fit` fits the diagram to the preview width; use **Fit all** next to zoom to fit both the width and height.
 
 ### Saving zoom for everyone
 
@@ -154,15 +162,19 @@ The `type=traffic` on a link is distinct from a node's `[app]` group type. When 
 - **A to B path:** select start and end nodes to display a shortest directed path by number of links, respecting the chosen link-category filter.
 - **Failure impact:** select a failed group to estimate reverse dependencies. This is a graph approximation, not an actual incident/SLA measurement; the default impact categories are traffic, replication and storage.
 - **Links filter:** show one category of links; it also affects path and impact analyses.
-- **Nodes / Spacing:** change label detail and actual layout density. These controls affect the current preview; to make them permanent, edit `node-size:` and `density:` in Markdown.
+- **Nodes / Spacing:** the **Nodes** selector changes label detail in both engines. **Spacing** is shown **only with `engine: dagre`**, because ELK does not apply the Dagre spacing settings. In `view: fit` the diagram scales to the preview width; use `view: scroll` to compare natural gaps. These selectors affect only the current preview; to make them permanent, edit `node-size:` and `density:` in Markdown.
 - **Zoom:** +/- and the slider adjust scale; authorized editors save the value to the `zoom:` directive. Read-only viewers change their own display only.
 - **Ctrl + mouse wheel / trackpad pinch:** zoom smoothly around the pointer while it is over a diagram. The browser page is not zoomed; ordinary scrolling without Ctrl is unchanged. This temporary 1–400% zoom also works after **Fit all** and never overwrites the saved `zoom:` directive. Use the buttons or slider to save a default zoom instead.
 - **Fit all:** one click fits the entire diagram in both axes, even below 40%. This temporary overview mode never changes `zoom:` in Markdown. Click again to restore manual zoom; using the slider or +/- exits overview. The fit recalculates on window resize. PDF export fits independently to paper.
 - **Animate flow:** animate highlighted connections, respecting reduced-motion preferences.
 - **Minimap:** click within the miniature diagram to navigate a scrolled topology.
-- **Details and inventory:** click a block to see its hosts and links; expand the inventory below the graph for a full host list.
+- **Details and inventory:** set `advanced_connections: yes` to show host/link details on node click, and `advanced_servers: yes` to show the expandable full host inventory. Both are off by default.
 
 Keyboard: Tab focuses diagram nodes; Enter/Space selects a node; Escape clears selection (where applicable).
+
+## PNG export
+
+Use **Download PNG** in the toolbar of any `infra` diagram to save its graph as an individual `infra-<title>.png` file, including on public Pages. The entire graph is exported at 2× resolution in the current color theme, irrespective of zoom, Fit all, scroll position or selection. The PNG does not include controls, minimap, detail panels or the hostname inventory. Very large diagrams are downscaled to stay within browser canvas limits.
 
 ## PDF export and printing
 
