@@ -512,7 +512,10 @@ export function infrastructureMermaid(model, overrideDirection) {
       "..>": "-->", "<..>": "<-->", "..": "---",
       "-x>": "--x", "--x": "--x", "-o>": "--o", "--o": "--o",
     };
-    lines.push(`  rp${start} rpedge${index}@${arrows[link.kind] || "-->"}${label ? `|${label}|` : ""} rp${end}`);
+    // Mermaid 12.4.1 interprets parentheses and other punctuation inside an
+    // unquoted edge label as flowchart syntax (e.g. "cache VIP (1 IP)").
+    // mermaidLabel() sanitizes quotes, pipes and markup before quoting.
+    lines.push(`  rp${start} rpedge${index}@${arrows[link.kind] || "-->"}${label ? `|"${label}"|` : ""} rp${end}`);
     const settings = { ...link.style };
     if (["<=>", "<==>"].includes(link.kind) && !settings.width) settings.width = 3;
     if (["<~>", "<-.->", "~~", "-.-"].includes(link.kind) && !settings.line) settings.line = "dashed";

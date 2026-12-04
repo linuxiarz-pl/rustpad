@@ -2,6 +2,12 @@
 
 RustPad is a collaborative Markdown editor with standalone notes and workspaces.
 
+## Release 0.2.105 - quoted Mermaid edge labels in infra
+
+- **Infra/Mermaid hotfix:** generated edge labels are always wrapped in quotes, so labels containing parentheses, commas, percent signs or colons (for example `cache VIP (1 IP)`) no longer break Mermaid 12.4.1 parsing. Input syntax and existing `infra` notes remain unchanged.
+- Added regression tests for edge labels with punctuation. The independent, user-specific topology diagram is **not** bundled with RustPad.
+- Keeps the 0.2.104 style fix and all existing diagram features.
+
 ## Release 0.2.104 - infrastructure Mermaid rendering fix
 
 - **Infra/Mermaid hotfix:** color-only edge styles are emitted with a neutral `stroke-opacity:1` property to avoid the Mermaid 12.4.1 lexer error for `linkStyle ... stroke:#HEX;`. Existing `infra` notes and templates need no changes. Regression tests: `node scripts/test_infrastructure.mjs`.
