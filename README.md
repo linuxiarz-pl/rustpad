@@ -2,6 +2,11 @@
 
 RustPad is a collaborative Markdown editor with standalone notes and workspaces.
 
+## Release 0.2.104 - infrastructure Mermaid rendering fix
+
+- **Infra/Mermaid hotfix:** color-only edge styles are emitted with a neutral `stroke-opacity:1` property to avoid the Mermaid 12.4.1 lexer error for `linkStyle ... stroke:#HEX;`. Existing `infra` notes and templates need no changes. Regression tests: `node scripts/test_infrastructure.mjs`.
+- Patch release based on 0.2.103; all fullscreen, separate-window and diagram explorer features remain available.
+
 ## Release 0.2.103 - fullscreen and standalone infrastructure canvas
 
 - Infrastructure diagrams place **Fullscreen / Pełny ekran**, **New window / Nowe okno** and **Download PNG / Pobierz PNG** together at the **upper-right corner** of the diagram header, separate from the filters and zoom toolbar. Compact icon buttons stay in the top-right corner in fullscreen and separate-window viewers (also on narrow screens).

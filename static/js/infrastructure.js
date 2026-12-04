@@ -527,6 +527,10 @@ export function infrastructureMermaid(model, overrideDirection) {
     if (settings.line === "dashed") declarations.push("stroke-dasharray:7 4");
     if (settings.line === "dotted") declarations.push("stroke-dasharray:2 4");
     if (settings.line === "solid") declarations.push("stroke-dasharray:0");
+    // Mermaid 12.4.1 can reject a single HEX color followed by a semicolon
+    // ("linkStyle 0 stroke:#2563eb;") as UNICODE_TEXT. An explicit, neutral
+    // SVG property avoids the lexer bug without changing the line's width.
+    if (settings.color && declarations.length === 1) declarations.push("stroke-opacity:1");
     if (declarations.length) edgeStyles.push(`linkStyle ${index} ${declarations.join(",")};`);
   });
   lines.push(...NODE_STYLE, ...edgeStyles);
