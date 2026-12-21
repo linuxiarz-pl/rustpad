@@ -1187,6 +1187,7 @@
     "api.transferWorkspaceForbidden": "You can move notes only into your own workspaces or workspaces shared with you for editing.",
     "api.transferSameWorkspace": "The note is already in this workspace. Choose another destination.",
     "api.transferUnknownDestination": "Unknown destination.",
-    "api.transferFilesFailed": "Failed to copy the note files"
+    "api.transferFilesFailed": "Failed to copy the note files",
+    "workspace.transfer.withdraw": "Withdraw"
   }
 }

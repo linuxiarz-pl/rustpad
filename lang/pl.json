@@ -1187,6 +1187,7 @@
     "api.transferWorkspaceForbidden": "Notatki możesz przenosić tylko do swoich obszarów roboczych lub udostępnionych Ci do edycji.",
     "api.transferSameWorkspace": "Notatka jest już w tym obszarze roboczym. Wybierz inne miejsce.",
     "api.transferUnknownDestination": "Nieznane miejsce docelowe.",
-    "api.transferFilesFailed": "Nie udało się skopiować plików notatki"
+    "api.transferFilesFailed": "Nie udało się skopiować plików notatki",
+    "workspace.transfer.withdraw": "Wycofaj"
   }
 }

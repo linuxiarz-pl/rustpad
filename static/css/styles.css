@@ -10683,14 +10683,23 @@ body.infrastructure-viewer-page {
 }
 
 .transfer-badge {
-  display: inline-flex;
+  display: inline-grid;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
   margin-left: 6px;
-  padding: 3px 7px;
+  place-items: center;
   border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
   border-radius: 999px;
   color: var(--accent);
-  font-size: .68rem;
-  white-space: nowrap;
+  font-size: .72rem;
+  line-height: 1;
+  cursor: help;
+  vertical-align: middle;
+}
+
+.note-transfer-button--pending {
+  color: var(--accent);
 }
 
 .transfer-note-field {
@@ -10757,4 +10766,37 @@ body.infrastructure-viewer-page {
     max-width: 100%;
     flex: 1 1 100%;
   }
+}
+
+/* Long note names and author names in the table view */
+.notes-table td:not(.notes-table-name):not(.note-author) {
+  white-space: nowrap;
+}
+
+.notes-table .notes-table-name {
+  width: 26%;
+  min-width: 16ch;
+}
+
+.notes-table td,
+.notes-table th {
+  padding-right: 10px;
+  padding-left: 10px;
+}
+
+.notes-table .note-table-link {
+  display: -webkit-box;
+  max-width: none;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.note-author-name {
+  display: block;
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

@@ -2,6 +2,11 @@
 
 RustPad is a collaborative Markdown editor with standalone notes and workspaces.
 
+## Release 0.2.107 - compact note hand-over controls
+
+- **Workspace notes:** a pending hand-over no longer widens the note. The **Awaiting …** label is now a small ⇄ icon next to the title (the recipient is shown on hover), and **Cancel transfer** is a short **Withdraw** button in place of **Transfer**, in both the cards and the table view.
+- **Table view:** long note names wrap to at most two lines and long author names are shortened with an ellipsis; the full text is shown on hover. Counters, status, date and actions stay on one line, so the table no longer stretches.
+
 ## Release 0.2.106 - permanent delete for archived notes, note handover
 
 - **Workspace archive:** the Archived notes dialog has a **Delete permanently** button next to **Restore**. After confirmation it removes the archived note together with its history and files. Only the workspace owner can do this.

@@ -249,9 +249,9 @@ function transferButton(note, inline = false) {
   const pending = note.transfer_pending_to;
   const classes = `note-transfer-button${inline ? " note-transfer-button--inline" : ""}`;
   if (pending) {
-    const label = t("workspace.transfer.cancel", {}, "Cancel transfer");
-    const hint = t("workspace.transfer.pendingHint", { user: pending }, `Waiting for ${pending} to accept`);
-    return `<button class="${classes}" type="button" data-cancel-transfer="${escapeHtml(note.slug)}" data-note-title="${escapeHtml(note.title)}" title="${escapeHtml(hint)}">${escapeHtml(label)}</button>`;
+    const label = t("workspace.transfer.withdraw", {}, "Withdraw");
+    const hint = `${t("workspace.transfer.cancel", {}, "Cancel transfer")} · ${t("workspace.transfer.pendingHint", { user: pending }, `Waiting for ${pending} to accept`)}`;
+    return `<button class="${classes} note-transfer-button--pending" type="button" data-cancel-transfer="${escapeHtml(note.slug)}" data-note-title="${escapeHtml(note.title)}" title="${escapeHtml(hint)}" aria-label="${escapeHtml(hint)}">${escapeHtml(label)}</button>`;
   }
   const label = t("workspace.transfer.action", {}, "Transfer");
   const hint = t("workspace.transfer.hint", { title: note.title }, `Transfer ${note.title} to another user`);
@@ -260,7 +260,7 @@ function transferButton(note, inline = false) {
 function transferBadge(note) {
   if (!note.transfer_pending_to) return "";
   const text = t("workspace.transfer.pending", { user: note.transfer_pending_to }, `Awaiting ${note.transfer_pending_to}`);
-  return `<span class="transfer-badge" data-i18n-ignore title="${escapeHtml(text)}">${escapeHtml(text)}</span>`;
+  return `<span class="transfer-badge" data-i18n-ignore role="img" title="${escapeHtml(text)}" aria-label="${escapeHtml(text)}">⇄</span>`;
 }
 function noteActions(note, inline = false) {
   const transfer = transferButton(note, inline);
@@ -334,8 +334,8 @@ function renderNotes(notes = notesCache) {
     notesList.innerHTML = `<div class="notes-table-scroll"><table><thead><tr>${favoriteHeader}<th>Name</th><th>Created by</th><th>Participants</th><th>Files</th><th>Revisions</th><th>Status</th><th>Updated</th><th class="notes-table-actions">Actions</th></tr></thead><tbody>${notes.map(note => `
       <tr>
         ${accountSession ? `<td class="notes-table-favorite">${favoriteButton(note, true)}</td>` : ""}
-        <td><a class="note-table-link" href="${escapeHtml(safeAppUrl(note.url))}"><span class="note-list-inline-title${note.can_rename ? " note-list-inline-title--renamable" : ""}" ${note.can_rename ? `data-note-rename="${escapeHtml(note.slug)}" title="${escapeHtml(t("workspace.renameHint", {}, "Double-click to rename"))}"` : ""}>${escapeHtml(note.title)}</span></a></td>
-        <td class="note-author">${escapeHtml(note.created_by || "Unknown")}</td>
+        <td class="notes-table-name"><a class="note-table-link" href="${escapeHtml(safeAppUrl(note.url))}" title="${escapeHtml(note.title)}"><span class="note-list-inline-title${note.can_rename ? " note-list-inline-title--renamable" : ""}" ${note.can_rename ? `data-note-rename="${escapeHtml(note.slug)}" title="${escapeHtml(t("workspace.renameHint", {}, "Double-click to rename"))}"` : ""}>${escapeHtml(note.title)}</span></a></td>
+        <td class="note-author"><span class="note-author-name" title="${escapeHtml(note.created_by || "Unknown")}">${escapeHtml(note.created_by || "Unknown")}</span></td>
         <td>${Number(note.participant_count) || 0}</td>
         <td>${Number(note.file_count) || 0} <span class="note-status">(${formatBytes(note.file_size_bytes)})</span></td>
         <td>${Number(note.revision_count) || 0}</td>
