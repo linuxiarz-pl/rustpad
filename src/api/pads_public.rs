@@ -912,7 +912,7 @@ pub(super) async fn authorized_pad(
     Ok(pad)
 }
 
-async fn unique_pad_slug(state: &SharedState, base: &str) -> Result<String, ApiError> {
+pub(super) async fn unique_pad_slug(state: &SharedState, base: &str) -> Result<String, ApiError> {
     if db::find_pad(&state.db, base).await?.is_none() {
         return Ok(base.to_owned());
     }

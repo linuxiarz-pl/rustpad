@@ -39,6 +39,12 @@ impl ApiError {
             message: format!("The file may be at most {max_mb} MB"),
         }
     }
+    pub(crate) fn not_found(message: &str) -> Self {
+        Self {
+            status: StatusCode::NOT_FOUND,
+            message: message.into(),
+        }
+    }
     pub(crate) fn not_found_file() -> Self {
         Self {
             status: StatusCode::NOT_FOUND,

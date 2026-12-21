@@ -432,6 +432,35 @@ pub async fn delete_note(
     Ok(Json(serde_json::json!({"ok": true, "archived": false})))
 }
 
+/// Permanently remove an archived note, its files and editor state.
+pub async fn purge_archived_note(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+    Path((workspace_slug, note_slug)): Path<(String, String)>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let workspace = db::find_workspace(&state.db, &workspace_slug)
+        .await?
+        .ok_or_else(ApiError::not_found_workspace)?;
+    if !can_manage_workspace_settings(&state, &headers, &workspace).await {
+        return Err(ApiError::forbidden(
+            "Only the workspace owner can permanently delete archived notes.",
+        ));
+    }
+    let note_id = db::find_archived_note_id(&state.db, workspace.id, &note_slug)
+        .await?
+        .ok_or_else(ApiError::not_found_note)?;
+
+    for file in db::list_note_files(&state.db, note_id).await? {
+        crate::storage::delete_url_file(&state.storage, "notes", note_id, &file.url)
+            .await
+            .map_err(|_| ApiError::internal("Failed to delete note files"))?;
+    }
+    db::delete_resource_editor_state(&state.db, "note", &format!("{workspace_slug}/{note_slug}"))
+        .await?;
+    db::delete_note(&state.db, note_id).await?;
+    Ok(Json(serde_json::json!({"ok": true, "slug": note_slug})))
+}
+
 pub async fn note_files(
     State(state): State<SharedState>,
     headers: HeaderMap,

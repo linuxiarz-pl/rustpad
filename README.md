@@ -2,6 +2,13 @@
 
 RustPad is a collaborative Markdown editor with standalone notes and workspaces.
 
+## Release 0.2.106 - permanent delete for archived notes, note handover
+
+- **Workspace archive:** the Archived notes dialog has a **Delete permanently** button next to **Restore**. After confirmation it removes the archived note together with its history and files. Only the workspace owner can do this.
+- New endpoint `DELETE /api/workspaces/{workspace}/archived-notes/{note}`.
+- **Note handover:** a **Hand over** action next to **Delete** sends a workspace note to another user (e-mail, directory login or nickname). The recipient gets an e-mail (when SMTP is configured) and sees it under **My notes → Notes awaiting acceptance**, where they choose their private notes or one of their workspaces, or decline. Until then the note stays with the sender, marked as pending, and the handover can be cancelled.
+- New table `note_transfers` (migration 0037 for SQLite, PostgreSQL and MySQL) and endpoints `POST/DELETE /api/workspaces/{ws}/notes/{note}/transfer`, `GET /api/auth/note-transfers`, `POST /api/auth/note-transfers/{id}/accept|decline`.
+
 ## Release 0.2.105 - quoted Mermaid edge labels in infra
 
 - **Infra/Mermaid hotfix:** generated edge labels are always wrapped in quotes, so labels containing parentheses, commas, percent signs or colons (for example `cache VIP (1 IP)`) no longer break Mermaid 12.4.1 parsing. Input syntax and existing `infra` notes remain unchanged.

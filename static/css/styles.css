@@ -3788,6 +3788,13 @@ dialog::backdrop {
   gap: 3px;
 }
 
+.archived-note-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .archived-note-card__copy strong {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3980,6 +3987,10 @@ dialog::backdrop {
   .archived-note-card {
     grid-template-columns: 1fr;
     align-items: stretch;
+  }
+
+  .archived-note-card__actions {
+    flex-direction: column;
   }
 
   .archived-note-card .secondary-button {
@@ -10631,5 +10642,119 @@ body.infrastructure-viewer-page {
     content: "PNG";
     font-size: 10px;
     line-height: 1;
+  }
+}
+/* Handing notes over to another user */
+.note-card-actions {
+  display: flex;
+}
+
+.note-card-actions>button {
+  flex: 1 1 50%;
+  width: auto;
+}
+
+.note-transfer-button {
+  min-height: 36px;
+  padding: 0 8px;
+  white-space: nowrap;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  color: var(--text);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.note-card-actions .note-transfer-button {
+  border-right: 1px solid var(--border);
+}
+
+.note-transfer-button:hover {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+.note-transfer-button--inline {
+  min-height: 32px;
+  margin-right: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+}
+
+.transfer-badge {
+  display: inline-flex;
+  margin-left: 6px;
+  padding: 3px 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: .68rem;
+  white-space: nowrap;
+}
+
+.transfer-note-field {
+  display: grid;
+  gap: 6px;
+}
+
+.resources-category--transfers {
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.resource-row.resource-row--transfer {
+  align-items: center;
+  flex-direction: row;
+  flex-wrap: wrap;
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.resource-row--transfer strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.transfer-accept-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.transfer-accept-controls select {
+  max-width: 260px;
+}
+
+.footer-badge {
+  display: inline-grid;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: .7rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+@media(max-width:700px) {
+  .resource-row.resource-row--transfer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .transfer-accept-controls {
+    margin-left: 0;
+  }
+
+  .transfer-accept-controls select {
+    max-width: 100%;
+    flex: 1 1 100%;
   }
 }

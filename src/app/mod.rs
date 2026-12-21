@@ -148,6 +148,15 @@ pub fn router(
                 .delete(api::remove_favorite),
         )
         .route("/api/auth/favorites/status", get(api::favorite_status))
+        .route("/api/auth/note-transfers", get(api::list_note_transfers))
+        .route(
+            "/api/auth/note-transfers/{transfer_id}/accept",
+            post(api::accept_note_transfer),
+        )
+        .route(
+            "/api/auth/note-transfers/{transfer_id}/decline",
+            post(api::decline_note_transfer),
+        )
         .route(
             "/share-invitations/{token}/accept",
             get(home).post(auth::accept_share_invitation),
@@ -201,6 +210,10 @@ pub fn router(
             post(api::restore_archived_note),
         )
         .route(
+            "/api/workspaces/{workspace_slug}/archived-notes/{note_slug}",
+            axum::routing::delete(api::purge_archived_note),
+        )
+        .route(
             "/api/workspaces/{workspace_slug}/open",
             post(api::open_workspace),
         )
@@ -211,6 +224,10 @@ pub fn router(
         .route(
             "/api/workspaces/{workspace_slug}/notes/{note_slug}",
             get(api::note_info).delete(api::delete_note),
+        )
+        .route(
+            "/api/workspaces/{workspace_slug}/notes/{note_slug}/transfer",
+            post(api::transfer_note).delete(api::cancel_note_transfer),
         )
         .route(
             "/api/workspaces/{workspace_slug}/notes/{note_slug}/rename",

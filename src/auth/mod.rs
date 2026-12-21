@@ -2725,6 +2725,19 @@ async fn find_user_by_external_id(
     .map_err(AuthError::database)
 }
 
+/// Finds the recipient of a handed-over note by e-mail, directory user name or nickname.
+pub(crate) async fn find_note_transfer_recipient(
+    state: &SharedState,
+    identifier: &str,
+) -> Result<Option<User>, AuthError> {
+    if let Some(user) = find_user_by_share_identifier(state, identifier).await? {
+        return Ok(Some(user));
+    }
+    Ok(find_user_by_nickname(state, identifier)
+        .await?
+        .filter(|user| user.is_active != 0))
+}
+
 async fn find_user_by_share_identifier(
     state: &SharedState,
     identifier: &str,
@@ -3023,6 +3036,78 @@ async fn send_share_invitation(
         )
         .map_err(|_| AuthError::internal("Failed to build sharing invitation e-mail."))?;
     send_message(smtp, message, "sharing invitation e-mail").await
+}
+
+fn escape_mail_html(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len());
+    for character in value.chars() {
+        match character {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '"' => escaped.push_str("&quot;"),
+            '\'' => escaped.push_str("&#39;"),
+            other => escaped.push(other),
+        }
+    }
+    escaped
+}
+
+/// Tells the recipient that a note is waiting for them in "My notes".
+pub(crate) async fn send_note_transfer_notification(
+    smtp: &SmtpConfig,
+    sender_user: &User,
+    recipient_user: &User,
+    note_title: &str,
+    workspace_title: &str,
+) -> Result<(), AuthError> {
+    let site = smtp.public_url.trim_end_matches('/');
+    let review_url = format!("{site}/?note-transfers=1");
+    let sender = smtp
+        .from
+        .parse::<Mailbox>()
+        .map_err(|_| AuthError::internal("Invalid SMTP_FROM."))?;
+    let recipient = recipient_user
+        .email
+        .parse::<Mailbox>()
+        .map_err(|_| AuthError::internal("Invalid recipient address."))?;
+    let subject = format!(
+        "{} wants to hand a RustPad note over to you",
+        sender_user.nickname
+    );
+    let text_body = format!(
+        "Hello {},\n\n{} wants to hand the note '{}' (workspace '{}') over to you.\nOpen My notes to accept it and choose where to keep it: as a private note or in one of your workspaces.\n{}\n\nAfter you accept, the note is removed from the sender's workspace. If you were not expecting this, decline it in My notes or ignore this message.",
+        recipient_user.nickname, sender_user.nickname, note_title, workspace_title, review_url
+    );
+    let html_body = format!(
+        r#"<!doctype html><html lang="en"><body style="margin:0;padding:24px;background:#f4f4f5;font-family:Arial,sans-serif;color:#18181b"><div style="max-width:560px;margin:0 auto;padding:24px;background:#fff;border-radius:10px"><h1 style="margin-top:0;font-size:22px">A RustPad note is waiting for you</h1><p>Hello {},</p><p><strong>{}</strong> wants to hand the note <strong>{}</strong> (workspace <strong>{}</strong>) over to you.</p><p>Open <em>My notes</em> to accept it and choose where to keep it: as a private note or in one of your workspaces. After you accept, the note is removed from the sender's workspace.</p><p><a href="{}" style="display:inline-block;padding:11px 18px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px">Review the note</a></p><p style="font-size:13px;color:#52525b;word-break:break-all">If the button does not work, copy and paste this link into your browser:<br><a href="{}" style="color:#2563eb">{}</a></p></div></body></html>"#,
+        escape_mail_html(&recipient_user.nickname),
+        escape_mail_html(&sender_user.nickname),
+        escape_mail_html(note_title),
+        escape_mail_html(workspace_title),
+        review_url,
+        review_url,
+        review_url
+    );
+    let message = Message::builder()
+        .from(sender)
+        .to(recipient)
+        .subject(subject)
+        .multipart(
+            MultiPart::alternative()
+                .singlepart(
+                    SinglePart::builder()
+                        .header(ContentType::TEXT_PLAIN)
+                        .body(text_body),
+                )
+                .singlepart(
+                    SinglePart::builder()
+                        .header(ContentType::TEXT_HTML)
+                        .body(html_body),
+                ),
+        )
+        .map_err(|_| AuthError::internal("Failed to build note transfer e-mail."))?;
+    send_message(smtp, message, "note transfer e-mail").await
 }
 
 async fn send_message(smtp: &SmtpConfig, message: Message, label: &str) -> Result<(), AuthError> {

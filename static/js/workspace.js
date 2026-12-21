@@ -56,6 +56,11 @@ let notesPage = 1;
 let notesSearchTimer;
 const notesViewKey = `rustpad:workspace:${slug}:notes-view`;
 let notesView = localStorage.getItem(notesViewKey) === "table" ? "table" : "grid";
+const notesPerPageKey = `rustpad:workspace:${slug}:notes-per-page`;
+try {
+  const savedPerPage = localStorage.getItem(notesPerPageKey);
+  if (savedPerPage && [...notesPerPage.options].some(option => option.value === savedPerPage)) notesPerPage.value = savedPerPage;
+} catch { /* storage may be blocked */ }
 let notesCache = [];
 let archivedNotesCache = [];
 let noteTitleOpenTimer = 0;
@@ -200,7 +205,10 @@ function renderArchivedNotes(notes) {
         <span>${escapeHtml(t("workspace.archive.archivedAt", { date: formatDate(note.deleted_at) }, `Archived: ${formatDate(note.deleted_at)}`))}</span>
         <small>${escapeHtml(t("workspace.archive.createdBy", { author }, `Created by: ${author}`))}</small>
       </div>
-      <button class="secondary-button inline-button" type="button" data-restore-archived-note="${escapeHtml(note.slug)}">${escapeHtml(t("workspace.archive.restore", {}, "Restore"))}</button>
+      <div class="archived-note-card__actions">
+        <button class="secondary-button inline-button" type="button" data-restore-archived-note="${escapeHtml(note.slug)}">${escapeHtml(t("workspace.archive.restore", {}, "Restore"))}</button>
+        <button class="secondary-button danger-button inline-button" type="button" data-purge-archived-note="${escapeHtml(note.slug)}">${escapeHtml(t("workspace.archive.purge", {}, "Delete permanently"))}</button>
+      </div>
     </article>`;
   }).join("");
 }
@@ -235,6 +243,29 @@ function deleteButton(note, inline = false) {
       ? "Protected note: only its owner can delete it"
       : "Read-write access is required to delete this note";
   return `<button class="${classes}" data-delete-note="${escapeHtml(note.slug)}" data-note-title="${escapeHtml(note.title)}" ${disabled ? "disabled" : ""} title="${escapeHtml(reason)}">Delete</button>`;
+}
+function transferButton(note, inline = false) {
+  if (!note.can_transfer) return "";
+  const pending = note.transfer_pending_to;
+  const classes = `note-transfer-button${inline ? " note-transfer-button--inline" : ""}`;
+  if (pending) {
+    const label = t("workspace.transfer.cancel", {}, "Cancel transfer");
+    const hint = t("workspace.transfer.pendingHint", { user: pending }, `Waiting for ${pending} to accept`);
+    return `<button class="${classes}" type="button" data-cancel-transfer="${escapeHtml(note.slug)}" data-note-title="${escapeHtml(note.title)}" title="${escapeHtml(hint)}">${escapeHtml(label)}</button>`;
+  }
+  const label = t("workspace.transfer.action", {}, "Transfer");
+  const hint = t("workspace.transfer.hint", { title: note.title }, `Transfer ${note.title} to another user`);
+  return `<button class="${classes}" type="button" data-transfer-note="${escapeHtml(note.slug)}" data-note-title="${escapeHtml(note.title)}" title="${escapeHtml(hint)}">${escapeHtml(label)}</button>`;
+}
+function transferBadge(note) {
+  if (!note.transfer_pending_to) return "";
+  const text = t("workspace.transfer.pending", { user: note.transfer_pending_to }, `Awaiting ${note.transfer_pending_to}`);
+  return `<span class="transfer-badge" data-i18n-ignore title="${escapeHtml(text)}">${escapeHtml(text)}</span>`;
+}
+function noteActions(note, inline = false) {
+  const transfer = transferButton(note, inline);
+  if (inline) return `${transfer}${deleteButton(note, true)}`;
+  return transfer ? `<div class="note-card-actions">${transfer}${deleteButton(note)}</div>` : deleteButton(note);
 }
 function favoriteButton(note, inline = false) {
   if (!accountSession) return "";
@@ -308,20 +339,20 @@ function renderNotes(notes = notesCache) {
         <td>${Number(note.participant_count) || 0}</td>
         <td>${Number(note.file_count) || 0} <span class="note-status">(${formatBytes(note.file_size_bytes)})</span></td>
         <td>${Number(note.revision_count) || 0}</td>
-        <td>${note.protected ? '<span class="protect-badge">Protected</span>' : '<span class="note-status">Unprotected</span>'}</td>
+        <td>${note.protected ? '<span class="protect-badge">Protected</span>' : '<span class="note-status">Unprotected</span>'}${transferBadge(note)}</td>
         <td>${formatDate(note.updated_at)}</td>
-        <td class="notes-table-actions">${deleteButton(note, true)}</td>
+        <td class="notes-table-actions">${noteActions(note, true)}</td>
       </tr>`).join("")}</tbody></table></div>`;
     return;
   }
   notesList.innerHTML = notes.map(note => `
     <article class="note-card-wrap${accountSession ? " note-card-wrap--favorite-enabled" : ""}">
       <a class="note-card" href="${escapeHtml(safeAppUrl(note.url))}">
-        <div class="note-card-title"><h3><span class="note-list-inline-title${note.can_rename ? " note-list-inline-title--renamable" : ""}" ${note.can_rename ? `data-note-rename="${escapeHtml(note.slug)}" title="${escapeHtml(t("workspace.renameHint", {}, "Double-click to rename"))}"` : ""}>${escapeHtml(note.title)}</span></h3>${note.protected ? '<span class="protect-badge">Protected</span>' : ''}</div>
+        <div class="note-card-title"><h3><span class="note-list-inline-title${note.can_rename ? " note-list-inline-title--renamable" : ""}" ${note.can_rename ? `data-note-rename="${escapeHtml(note.slug)}" title="${escapeHtml(t("workspace.renameHint", {}, "Double-click to rename"))}"` : ""}>${escapeHtml(note.title)}</span></h3>${note.protected ? '<span class="protect-badge">Protected</span>' : ''}${transferBadge(note)}</div>
         <div class="note-card-meta"><span>Created by: ${escapeHtml(note.created_by || "Unknown")}</span>${noteStats(note)}<span>Updated: ${formatDate(note.updated_at)}</span></div>
       </a>
       ${accountSession ? `<div class="note-card-favorite">${favoriteButton(note)}</div>` : ""}
-      ${deleteButton(note)}
+      ${noteActions(note)}
     </article>`).join("");
 }
 function beginWorkspaceNoteRename(target, note) {
@@ -504,6 +535,34 @@ archivedNotesDialog.addEventListener("click", event => {
   if (event.target === archivedNotesDialog) archivedNotesDialog.close();
 });
 archivedNotesList.addEventListener("click", async event => {
+  const button = event.target.closest("[data-purge-archived-note]");
+  if (!button) return;
+  const noteSlug = button.dataset.purgeArchivedNote;
+  const archivedNote = archivedNotesCache.find(note => note.slug === noteSlug);
+  const title = archivedNote?.title || noteSlug;
+  const confirmed = await askConfirm(
+    t("workspace.archive.purgeAsk", { title }, `Permanently delete note “${title}”? Its history and files will be removed. This cannot be undone.`),
+    {
+      title: t("workspace.archive.purgeTitle", {}, "Delete archived note permanently"),
+      confirmText: t("workspace.archive.purge", {}, "Delete permanently"),
+      danger: true,
+    },
+  );
+  if (!confirmed) return;
+  button.disabled = true;
+  try {
+    await api(`/api/workspaces/${encodeURIComponent(slug)}/archived-notes/${encodeURIComponent(noteSlug)}`, { method: "DELETE" });
+    toast.success(
+      t("workspace.archive.purged", { title }, `The note "${title}" was permanently deleted.`),
+      { title: t("workspace.archive.purgedTitle", {}, "Note deleted") },
+    );
+    await loadArchivedNotes();
+  } catch (error) {
+    toast.danger(error.message, { title: t("workspace.archive.purgeFailed", {}, "Could not delete note") });
+    if (button.isConnected) button.disabled = false;
+  }
+});
+archivedNotesList.addEventListener("click", async event => {
   const button = event.target.closest("[data-restore-archived-note]");
   if (!button) return;
   const noteSlug = button.dataset.restoreArchivedNote;
@@ -618,6 +677,18 @@ notesList.addEventListener("click", async event => {
     await toggleNoteFavorite(favorite);
     return;
   }
+  const transfer = event.target.closest("[data-transfer-note]");
+  if (transfer) {
+    event.preventDefault();
+    openTransferDialog(transfer.dataset.transferNote, transfer.dataset.noteTitle);
+    return;
+  }
+  const cancelTransfer = event.target.closest("[data-cancel-transfer]");
+  if (cancelTransfer) {
+    event.preventDefault();
+    await cancelNoteTransfer(cancelTransfer);
+    return;
+  }
   const button = event.target.closest("[data-delete-note]");
   if (!button) return;
   const title = button.dataset.noteTitle;
@@ -638,13 +709,89 @@ notesList.addEventListener("click", async event => {
     await openWorkspace();
   } catch (error) { toast.danger(error.message, { title: "Could not delete note" }); button.disabled = false; }
 });
+const transferDialog = document.querySelector("#transfer-note-dialog");
+const transferForm = document.querySelector("#transfer-note-form");
+const transferRecipient = document.querySelector("#transfer-note-recipient");
+const transferError = document.querySelector("#transfer-note-error");
+let transferNoteSlug = "";
+let transferNoteTitle = "";
+function openTransferDialog(noteSlug, title) {
+  transferNoteSlug = noteSlug;
+  transferNoteTitle = title || noteSlug;
+  transferRecipient.value = "";
+  transferError.textContent = "";
+  document.querySelector("#transfer-note-copy").textContent = t(
+    "workspace.transfer.copy",
+    { title: transferNoteTitle },
+    `Hand the whole note “${transferNoteTitle}” over to another RustPad user.`,
+  );
+  transferDialog.showModal();
+  transferRecipient.focus();
+}
+document.querySelector("#cancel-transfer-note").addEventListener("click", () => transferDialog.close());
+transferDialog.addEventListener("click", event => { if (event.target === transferDialog) transferDialog.close(); });
+transferForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  transferError.textContent = "";
+  const recipient = transferRecipient.value.trim();
+  if (!recipient) return;
+  const submit = transferForm.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  try {
+    const result = await api(`/api/workspaces/${encodeURIComponent(slug)}/notes/${encodeURIComponent(transferNoteSlug)}/transfer`, {
+      method: "POST",
+      body: JSON.stringify({ recipient, access_token: accessToken || null }),
+    });
+    transferDialog.close();
+    const user = result.recipient || recipient;
+    toast.success(
+      result.email_sent
+        ? t("workspace.transfer.sentEmail", { title: transferNoteTitle, user }, `“${transferNoteTitle}” is waiting for ${user} to accept it. They were notified by e-mail.`)
+        : t("workspace.transfer.sent", { title: transferNoteTitle, user }, `“${transferNoteTitle}” is waiting for ${user} to accept it in My notes.`),
+      { title: t("workspace.transfer.sentTitle", {}, "Transfer sent") },
+    );
+    await openWorkspace();
+  } catch (error) {
+    transferError.textContent = error.message;
+    toast.danger(error.message, { title: t("workspace.transfer.failed", {}, "Could not transfer note") });
+  } finally {
+    submit.disabled = false;
+  }
+});
+async function cancelNoteTransfer(button) {
+  const title = button.dataset.noteTitle;
+  const confirmed = await askConfirm(
+    t("workspace.transfer.cancelAsk", { title }, `Cancel the pending transfer of “${title}”?`),
+    { title: t("workspace.transfer.cancel", {}, "Cancel transfer"), confirmText: t("workspace.transfer.cancel", {}, "Cancel transfer") },
+  );
+  if (!confirmed) return;
+  button.disabled = true;
+  try {
+    await api(`/api/workspaces/${encodeURIComponent(slug)}/notes/${encodeURIComponent(button.dataset.cancelTransfer)}/transfer`, {
+      method: "DELETE",
+      body: JSON.stringify({ access_token: accessToken || null }),
+    });
+    toast.success(
+      t("workspace.transfer.cancelled", { title }, `The transfer of “${title}” was cancelled.`),
+      { title: t("workspace.transfer.cancelledTitle", {}, "Transfer cancelled") },
+    );
+    await openWorkspace();
+  } catch (error) {
+    toast.danger(error.message, { title: t("workspace.transfer.cancelFailed", {}, "Could not cancel transfer") });
+    if (button.isConnected) button.disabled = false;
+  }
+}
 document.querySelectorAll("[data-notes-view]").forEach(button => button.addEventListener("click", () => {
   if (button.dataset.notesView === notesView) return;
   notesView = button.dataset.notesView;
   renderNotes();
 }));
 notesSearch.addEventListener("input", () => { clearTimeout(notesSearchTimer); notesSearchTimer = setTimeout(() => { notesPage = 1; openWorkspace(); }, 250); });
-notesPerPage.addEventListener("change", () => { notesPage = 1; openWorkspace(); });
+notesPerPage.addEventListener("change", () => {
+  try { localStorage.setItem(notesPerPageKey, notesPerPage.value); } catch { /* storage may be blocked */ }
+  notesPage = 1;
+  openWorkspace();
+});
 notesPagination.addEventListener("click", event => { const button = event.target.closest("[data-page]"); if (!button || button.disabled) return; notesPage = Number(button.dataset.page) || 1; openWorkspace(); });
 document.querySelector("#copy-workspace-link").addEventListener("click", async () => {
   try { await copyText(new URL(location.pathname, location.origin).href); toast.success("Workspace link copied to the clipboard.", { title: "Link copied" }); }

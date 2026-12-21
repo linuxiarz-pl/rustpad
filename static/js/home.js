@@ -111,6 +111,8 @@ const registrationEnabled = document.body.dataset.registrationEnabled === "true"
 const resourcesDialog = document.querySelector("#resources-dialog");
 const resourcesList = document.querySelector("#resources-list");
 const favoritesList = document.querySelector("#favorites-list");
+const noteTransfersSection = document.querySelector("#note-transfers-section");
+const noteTransfersList = document.querySelector("#note-transfers-list");
 const resourcesError = document.querySelector("#resources-error");
 const resourcesSearch = document.querySelector("#resources-search");
 const resourcesPerPage = document.querySelector("#resources-per-page");
@@ -207,6 +209,101 @@ function renderFavorites(items) {
   }
 }
 
+function updateNoteTransferBadge(count) {
+  const button = document.querySelector("#footer-resources");
+  if (!button) return;
+  let badge = button.querySelector("[data-transfer-count]");
+  if (!count) { badge?.remove(); return; }
+  if (!badge) {
+    badge = document.createElement("span");
+    badge.className = "footer-badge";
+    badge.dataset.transferCount = "";
+    badge.setAttribute("data-i18n-ignore", "");
+    button.append(badge);
+  }
+  badge.textContent = String(count);
+  const label = t("transfers.badge", { count }, `${count} notes waiting for you`);
+  badge.title = label;
+  badge.setAttribute("aria-label", label);
+}
+
+async function refreshNoteTransferBadge() {
+  if (!currentSession) { updateNoteTransferBadge(0); return; }
+  try {
+    const data = await api("/api/auth/note-transfers", { headers: authHeaders() });
+    updateNoteTransferBadge((data.transfers || []).length);
+  } catch {
+    // The badge is a hint only; My notes shows the full list.
+  }
+}
+
+function renderNoteTransfers(data) {
+  if (!noteTransfersSection || !noteTransfersList) return;
+  const transfers = data?.transfers || [];
+  const destinations = data?.destinations || [];
+  updateNoteTransferBadge(transfers.length);
+  noteTransfersSection.hidden = !transfers.length;
+  noteTransfersList.replaceChildren();
+  for (const transfer of transfers) {
+    const row = document.createElement("article");
+    row.className = "resource-row resource-row--transfer";
+    const from = t("transfers.from", { user: transfer.sender, workspace: transfer.workspace_title }, `From ${transfer.sender} · Workspace: ${transfer.workspace_title}`);
+    const sent = t("transfers.sentAt", { date: formatDateTime(new Date(transfer.created_at)) }, `Sent ${formatDateTime(new Date(transfer.created_at))}`);
+    const workspaceOptions = destinations.map(destination => `<option value="workspace:${escapeHtml(destination.slug)}">${escapeHtml(t("transfers.toWorkspace", { title: destination.title }, `Workspace: ${destination.title}`))}</option>`).join("");
+    row.innerHTML = `<div class="resource-copy" data-i18n-ignore><strong>${escapeHtml(transfer.note_title)}</strong><small>${escapeHtml(from)}</small><small>${escapeHtml(sent)}</small></div>
+      <div class="transfer-accept-controls">
+        <label><span class="sr-only">${escapeHtml(t("transfers.destination", {}, "Where to keep this note"))}</span><select class="app-select-input" data-transfer-destination data-i18n-ignore><option value="pad">${escapeHtml(t("transfers.toPrivate", {}, "My private notes"))}</option>${workspaceOptions}</select></label>
+        <button class="action-button action-button--primary compact-button" type="button" data-accept-transfer>${escapeHtml(t("transfers.accept", {}, "Accept"))}</button>
+        <button class="action-button action-button--secondary compact-button" type="button" data-decline-transfer>${escapeHtml(t("transfers.decline", {}, "Decline"))}</button>
+      </div>`;
+    const buttons = row.querySelectorAll("button");
+    const setBusy = busy => buttons.forEach(button => { button.disabled = busy; });
+    row.querySelector("[data-accept-transfer]").addEventListener("click", async () => {
+      const choice = row.querySelector("[data-transfer-destination]").value;
+      const body = choice === "pad"
+        ? { destination: "pad" }
+        : { destination: "workspace", workspace_slug: choice.slice("workspace:".length) };
+      setBusy(true);
+      try {
+        const result = await api(`/api/auth/note-transfers/${encodeURIComponent(transfer.id)}/accept`, { method: "POST", headers: authHeaders(), body: JSON.stringify(body) });
+        toast.success(
+          t("transfers.accepted", { title: transfer.note_title }, `“${transfer.note_title}” is now yours.`),
+          { title: t("transfers.acceptedTitle", {}, "Note accepted") },
+        );
+        if (result.url) window.location.assign(safeAppUrl(result.url));
+        else await loadResources();
+      } catch (error) {
+        setBusy(false);
+        toast.danger(error.message, { title: t("transfers.acceptFailed", {}, "Could not accept note") });
+        await loadResources();
+      }
+    });
+    row.querySelector("[data-decline-transfer]").addEventListener("click", async () => {
+      setBusy(true);
+      try {
+        await api(`/api/auth/note-transfers/${encodeURIComponent(transfer.id)}/decline`, { method: "POST", headers: authHeaders() });
+        toast.info(
+          t("transfers.declined", { title: transfer.note_title }, `“${transfer.note_title}” stays with its sender.`),
+          { title: t("transfers.declinedTitle", {}, "Note declined") },
+        );
+      } catch (error) {
+        toast.danger(error.message, { title: t("transfers.declineFailed", {}, "Could not decline note") });
+      }
+      await loadResources();
+    });
+    noteTransfersList.append(row);
+  }
+}
+
+async function loadNoteTransfers() {
+  try {
+    renderNoteTransfers(await api("/api/auth/note-transfers", { headers: authHeaders() }));
+  } catch (error) {
+    if (noteTransfersSection) noteTransfersSection.hidden = true;
+    console.warn("Could not load notes waiting for acceptance", error);
+  }
+}
+
 async function loadResources() {
   resourcesError.textContent = ""; resourcesList.innerHTML = "<p>Loading…</p>"; if (favoritesList) favoritesList.innerHTML = "<p>Loading…</p>";
   try {
@@ -215,6 +312,7 @@ async function loadResources() {
     const [data, favorites] = await Promise.all([
       api(`/api/auth/resources?${params}`, { headers: authHeaders() }),
       api(`/api/auth/favorites?${favoriteParams}`, { headers: authHeaders() }),
+      loadNoteTransfers(),
     ]);
     renderFavorites(favorites.items || []);
     resourcesPage = data.pagination.page;
@@ -476,6 +574,7 @@ function renderAccount(session) {
     userLabelSecondary.hidden = true;
   }
   registerLink.hidden = !registrationEnabled;
+  void refreshNoteTransferBadge();
 
   if (accountSlot) {
     accountSlot.dataset.state = "ready";
@@ -601,6 +700,22 @@ if (identityDialog) {
     try { const result = await api("/api/auth/account/delete", { method: "POST", headers: authHeaders(), body: JSON.stringify({ password }) }); message.textContent = result.message; message.classList.add("success"); toast.info(result.message, { title: "Check your inbox", duration: 6500 }); } catch (e) { message.textContent = e.message; message.classList.add("error"); toast.danger(e.message, { title: "Could not request account deletion" }); }
   });
 
+  // Links in note transfer e-mails open My notes directly.
+  async function openNoteTransfersFromMail(session) {
+    const params = new URLSearchParams(location.search);
+    if (!params.has("note-transfers")) return;
+    params.delete("note-transfers");
+    const query = params.toString();
+    history.replaceState(null, "", `${location.pathname}${query ? `?${query}` : ""}${location.hash}`);
+    if (!session) {
+      toast.info(t("transfers.loginFirst", {}, "Log in to review notes waiting for you."), { title: t("transfers.title", {}, "Notes waiting for you") });
+      authDialog.setMode("login");
+      identityDialog.showModal();
+      return;
+    }
+    if (!resourcesDialog.open) resourcesDialog.showModal();
+    await loadResources();
+  }
   document.querySelector("#footer-resources")?.addEventListener("click", async () => { resourcesDialog.showModal(); await loadResources(); });
   document.querySelector("#close-resources")?.addEventListener("click", () => resourcesDialog.close());
   resourcesDialog?.addEventListener("click", (event) => { if (event.target === resourcesDialog) resourcesDialog.close(); });
@@ -615,6 +730,7 @@ if (identityDialog) {
   validateCurrentSession()
     .then(session => {
       if (accountStateRevision === lookupRevision) renderAccount(session);
+      void openNoteTransfersFromMail(session);
     })
     .catch(error => {
       console.warn("Could not validate the saved session", error);

@@ -11,12 +11,14 @@ mod access_tokens;
 mod error;
 mod favorites;
 mod files;
+mod note_transfers;
 mod pads_public;
 
 pub use access_tokens::*;
 pub use error::ApiError;
 pub use favorites::*;
 pub use files::*;
+pub use note_transfers::*;
 pub use pads_public::*;
 
 use axum::{
@@ -479,6 +481,8 @@ pub struct NoteListItem {
     url: String,
     protected: bool,
     can_delete: bool,
+    can_transfer: bool,
+    transfer_pending_to: Option<String>,
     favorite: bool,
     created_by: Option<String>,
     participant_count: i64,
@@ -991,6 +995,8 @@ pub async fn open_workspace(
         std::collections::HashSet::new()
     };
 
+    let pending_transfers =
+        db::pending_note_transfers_for_workspace(&state.db, workspace.id).await?;
     let stats = db::list_note_stats(&state.db, workspace.id)
         .await?
         .into_iter()
@@ -1038,6 +1044,8 @@ pub async fn open_workspace(
                 updated_at: db::normalize_timestamp(&note.updated_at),
                 protected: note.protected,
                 can_delete,
+                can_transfer: can_delete && requester_user.is_some(),
+                transfer_pending_to: pending_transfers.get(&note.id).cloned(),
                 favorite: favorite_note_ids.contains(&note.id),
                 created_by: note.created_by,
                 participant_count: stats.map_or(0, |value| value.participant_count),
@@ -1176,6 +1184,8 @@ pub async fn create_note(
             updated_at: db::normalize_timestamp(&note.updated_at),
             protected: note.protected,
             can_delete: true,
+            can_transfer: false,
+            transfer_pending_to: None,
             favorite: false,
             created_by: note.created_by,
             participant_count: 0,

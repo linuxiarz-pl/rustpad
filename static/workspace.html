@@ -152,6 +152,22 @@
                     class="secondary-button">Cancel</button><button class="primary-button">Create</button></div>
         </form>
     </dialog>
+    <dialog id="transfer-note-dialog">
+        <form id="transfer-note-form" class="dialog-panel transfer-note-panel" autocomplete="off">
+            <h2 data-i18n="workspace.transfer.title">Transfer note</h2>
+            <p id="transfer-note-copy" class="dialog-copy"></p>
+            <label class="transfer-note-field"><span data-i18n="workspace.transfer.recipient">E-mail or user name</span><input
+                    id="transfer-note-recipient" maxlength="254" required autocomplete="off" data-bwignore="true"
+                    placeholder="alice@example.com, jsmith"></label>
+            <p class="note-protection-help" data-i18n="workspace.transfer.help">The recipient gets an e-mail and sees the
+                note in My notes, where they choose whether to keep it as a private note or in one of their workspaces.
+                The note stays here until they accept it; then it is removed from this workspace.</p>
+            <p id="transfer-note-error" class="form-message error" role="alert"></p>
+            <div class="dialog-actions"><button type="button" id="cancel-transfer-note"
+                    class="secondary-button">Cancel</button><button class="primary-button" type="submit"
+                    data-i18n="workspace.transfer.submit">Transfer</button></div>
+        </form>
+    </dialog>
     <div id="toast" class="toast-region" aria-live="polite" aria-label="Notifications"
         aria-relevant="additions removals"></div>
 </body>

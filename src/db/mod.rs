@@ -20,10 +20,12 @@ use sqlx::{Any, Row, Transaction, any::AnyRow};
 
 mod editor_preferences;
 mod files;
+mod note_transfers;
 mod public_pages;
 
 pub use editor_preferences::*;
 pub use files::*;
+pub use note_transfers::*;
 pub use public_pages::*;
 
 async fn inserted_id(
@@ -379,6 +381,27 @@ pub async fn list_archived_notes(
             })
         })
         .collect()
+}
+
+/// Return the id of a soft-deleted (archived) note, if it exists.
+pub async fn find_archived_note_id(
+    pool: &Database,
+    workspace_id: i64,
+    slug: &str,
+) -> Result<Option<i64>, sqlx::Error> {
+    let query = match pool.kind() {
+        DatabaseKind::Postgres => {
+            r#"SELECT id FROM notes WHERE workspace_id = $1 AND slug = $2 AND deleted_at IS NOT NULL"#
+        }
+        DatabaseKind::Sqlite | DatabaseKind::MySql => {
+            r#"SELECT id FROM notes WHERE workspace_id = ? AND slug = ? AND deleted_at IS NOT NULL"#
+        }
+    };
+    sqlx::query_scalar::<_, i64>(query)
+        .bind(workspace_id)
+        .bind(slug)
+        .fetch_optional(pool.pool())
+        .await
 }
 
 /// Restore a soft-deleted note. Returns false when the archived note no longer exists.
