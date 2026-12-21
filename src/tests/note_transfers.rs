@@ -418,3 +418,55 @@ async fn transfers_are_limited_to_authorized_users_and_destinations() {
     );
     assert_eq!(incoming(&state, &bob).await.transfers.len(), 1);
 }
+
+#[tokio::test]
+async fn note_moves_between_workspaces_the_user_can_write_to() {
+    let state = test_state("move").await;
+    let (alice_id, alice) = account(&state, "alice").await;
+    let (carol_id, carol) = account(&state, "carol").await;
+    let first = private_workspace(&state, alice_id, "first-space").await;
+    let second = private_workspace(&state, alice_id, "second-space").await;
+    private_workspace(&state, carol_id, "carol-space").await;
+    let note = note_with_content(&state, &first, "meeting", "alice", "body").await;
+    note_with_content(&state, &second, "meeting", "alice", "other").await;
+
+    let move_to = |headers: HeaderMap, target: &'static str| {
+        let state = state.clone();
+        async move {
+            move_note(
+                State(state),
+                headers,
+                Path(("first-space".into(), "meeting".into())),
+                Json(MoveNoteRequest {
+                    workspace_slug: target.into(),
+                    password: None,
+                    access_token: None,
+                }),
+            )
+            .await
+        }
+    };
+
+    // No write access to the destination, the same workspace, or no access to the note.
+    assert!(move_to(alice.clone(), "carol-space").await.is_err());
+    assert!(move_to(alice.clone(), "first-space").await.is_err());
+    assert!(move_to(carol.clone(), "carol-space").await.is_err());
+
+    let moved = move_to(alice.clone(), "second-space").await.unwrap();
+    let url = moved.0["url"].as_str().unwrap().to_owned();
+    assert!(url.starts_with("/w/second-space/n/meeting-"));
+    assert!(
+        db::find_note(&state.db, first.id, "meeting")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let slug = url.rsplit('/').next().unwrap();
+    let moved = db::find_note(&state.db, second.id, slug)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(moved.id, note.id);
+    assert_eq!(moved.content, "body");
+    assert_eq!(moved.created_by.as_deref(), Some("alice"));
+}

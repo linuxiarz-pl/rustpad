@@ -1188,6 +1188,26 @@
     "api.transferSameWorkspace": "Notatka jest już w tym obszarze roboczym. Wybierz inne miejsce.",
     "api.transferUnknownDestination": "Nieznane miejsce docelowe.",
     "api.transferFilesFailed": "Nie udało się skopiować plików notatki",
-    "workspace.transfer.withdraw": "Wycofaj"
+    "workspace.transfer.withdraw": "Wycofaj",
+    "workspace.bulk.select": "Zaznacz",
+    "workspace.bulk.selectAll": "Zaznacz wszystkie",
+    "workspace.bulk.selectNone": "Odznacz wszystkie",
+    "workspace.bulk.move": "Przenieś…",
+    "workspace.bulk.transfer": "Przekaż…",
+    "workspace.bulk.done": "Gotowe",
+    "workspace.bulk.count": "Zaznaczono: {count}",
+    "workspace.bulk.selectNote": "Zaznacz „{title}”",
+    "workspace.bulk.notAllowed": "Nie możesz przenieść ani przekazać tej notatki",
+    "workspace.bulk.transferCopy": "Przekaż zaznaczone notatki ({count}) innemu użytkownikowi RustPad.",
+    "workspace.bulk.transferred": "Notatki ({count}) czekają na akceptację przez {user}.",
+    "workspace.move.title": "Przenieś notatki",
+    "workspace.move.destination": "Docelowy obszar roboczy",
+    "workspace.move.help": "Notatki są przenoszone razem z historią, plikami i stronami publicznymi. Możesz wybrać swoje obszary robocze i obszary udostępnione Ci do edycji.",
+    "workspace.move.submit": "Przenieś",
+    "workspace.move.copy": "Przenieś zaznaczone notatki ({count}) do innego obszaru roboczego.",
+    "workspace.move.none": "Brak innego obszaru roboczego z prawem zapisu",
+    "workspace.move.moved": "Przeniesiono notatki ({count}) do: {workspace}.",
+    "workspace.move.movedTitle": "Notatki przeniesione",
+    "workspace.move.failed": "Nie udało się przenieść notatki"
   }
 }

@@ -64,6 +64,8 @@ try {
 let notesCache = [];
 let archivedNotesCache = [];
 let noteTitleOpenTimer = 0;
+let selectMode = false;
+const selectedNotes = new Set();
 
 document.addEventListener("pointerdown", event => {
   if (!noteTitleOpenTimer) return;
@@ -322,8 +324,38 @@ async function toggleNoteFavorite(button) {
     if (button.isConnected) button.disabled = false;
   }
 }
+function selectCheckbox(note) {
+  const label = t("workspace.bulk.selectNote", { title: note.title }, `Select ${note.title}`);
+  const disabled = !note.can_transfer;
+  return `<input type="checkbox" data-select-note="${escapeHtml(note.slug)}" ${selectedNotes.has(note.slug) ? "checked" : ""} ${disabled ? "disabled" : ""} aria-label="${escapeHtml(label)}" title="${escapeHtml(disabled ? t("workspace.bulk.notAllowed", {}, "You cannot move or transfer this note") : label)}">`;
+}
+function selectableNotes() {
+  return notesCache.filter(note => note.can_transfer);
+}
+function updateBulkBar() {
+  const toggle = document.querySelector("#notes-select-toggle");
+  const bar = document.querySelector("#notes-bulk-bar");
+  const canSelect = Boolean(accountSession) && selectableNotes().length > 0;
+  if (!canSelect && selectMode) { selectMode = false; selectedNotes.clear(); }
+  toggle.hidden = !canSelect;
+  toggle.classList.toggle("active", selectMode);
+  toggle.setAttribute("aria-pressed", String(selectMode));
+  bar.hidden = !selectMode;
+  for (const slugValue of [...selectedNotes]) {
+    if (!notesCache.some(note => note.slug === slugValue && note.can_transfer)) selectedNotes.delete(slugValue);
+  }
+  const count = selectedNotes.size;
+  document.querySelector("#notes-bulk-count").textContent = t("workspace.bulk.count", { count }, `Selected: ${count}`);
+  bar.querySelector("[data-bulk-transfer]").disabled = count === 0;
+  bar.querySelector("[data-bulk-move]").disabled = count === 0;
+  const all = selectableNotes().every(note => selectedNotes.has(note.slug));
+  bar.querySelector("[data-bulk-all]").textContent = all && count
+    ? t("workspace.bulk.selectNone", {}, "Clear selection")
+    : t("workspace.bulk.selectAll", {}, "Select all");
+}
 function renderNotes(notes = notesCache) {
   notesCache = notes;
+  updateBulkBar();
   setNotesView(notesView);
   if (!notes.length) {
     notesList.innerHTML = '<p class="empty">No notes yet.</p>';
@@ -331,8 +363,10 @@ function renderNotes(notes = notesCache) {
   }
   if (notesView === "table") {
     const favoriteHeader = accountSession ? '<th class="notes-table-favorite"><span class="sr-only">Favorites</span>★</th>' : "";
-    notesList.innerHTML = `<div class="notes-table-scroll"><table><thead><tr>${favoriteHeader}<th>Name</th><th>Created by</th><th>Participants</th><th>Files</th><th>Revisions</th><th>Status</th><th>Updated</th><th class="notes-table-actions">Actions</th></tr></thead><tbody>${notes.map(note => `
-      <tr>
+    const selectHeader = selectMode ? `<th class="notes-table-select"><span class="sr-only">${escapeHtml(t("workspace.bulk.select", {}, "Select"))}</span></th>` : "";
+    notesList.innerHTML = `<div class="notes-table-scroll"><table><thead><tr>${selectHeader}${favoriteHeader}<th>Name</th><th>Created by</th><th>Participants</th><th>Files</th><th>Revisions</th><th>Status</th><th>Updated</th><th class="notes-table-actions">Actions</th></tr></thead><tbody>${notes.map(note => `
+      <tr class="${selectedNotes.has(note.slug) ? "notes-table-row--selected" : ""}">
+        ${selectMode ? `<td class="notes-table-select"><label class="note-select">${selectCheckbox(note)}</label></td>` : ""}
         ${accountSession ? `<td class="notes-table-favorite">${favoriteButton(note, true)}</td>` : ""}
         <td class="notes-table-name"><a class="note-table-link" href="${escapeHtml(safeAppUrl(note.url))}" title="${escapeHtml(note.title)}"><span class="note-list-inline-title${note.can_rename ? " note-list-inline-title--renamable" : ""}" ${note.can_rename ? `data-note-rename="${escapeHtml(note.slug)}" title="${escapeHtml(t("workspace.renameHint", {}, "Double-click to rename"))}"` : ""}>${escapeHtml(note.title)}</span></a></td>
         <td class="note-author"><span class="note-author-name" title="${escapeHtml(note.created_by || "Unknown")}">${escapeHtml(note.created_by || "Unknown")}</span></td>
@@ -346,7 +380,8 @@ function renderNotes(notes = notesCache) {
     return;
   }
   notesList.innerHTML = notes.map(note => `
-    <article class="note-card-wrap${accountSession ? " note-card-wrap--favorite-enabled" : ""}">
+    <article class="note-card-wrap${accountSession ? " note-card-wrap--favorite-enabled" : ""}${selectMode ? " note-card-wrap--selecting" : ""}${selectedNotes.has(note.slug) ? " note-card-wrap--selected" : ""}">
+      ${selectMode ? `<label class="note-select note-select--card">${selectCheckbox(note)}</label>` : ""}
       <a class="note-card" href="${escapeHtml(safeAppUrl(note.url))}">
         <div class="note-card-title"><h3><span class="note-list-inline-title${note.can_rename ? " note-list-inline-title--renamable" : ""}" ${note.can_rename ? `data-note-rename="${escapeHtml(note.slug)}" title="${escapeHtml(t("workspace.renameHint", {}, "Double-click to rename"))}"` : ""}>${escapeHtml(note.title)}</span></h3>${note.protected ? '<span class="protect-badge">Protected</span>' : ''}${transferBadge(note)}</div>
         <div class="note-card-meta"><span>Created by: ${escapeHtml(note.created_by || "Unknown")}</span>${noteStats(note)}<span>Updated: ${formatDate(note.updated_at)}</span></div>
@@ -653,6 +688,26 @@ notesList.addEventListener("click", async event => {
     event.preventDefault();
     return;
   }
+  const checkbox = event.target.closest("[data-select-note]");
+  if (checkbox) {
+    if (checkbox.checked) selectedNotes.add(checkbox.dataset.selectNote);
+    else selectedNotes.delete(checkbox.dataset.selectNote);
+    renderNotes();
+    return;
+  }
+  if (selectMode && !event.target.closest("button")) {
+    const holder = event.target.closest(".note-card-wrap, tr");
+    const box = holder?.querySelector("[data-select-note]");
+    if (box) {
+      event.preventDefault();
+      if (!box.disabled) {
+        if (selectedNotes.has(box.dataset.selectNote)) selectedNotes.delete(box.dataset.selectNote);
+        else selectedNotes.add(box.dataset.selectNote);
+        renderNotes();
+      }
+      return;
+    }
+  }
   const renameTarget = event.target.closest("[data-note-rename]");
   if (renameTarget) {
     const note = notesCache.find(item => item.slug === renameTarget.dataset.noteRename);
@@ -715,16 +770,20 @@ const transferRecipient = document.querySelector("#transfer-note-recipient");
 const transferError = document.querySelector("#transfer-note-error");
 let transferNoteSlug = "";
 let transferNoteTitle = "";
-function openTransferDialog(noteSlug, title) {
+let transferBulkSlugs = [];
+function openTransferDialog(noteSlug, title, bulkSlugs = []) {
   transferNoteSlug = noteSlug;
   transferNoteTitle = title || noteSlug;
+  transferBulkSlugs = bulkSlugs;
   transferRecipient.value = "";
   transferError.textContent = "";
-  document.querySelector("#transfer-note-copy").textContent = t(
-    "workspace.transfer.copy",
-    { title: transferNoteTitle },
-    `Hand the whole note “${transferNoteTitle}” over to another RustPad user.`,
-  );
+  document.querySelector("#transfer-note-copy").textContent = bulkSlugs.length
+    ? t("workspace.bulk.transferCopy", { count: bulkSlugs.length }, `Hand ${bulkSlugs.length} selected notes over to another RustPad user.`)
+    : t(
+      "workspace.transfer.copy",
+      { title: transferNoteTitle },
+      `Hand the whole note “${transferNoteTitle}” over to another RustPad user.`,
+    );
   transferDialog.showModal();
   transferRecipient.focus();
 }
@@ -737,6 +796,23 @@ transferForm.addEventListener("submit", async event => {
   if (!recipient) return;
   const submit = transferForm.querySelector('button[type="submit"]');
   submit.disabled = true;
+  if (transferBulkSlugs.length) {
+    try {
+      const { done, failed } = await runBulk(transferBulkSlugs, noteSlug => api(`/api/workspaces/${encodeURIComponent(slug)}/notes/${encodeURIComponent(noteSlug)}/transfer`, {
+        method: "POST",
+        body: JSON.stringify({ recipient, access_token: accessToken || null }),
+      }));
+      if (done) transferDialog.close();
+      reportBulk(done, failed, {
+        success: t("workspace.bulk.transferred", { count: done, user: recipient }, `${done} notes are waiting for ${recipient} to accept them.`),
+        title: t("workspace.transfer.sentTitle", {}, "Transfer sent"),
+        failedTitle: t("workspace.transfer.failed", {}, "Could not transfer note"),
+      }, transferError);
+    } finally {
+      submit.disabled = false;
+    }
+    return;
+  }
   try {
     const result = await api(`/api/workspaces/${encodeURIComponent(slug)}/notes/${encodeURIComponent(transferNoteSlug)}/transfer`, {
       method: "POST",
@@ -781,6 +857,100 @@ async function cancelNoteTransfer(button) {
     if (button.isConnected) button.disabled = false;
   }
 }
+async function runBulk(slugs, action) {
+  let done = 0;
+  const failed = [];
+  for (const noteSlug of slugs) {
+    try {
+      await action(noteSlug);
+      done += 1;
+      selectedNotes.delete(noteSlug);
+    } catch (error) {
+      const note = notesCache.find(item => item.slug === noteSlug);
+      failed.push(`${note?.title || noteSlug}: ${error.message}`);
+    }
+  }
+  await openWorkspace();
+  return { done, failed };
+}
+function reportBulk(done, failed, labels, errorElement) {
+  if (done) toast.success(labels.success, { title: labels.title });
+  if (failed.length) {
+    const message = failed.join("\n");
+    if (errorElement) errorElement.textContent = message;
+    toast.danger(message, { title: labels.failedTitle, duration: 9000 });
+  }
+}
+const moveDialog = document.querySelector("#move-notes-dialog");
+const moveForm = document.querySelector("#move-notes-form");
+const moveDestination = document.querySelector("#move-notes-destination");
+const moveError = document.querySelector("#move-notes-error");
+let moveSlugs = [];
+async function openMoveDialog(slugs) {
+  moveSlugs = slugs;
+  moveError.textContent = "";
+  document.querySelector("#move-notes-copy").textContent = t("workspace.move.copy", { count: slugs.length }, `Move ${slugs.length} selected notes to another workspace.`);
+  moveDestination.innerHTML = `<option value="">${escapeHtml(t("common.loading", {}, "Loading…"))}</option>`;
+  moveDialog.showModal();
+  try {
+    const destinations = (await api("/api/auth/note-move-destinations")).filter(item => item.slug !== slug);
+    moveDestination.innerHTML = destinations.length
+      ? destinations.map(item => `<option value="${escapeHtml(item.slug)}">${escapeHtml(item.title)}</option>`).join("")
+      : `<option value="">${escapeHtml(t("workspace.move.none", {}, "No other workspace you can write to"))}</option>`;
+    moveForm.querySelector('button[type="submit"]').disabled = !destinations.length;
+  } catch (error) {
+    moveError.textContent = error.message;
+  }
+}
+document.querySelector("#cancel-move-notes").addEventListener("click", () => moveDialog.close());
+moveDialog.addEventListener("click", event => { if (event.target === moveDialog) moveDialog.close(); });
+moveForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const target = moveDestination.value;
+  if (!target) return;
+  const targetTitle = moveDestination.selectedOptions[0]?.textContent || target;
+  const submit = moveForm.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  moveError.textContent = "";
+  try {
+    const { done, failed } = await runBulk(moveSlugs, noteSlug => api(`/api/workspaces/${encodeURIComponent(slug)}/notes/${encodeURIComponent(noteSlug)}/move`, {
+      method: "POST",
+      body: JSON.stringify({ workspace_slug: target, access_token: accessToken || null }),
+    }));
+    if (done) moveDialog.close();
+    reportBulk(done, failed, {
+      success: t("workspace.move.moved", { count: done, workspace: targetTitle }, `${done} notes moved to ${targetTitle}.`),
+      title: t("workspace.move.movedTitle", {}, "Notes moved"),
+      failedTitle: t("workspace.move.failed", {}, "Could not move note"),
+    }, moveError);
+  } finally {
+    submit.disabled = false;
+  }
+});
+document.querySelector("#notes-select-toggle").addEventListener("click", () => {
+  selectMode = !selectMode;
+  selectedNotes.clear();
+  renderNotes();
+});
+document.querySelector("#notes-bulk-bar").addEventListener("click", event => {
+  const button = event.target.closest("button");
+  if (!button || button.disabled) return;
+  if (button.matches("[data-bulk-done]")) {
+    selectMode = false;
+    selectedNotes.clear();
+    renderNotes();
+  } else if (button.matches("[data-bulk-all]")) {
+    const selectable = selectableNotes();
+    const all = selectable.every(note => selectedNotes.has(note.slug));
+    selectedNotes.clear();
+    if (!all) selectable.forEach(note => selectedNotes.add(note.slug));
+    renderNotes();
+  } else if (button.matches("[data-bulk-transfer]")) {
+    openTransferDialog("", "", [...selectedNotes]);
+  } else if (button.matches("[data-bulk-move]")) {
+    void openMoveDialog([...selectedNotes]);
+  }
+});
 document.querySelectorAll("[data-notes-view]").forEach(button => button.addEventListener("click", () => {
   if (button.dataset.notesView === notesView) return;
   notesView = button.dataset.notesView;

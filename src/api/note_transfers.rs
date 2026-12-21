@@ -26,6 +26,15 @@ pub struct NoteTransferRequest {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct MoveNoteRequest {
+    workspace_slug: String,
+    #[serde(default)]
+    password: Option<String>,
+    #[serde(default)]
+    access_token: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct AcceptNoteTransferRequest {
     destination: String,
     #[serde(default)]
@@ -156,6 +165,71 @@ pub async fn transfer_note(
         "recipient": recipient.nickname,
         "email_sent": email_sent,
     })))
+}
+
+/// Moves a note into another workspace the requester can write to.
+pub async fn move_note(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+    Path((workspace_slug, note_slug)): Path<(String, String)>,
+    Json(payload): Json<MoveNoteRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let (user, workspace, note) = authorize_note_hand_over(
+        &state,
+        &headers,
+        &workspace_slug,
+        &note_slug,
+        payload.password.as_deref(),
+        payload.access_token.as_deref(),
+    )
+    .await?;
+    let target_slug = payload.workspace_slug.trim();
+    if target_slug.is_empty() {
+        return Err(ApiError::bad_request("Choose a workspace."));
+    }
+    let writable = db::list_transfer_destinations(&state.db, user.id)
+        .await?
+        .into_iter()
+        .any(|destination| destination.slug == target_slug);
+    if !writable {
+        return Err(ApiError::forbidden(
+            "You can move notes only into your own workspaces or workspaces shared with you for editing.",
+        ));
+    }
+    let target = db::find_workspace(&state.db, target_slug)
+        .await?
+        .ok_or_else(ApiError::not_found_workspace)?;
+    if target.id == workspace.id {
+        return Err(ApiError::bad_request(
+            "The note is already in this workspace. Choose another destination.",
+        ));
+    }
+    let slug = unique_note_slug(&state, target.id, &note.slug).await?;
+    if !db::move_note_between_workspaces(&state.db, note.id, workspace.id, target.id, &slug).await?
+    {
+        return Err(ApiError::not_found_note());
+    }
+    db::delete_resource_editor_state(
+        &state.db,
+        "note",
+        &format!("{}/{}", workspace.slug, note.slug),
+    )
+    .await?;
+    Ok(Json(serde_json::json!({
+        "ok": true,
+        "url": format!("/w/{}/n/{}", target.slug, slug),
+    })))
+}
+
+/// Workspaces the signed-in user can move notes into.
+pub async fn note_move_destinations(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<db::TransferDestination>>, ApiError> {
+    let user = require_account(&state, &headers, "Log in first.").await?;
+    Ok(Json(
+        db::list_transfer_destinations(&state.db, user.id).await?,
+    ))
 }
 
 pub async fn cancel_note_transfer(

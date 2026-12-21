@@ -1188,6 +1188,26 @@
     "api.transferSameWorkspace": "The note is already in this workspace. Choose another destination.",
     "api.transferUnknownDestination": "Unknown destination.",
     "api.transferFilesFailed": "Failed to copy the note files",
-    "workspace.transfer.withdraw": "Withdraw"
+    "workspace.transfer.withdraw": "Withdraw",
+    "workspace.bulk.select": "Select",
+    "workspace.bulk.selectAll": "Select all",
+    "workspace.bulk.selectNone": "Clear selection",
+    "workspace.bulk.move": "Move…",
+    "workspace.bulk.transfer": "Transfer…",
+    "workspace.bulk.done": "Done",
+    "workspace.bulk.count": "Selected: {count}",
+    "workspace.bulk.selectNote": "Select {title}",
+    "workspace.bulk.notAllowed": "You cannot move or transfer this note",
+    "workspace.bulk.transferCopy": "Hand {count} selected notes over to another RustPad user.",
+    "workspace.bulk.transferred": "{count} notes are waiting for {user} to accept them.",
+    "workspace.move.title": "Move notes",
+    "workspace.move.destination": "Target workspace",
+    "workspace.move.help": "Notes are moved with their history, files and public pages. You can choose your own workspaces and workspaces shared with you for editing.",
+    "workspace.move.submit": "Move",
+    "workspace.move.copy": "Move {count} selected notes to another workspace.",
+    "workspace.move.none": "No other workspace you can write to",
+    "workspace.move.moved": "{count} notes moved to {workspace}.",
+    "workspace.move.movedTitle": "Notes moved",
+    "workspace.move.failed": "Could not move note"
   }
 }

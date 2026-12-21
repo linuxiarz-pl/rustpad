@@ -150,6 +150,10 @@ pub fn router(
         .route("/api/auth/favorites/status", get(api::favorite_status))
         .route("/api/auth/note-transfers", get(api::list_note_transfers))
         .route(
+            "/api/auth/note-move-destinations",
+            get(api::note_move_destinations),
+        )
+        .route(
             "/api/auth/note-transfers/{transfer_id}/accept",
             post(api::accept_note_transfer),
         )
@@ -228,6 +232,10 @@ pub fn router(
         .route(
             "/api/workspaces/{workspace_slug}/notes/{note_slug}/transfer",
             post(api::transfer_note).delete(api::cancel_note_transfer),
+        )
+        .route(
+            "/api/workspaces/{workspace_slug}/notes/{note_slug}/move",
+            post(api::move_note),
         )
         .route(
             "/api/workspaces/{workspace_slug}/notes/{note_slug}/rename",

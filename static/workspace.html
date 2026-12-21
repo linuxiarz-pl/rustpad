@@ -78,6 +78,20 @@
             <div class="notes-view-switch" role="group" aria-label="Notes view"><button type="button"
                     data-notes-view="grid" class="active" aria-pressed="true">Cards</button><button type="button"
                     data-notes-view="table" aria-pressed="false">Table</button></div>
+            <button id="notes-select-toggle" class="secondary-button notes-select-toggle" type="button"
+                aria-pressed="false" hidden data-i18n="workspace.bulk.select">Select</button>
+        </div>
+        <div id="notes-bulk-bar" class="notes-bulk-bar" hidden>
+            <span id="notes-bulk-count" class="notes-bulk-bar__count" data-i18n-ignore></span>
+            <button type="button" class="secondary-button compact-button" data-bulk-all
+                data-i18n="workspace.bulk.selectAll">Select all</button>
+            <span class="notes-bulk-bar__spacer"></span>
+            <button type="button" class="secondary-button compact-button" data-bulk-move disabled
+                data-i18n="workspace.bulk.move">Move…</button>
+            <button type="button" class="primary-button compact-button" data-bulk-transfer disabled
+                data-i18n="workspace.bulk.transfer">Transfer…</button>
+            <button type="button" class="secondary-button compact-button" data-bulk-done
+                data-i18n="workspace.bulk.done">Done</button>
         </div>
         <p id="workspace-error" class="form-message error"></p>
         <section id="notes-list" class="notes-grid" aria-live="polite"></section>
@@ -166,6 +180,20 @@
             <div class="dialog-actions"><button type="button" id="cancel-transfer-note"
                     class="secondary-button">Cancel</button><button class="primary-button" type="submit"
                     data-i18n="workspace.transfer.submit">Transfer</button></div>
+        </form>
+    </dialog>
+    <dialog id="move-notes-dialog">
+        <form id="move-notes-form" class="dialog-panel transfer-note-panel">
+            <h2 data-i18n="workspace.move.title">Move notes</h2>
+            <p id="move-notes-copy" class="dialog-copy"></p>
+            <label class="transfer-note-field"><span data-i18n="workspace.move.destination">Target workspace</span><select
+                    id="move-notes-destination" class="app-select-input" required data-i18n-ignore></select></label>
+            <p class="note-protection-help" data-i18n="workspace.move.help">Notes are moved with their history, files
+                and public pages. You can choose your own workspaces and workspaces shared with you for editing.</p>
+            <p id="move-notes-error" class="form-message error" role="alert"></p>
+            <div class="dialog-actions"><button type="button" id="cancel-move-notes"
+                    class="secondary-button">Cancel</button><button class="primary-button" type="submit"
+                    data-i18n="workspace.move.submit">Move</button></div>
         </form>
     </dialog>
     <div id="toast" class="toast-region" aria-live="polite" aria-label="Notifications"

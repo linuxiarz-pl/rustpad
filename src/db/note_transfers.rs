@@ -317,6 +317,47 @@ pub async fn move_note_to_workspace(
     Ok(true)
 }
 
+/// Moves a note (with its history, files, favorites and public page) into another workspace.
+pub async fn move_note_between_workspaces(
+    pool: &Database,
+    note_id: i64,
+    source_workspace_id: i64,
+    target_workspace_id: i64,
+    new_slug: &str,
+) -> Result<bool, sqlx::Error> {
+    let kind = pool.kind();
+    let now = now_expression(kind);
+    let mut tx = pool.pool().begin().await?;
+    let moved = sqlx::query(&sql(
+        kind,
+        &format!(
+            "UPDATE notes SET workspace_id = ?, slug = ?, updated_at = {now}
+             WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL"
+        ),
+    ))
+    .bind(target_workspace_id)
+    .bind(new_slug)
+    .bind(note_id)
+    .bind(source_workspace_id)
+    .execute(&mut *tx)
+    .await?;
+    if moved.rows_affected() == 0 {
+        tx.rollback().await?;
+        return Ok(false);
+    }
+    for workspace_id in [source_workspace_id, target_workspace_id] {
+        sqlx::query(&sql(
+            kind,
+            &format!("UPDATE workspaces SET updated_at = {now} WHERE id = ?"),
+        ))
+        .bind(workspace_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(true)
+}
+
 /// Deletes a pad row created for an accepted transfer that could not be completed.
 pub async fn delete_pad_by_id(pool: &Database, pad_id: i64) -> Result<(), sqlx::Error> {
     sqlx::query(&sql(pool.kind(), "DELETE FROM pads WHERE id = ?"))

@@ -10800,3 +10800,91 @@ body.infrastructure-viewer-page {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Selection mode: bulk transfer and move */
+.notes-select-toggle.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.notes-bulk-bar {
+  position: sticky;
+  top: 8px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
+}
+
+.notes-bulk-bar[hidden] {
+  display: none;
+}
+
+.notes-bulk-bar__count {
+  font-weight: 650;
+}
+
+.notes-bulk-bar__spacer {
+  flex: 1 1 auto;
+}
+
+.note-select {
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.note-select input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.note-select input:disabled {
+  cursor: not-allowed;
+}
+
+.note-select--card {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  left: 12px;
+}
+
+.note-card-wrap--selecting .note-card {
+  padding-left: 42px;
+}
+
+.note-card-wrap--selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.notes-table-select {
+  width: 36px;
+  padding-right: 4px !important;
+  text-align: center !important;
+}
+
+.notes-table tbody tr.notes-table-row--selected {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.notes-bulk-bar button {
+  flex: 0 0 auto;
+  width: auto;
+  margin: 0;
+}
+
+.notes-table th {
+  white-space: nowrap;
+}
