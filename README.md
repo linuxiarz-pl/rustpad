@@ -2,6 +2,16 @@
 
 RustPad is a collaborative Markdown editor with standalone notes and workspaces.
 
+![Three people editing one note, with a live preview](docs/screenshots/editor.png)
+
+| Workspace with notes | Infrastructure diagram |
+| :---: | :---: |
+| [![Workspace with note cards](docs/screenshots/workspace.png)](docs/screenshots/workspace.png) | [![Interactive infrastructure diagram](docs/screenshots/infra.png)](docs/screenshots/infra.png) |
+
+| Light theme | Phone |
+| :---: | :---: |
+| [![Editor in the light theme](docs/screenshots/editor-light.png)](docs/screenshots/editor-light.png) | [<img src="docs/screenshots/mobile.png" alt="Note preview on a phone" width="260">](docs/screenshots/mobile.png) |
+
 ## Release 0.2.108 - selection mode: bulk transfer and move between workspaces
 
 - **Workspace notes:** a **Select** button next to the view switch turns on selection mode in both the cards and the table view. Click notes (or **Select all**) and use the action bar to **Transfer…** them to another user or **Move…** them to another workspace. **Done** leaves selection mode.
