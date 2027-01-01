@@ -31,3 +31,11 @@ fn malformed_share_parameter_is_still_removed_from_the_url() {
     assert_eq!(share_token_from_query(uri.query()), (true, None));
     assert_eq!(canonical_resource_url(&uri), "/w/private?keep=no");
 }
+
+#[test]
+fn page_shell_contains_only_titles_of_open_resources() {
+    assert!(title_is_public(0, None));
+    assert!(!title_is_public(1, None));
+    assert!(!title_is_public(0, Some("hash")));
+    assert!(!title_is_public(1, Some("hash")));
+}

@@ -543,6 +543,35 @@ pub struct NoteInfo {
     files: Vec<MarkdownFileReference>,
 }
 
+/// Metadata returned before the resource password has been verified.
+#[derive(Debug, Serialize)]
+pub struct LockedResourceInfo {
+    slug: String,
+    protected: bool,
+    access_level: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum ResourceInfo<T> {
+    Full(Box<T>),
+    Locked(LockedResourceInfo),
+}
+
+impl<T> ResourceInfo<T> {
+    fn full(info: T) -> Self {
+        Self::Full(Box::new(info))
+    }
+
+    fn locked(slug: String) -> Self {
+        Self::Locked(LockedResourceInfo {
+            slug,
+            protected: true,
+            access_level: access_level_name(AccessLevel::None),
+        })
+    }
+}
+
 #[derive(Debug, Deserialize)]
 pub struct EditorColorRequest {
     color: Option<String>,
@@ -770,7 +799,7 @@ pub async fn workspace_info(
     State(state): State<SharedState>,
     headers: HeaderMap,
     Path(workspace_slug): Path<String>,
-) -> Result<Json<WorkspaceInfo>, ApiError> {
+) -> Result<Json<ResourceInfo<WorkspaceInfo>>, ApiError> {
     let workspace = db::find_workspace(&state.db, &workspace_slug)
         .await?
         .ok_or_else(ApiError::not_found_workspace)?;
@@ -791,14 +820,17 @@ pub async fn workspace_info(
         workspace.password_hash.is_some(),
     )
     .await?;
+    if access_level == AccessLevel::None {
+        return Ok(Json(ResourceInfo::locked(workspace.slug)));
+    }
     let can_set_password = can_set_workspace_password(&state, &headers, &workspace).await;
     let can_manage_settings = can_manage_workspace_settings(&state, &headers, &workspace).await;
-    Ok(Json(workspace_info_from(
+    Ok(Json(ResourceInfo::full(workspace_info_from(
         &workspace,
         access_level,
         can_set_password,
         can_manage_settings,
-    )))
+    ))))
 }
 
 pub async fn set_workspace_settings(
@@ -1333,7 +1365,7 @@ pub async fn note_info(
     State(state): State<SharedState>,
     headers: HeaderMap,
     Path((workspace_slug, note_slug)): Path<(String, String)>,
-) -> Result<Json<NoteInfo>, ApiError> {
+) -> Result<Json<ResourceInfo<NoteInfo>>, ApiError> {
     let workspace = db::find_workspace(&state.db, &workspace_slug)
         .await?
         .ok_or_else(ApiError::not_found_workspace)?;
@@ -1357,6 +1389,9 @@ pub async fn note_info(
     let note = db::find_note(&state.db, workspace.id, &note_slug)
         .await?
         .ok_or_else(ApiError::not_found_note)?;
+    if access_level == AccessLevel::None {
+        return Ok(Json(ResourceInfo::locked(note.slug)));
+    }
     let color_slug = format!("{}/{}", workspace_slug, note_slug);
     let (global_color, note_color) = editor_colors(&state, &headers, "note", &color_slug).await?;
     let (editor_preferences, personal_editor_settings) = user_editor_preferences(
@@ -1402,7 +1437,7 @@ pub async fn note_info(
     {
         db::publish_note(&state.db, note.id).await?;
     }
-    Ok(Json(NoteInfo {
+    Ok(Json(ResourceInfo::full(NoteInfo {
         workspace_slug: workspace.slug,
         workspace_title: workspace.title,
         slug: note.slug,
@@ -1444,7 +1479,7 @@ pub async fn note_info(
             workspace_guest_owner,
         ),
         files: markdown_file_references(&state, None, Some(note.id), None).await?,
-    }))
+    })))
 }
 
 pub async fn set_note_editor_settings(

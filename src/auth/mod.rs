@@ -1483,20 +1483,29 @@ pub async fn delete_resource(
         }
         _ => return Err(AuthError::bad_request("Unknown resource type.")),
     };
-    sqlx::query(queries::get(
-        state.db.kind(),
+    // Access records are keyed by address, so they must not outlive the resource:
+    // the same address can later be assigned to a different owner.
+    let mut tx = state.db.pool().begin().await.map_err(AuthError::database)?;
+    for cleanup in [
         queries::RESOURCE_ACCESS_TOKENS_DELETE_BY_RESOURCE,
-    ))
-    .bind(req.kind.as_str())
-    .bind(req.slug.trim())
-    .execute(state.db.pool())
-    .await
-    .map_err(AuthError::database)?;
+        queries::RESOURCE_PERMISSIONS_DELETE_BY_RESOURCE,
+        queries::SHARE_INVITATIONS_DELETE_BY_RESOURCE,
+        queries::SHARE_SESSIONS_DELETE_BY_RESOURCE,
+        queries::SHARE_LINKS_DELETE_BY_RESOURCE,
+    ] {
+        sqlx::query(queries::get(state.db.kind(), cleanup))
+            .bind(req.kind.as_str())
+            .bind(req.slug.trim())
+            .execute(&mut *tx)
+            .await
+            .map_err(AuthError::database)?;
+    }
     sqlx::query(queries::get(state.db.kind(), query))
         .bind(req.slug.trim())
-        .execute(state.db.pool())
+        .execute(&mut *tx)
         .await
         .map_err(AuthError::database)?;
+    tx.commit().await.map_err(AuthError::database)?;
     Ok(Json(serde_json::json!({"ok":true})))
 }
 

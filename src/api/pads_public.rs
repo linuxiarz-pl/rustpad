@@ -115,7 +115,7 @@ pub async fn pad_info(
     State(state): State<SharedState>,
     headers: HeaderMap,
     Path(slug): Path<String>,
-) -> Result<Json<PadInfo>, ApiError> {
+) -> Result<Json<ResourceInfo<PadInfo>>, ApiError> {
     let pad = db::find_pad(&state.db, &slug)
         .await?
         .ok_or_else(ApiError::not_found_note)?;
@@ -129,6 +129,9 @@ pub async fn pad_info(
         pad.password_hash.is_some(),
     )
     .await?;
+    if access_level == AccessLevel::None {
+        return Ok(Json(ResourceInfo::locked(pad.slug)));
+    }
     let (global_color, note_color) = editor_colors(&state, &headers, "pad", &slug).await?;
     let (editor_preferences, personal_editor_settings) =
         user_editor_preferences(&state, &headers, db::EditorPreferenceResource::Pad(pad.id))
@@ -156,7 +159,7 @@ pub async fn pad_info(
     {
         db::publish_pad(&state.db, pad.id).await?;
     }
-    Ok(Json(PadInfo {
+    Ok(Json(ResourceInfo::full(PadInfo {
         slug: pad.slug,
         title: pad.title,
         can_rename: guest_owner || explicit_rename_access,
@@ -193,7 +196,7 @@ pub async fn pad_info(
             guest_owner,
         ),
         files: markdown_file_references(&state, Some(pad.id), None, None).await?,
-    }))
+    })))
 }
 
 pub async fn rename_pad(

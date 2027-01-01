@@ -15,7 +15,7 @@ import { copyText } from "@rustpad/clipboard";
 import { getNickname, getAccessToken, getGuestId, setAccessToken } from "@rustpad/session";
 import { bindIdentityDialog, validateCurrentSession } from "@rustpad/auth-ui";
 import { askConfirm } from "@rustpad/modal";
-import { isResourceAccessError, safeAppUrl } from "@rustpad/security";
+import { escapeHtml, isResourceAccessError, safeAppUrl } from "@rustpad/security";
 import { consumeQueuedToast, toast } from "@rustpad/toast";
 import { formatDateTime, formatNumber, t } from "@rustpad/i18n";
 
@@ -171,7 +171,6 @@ function connectWorkspaceWatch() {
   });
 }
 
-function escapeHtml(v) { const e = document.createElement("div"); e.textContent = v; return e.innerHTML; }
 function formatBytes(value) {
   const bytes = Math.max(0, Number(value) || 0);
   if (bytes < 1024) return `${formatNumber(bytes)} B`;
@@ -495,8 +494,11 @@ async function init() {
   try {
     const headers = accessToken && accessToken !== "cookie" ? { Authorization: `Bearer ${accessToken}` } : {};
     info = await api(`/api/workspaces/${encodeURIComponent(slug)}`, { headers });
-    document.querySelector("#workspace-title").removeAttribute("data-i18n");
-    document.querySelector("#workspace-title").textContent = info.title;
+    // The title is not sent until the workspace password has been verified.
+    if (info.title) {
+      document.querySelector("#workspace-title").removeAttribute("data-i18n");
+      document.querySelector("#workspace-title").textContent = info.title;
+    }
     document.querySelector("#workspace-url").textContent = location.pathname;
     updateWorkspacePasswordControl();
     updateWorkspaceSettingsControl();

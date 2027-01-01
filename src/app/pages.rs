@@ -118,6 +118,12 @@ async fn share_session_redirect(
     response
 }
 
+/// The page shell is served before access is verified, so it may contain the
+/// title only when anyone can open the resource.
+fn title_is_public(is_private: i64, password_hash: Option<&str>) -> bool {
+    is_private == 0 && password_hash.is_none()
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_editor_page(
     state: &SharedState,
@@ -286,12 +292,17 @@ pub(super) async fn pad(
                 )
                 .await;
             }
+            let show_title = title_is_public(pad.is_private, pad.password_hash.as_deref());
             render_editor_page(
                 &state,
                 "pad",
                 "pad",
-                &pad.title,
-                None,
+                if show_title { &pad.title } else { "Note" },
+                if show_title {
+                    None
+                } else {
+                    Some("common.note")
+                },
                 "RustPad",
                 "/",
                 "home-brand",
@@ -366,21 +377,23 @@ pub(super) async fn workspace(
                 )
                 .await;
             }
+            let show_title =
+                title_is_public(workspace.is_private, workspace.password_hash.as_deref());
             let html = include_str!("../../static/workspace.html")
                 .replace(
                     "__WORKSPACE_TITLE__",
-                    &escape_html(if workspace.is_private != 0 {
-                        "Workspace"
-                    } else {
+                    &escape_html(if show_title {
                         &workspace.title
+                    } else {
+                        "Workspace"
                     }),
                 )
                 .replace(
                     "__WORKSPACE_TITLE_I18N__",
-                    if workspace.is_private != 0 {
-                        r#"data-i18n="common.workspace""#
-                    } else {
+                    if show_title {
                         ""
+                    } else {
+                        r#"data-i18n="common.workspace""#
                     },
                 );
             assets::render_html(
@@ -449,24 +462,22 @@ pub(super) async fn note(
                 )
                 .await;
             }
+            let show_title =
+                title_is_public(workspace.is_private, workspace.password_hash.as_deref());
             render_editor_page(
                 &state,
                 "note",
                 "note",
-                if workspace.is_private != 0 {
-                    "Note"
-                } else {
-                    &note.title
-                },
-                if workspace.is_private != 0 {
-                    Some("common.note")
-                } else {
+                if show_title { &note.title } else { "Note" },
+                if show_title {
                     None
-                },
-                if workspace.is_private != 0 {
-                    "Workspace"
                 } else {
+                    Some("common.note")
+                },
+                if show_title {
                     &workspace.title
+                } else {
+                    "Workspace"
                 },
                 &format!("/w/{workspace_slug}"),
                 "",

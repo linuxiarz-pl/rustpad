@@ -306,3 +306,213 @@ async fn session_check_propagates_database_errors_instead_of_reporting_guest() {
         .unwrap();
     assert_eq!(error.status, StatusCode::INTERNAL_SERVER_ERROR);
 }
+
+async fn grant_all_access(state: &SharedState, kind: &str, slug: &str, guest_id: i64) {
+    let expires_at = (Utc::now() + Duration::days(7)).to_rfc3339();
+    let link = hash_token(&format!("link-{kind}-{slug}"));
+    for (statement, token) in [
+        (
+            "INSERT INTO resource_share_links (token_hash, resource_kind, resource_slug, permission, expires_at, created_by) VALUES (?, ?, ?, 'rw', ?, 1)",
+            link.clone(),
+        ),
+        (
+            "INSERT INTO resource_access_tokens (token_hash, resource_kind, resource_slug, expires_at) VALUES (?, ?, ?, ?)",
+            hash_token(&format!("access-{kind}-{slug}")),
+        ),
+        (
+            "INSERT INTO resource_share_invitations (token_hash, resource_kind, resource_slug, user_id, permission, created_by, expires_at) VALUES (?, ?, ?, 2, 'rw', 1, ?)",
+            hash_token(&format!("invitation-{kind}-{slug}")),
+        ),
+    ] {
+        sqlx::query(statement)
+            .bind(token)
+            .bind(kind)
+            .bind(slug)
+            .bind(&expires_at)
+            .execute(state.db.pool())
+            .await
+            .unwrap();
+    }
+    sqlx::query("INSERT INTO resource_share_sessions (session_token_hash, share_token_hash, resource_kind, resource_slug, expires_at) VALUES (?, ?, ?, ?, ?)")
+        .bind(hash_token(&format!("share-session-{kind}-{slug}")))
+        .bind(&link)
+        .bind(kind)
+        .bind(slug)
+        .bind(&expires_at)
+        .execute(state.db.pool())
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO resource_permissions (resource_kind, resource_slug, user_id, permission) VALUES (?, ?, ?, 'rw')")
+        .bind(kind)
+        .bind(slug)
+        .bind(guest_id)
+        .execute(state.db.pool())
+        .await
+        .unwrap();
+}
+
+/// Number of access records per table, in a fixed order.
+async fn access_records(state: &SharedState, kind: &str, slug: &str) -> Vec<i64> {
+    let mut counts = Vec::new();
+    for table in [
+        "resource_permissions",
+        "resource_share_links",
+        "resource_share_invitations",
+        "resource_share_sessions",
+        "resource_access_tokens",
+    ] {
+        counts.push(
+            sqlx::query_scalar(&format!(
+                "SELECT COUNT(*) FROM {table} WHERE resource_kind = ? AND resource_slug = ?"
+            ))
+            .bind(kind)
+            .bind(slug)
+            .fetch_one(state.db.pool())
+            .await
+            .unwrap(),
+        );
+    }
+    counts
+}
+
+/// Accounts 1 (owner) and 2 (collaborator), each with a session.
+async fn sharing_test_state() -> SharedState {
+    let state = logout_test_state().await;
+    for nickname in ["owner", "collaborator"] {
+        sqlx::query("INSERT INTO users (nickname, nickname_key, email, email_key, password_hash, confirmed_at) VALUES (?, ?, ?, ?, 'hash', CURRENT_TIMESTAMP)")
+            .bind(nickname)
+            .bind(nickname)
+            .bind(format!("{nickname}@example.test"))
+            .bind(format!("{nickname}@example.test"))
+            .execute(state.db.pool())
+            .await
+            .unwrap();
+    }
+    for (token, user_id) in [("owner-session", 1_i64), ("collaborator-session", 2)] {
+        sqlx::query("INSERT INTO user_sessions (token, user_id, expires_at) VALUES (?, ?, ?)")
+            .bind(token)
+            .bind(user_id)
+            .bind((Utc::now() + Duration::days(7)).to_rfc3339())
+            .execute(state.db.pool())
+            .await
+            .unwrap();
+    }
+    state
+}
+
+async fn owned_resource(state: &SharedState, kind: &str, slug: &str) {
+    let (link, id) = if kind == "workspace" {
+        (
+            "INSERT INTO user_workspaces (user_id, workspace_id) VALUES (1, ?)",
+            crate::db::create_workspace(&state.db, slug, slug, None, None)
+                .await
+                .unwrap()
+                .id,
+        )
+    } else {
+        (
+            "INSERT INTO user_pads (user_id, pad_id) VALUES (1, ?)",
+            crate::db::create_pad(&state.db, slug, slug, None, None)
+                .await
+                .unwrap()
+                .id,
+        )
+    };
+    sqlx::query(link)
+        .bind(id)
+        .execute(state.db.pool())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn deleting_a_resource_removes_every_access_record() {
+    let state = sharing_test_state().await;
+    for (kind, other_kind) in [("workspace", "pad"), ("pad", "workspace")] {
+        owned_resource(&state, kind, "shared-address").await;
+        owned_resource(&state, kind, "kept-address").await;
+        grant_all_access(&state, kind, "shared-address", 2).await;
+        grant_all_access(&state, kind, "kept-address", 2).await;
+        // The same address of the other kind is a separate resource.
+        grant_all_access(&state, other_kind, "shared-address", 2).await;
+
+        let deleted = delete_resource(
+            State(state.clone()),
+            account_cookie_headers("owner-session"),
+            Json(ResourceActionRequest {
+                kind: kind.into(),
+                slug: "shared-address".into(),
+                password: None,
+            }),
+        )
+        .await;
+        assert!(deleted.is_ok());
+        assert_eq!(
+            access_records(&state, kind, "shared-address").await,
+            [0; 5],
+            "{kind}"
+        );
+        assert_eq!(access_records(&state, kind, "kept-address").await, [1; 5]);
+        assert_eq!(
+            access_records(&state, other_kind, "shared-address").await,
+            [1; 5]
+        );
+
+        // A new resource under the released address starts without collaborators.
+        owned_resource(&state, kind, "shared-address").await;
+        let permission = account_resource_permission(
+            &state,
+            kind,
+            "shared-address",
+            Some("collaborator-session"),
+        )
+        .await;
+        assert!(matches!(permission, Ok(None)));
+        for table in [
+            "resource_permissions",
+            "resource_share_invitations",
+            "resource_access_tokens",
+            "resource_share_sessions",
+            "resource_share_links",
+        ] {
+            sqlx::query(&format!("DELETE FROM {table}"))
+                .execute(state.db.pool())
+                .await
+                .unwrap();
+        }
+    }
+}
+
+#[tokio::test]
+async fn cleanup_migration_keeps_access_to_existing_resources() {
+    let state = sharing_test_state().await;
+    for kind in ["workspace", "pad"] {
+        owned_resource(&state, kind, &format!("existing-{kind}")).await;
+        grant_all_access(&state, kind, &format!("existing-{kind}"), 2).await;
+        grant_all_access(&state, kind, "missing-address", 2).await;
+    }
+    // An address used only by the other kind does not count as existing.
+    grant_all_access(&state, "pad", "existing-workspace", 2).await;
+
+    sqlx::raw_sql(include_str!(
+        "../../migrations/sqlite/0038_orphaned_resource_access.sql"
+    ))
+    .execute(state.db.pool())
+    .await
+    .unwrap();
+
+    for kind in ["workspace", "pad"] {
+        assert_eq!(
+            access_records(&state, kind, &format!("existing-{kind}")).await,
+            [1; 5]
+        );
+        assert_eq!(
+            access_records(&state, kind, "missing-address").await,
+            [0; 5]
+        );
+    }
+    assert_eq!(
+        access_records(&state, "pad", "existing-workspace").await,
+        [0; 5]
+    );
+}

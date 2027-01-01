@@ -257,6 +257,18 @@ pub fn get(query: Query) -> &'static str {
         Query::RESOURCE_PERMISSION_DELETE_USER => {
             r#"DELETE FROM resource_permissions WHERE resource_kind = ? AND resource_slug = ? AND user_id = ?"#
         }
+        Query::RESOURCE_PERMISSIONS_DELETE_BY_RESOURCE => {
+            r#"DELETE FROM resource_permissions WHERE resource_kind = ? AND resource_slug = ?"#
+        }
+        Query::SHARE_INVITATIONS_DELETE_BY_RESOURCE => {
+            r#"DELETE FROM resource_share_invitations WHERE resource_kind = ? AND resource_slug = ?"#
+        }
+        Query::SHARE_SESSIONS_DELETE_BY_RESOURCE => {
+            r#"DELETE FROM resource_share_sessions WHERE resource_kind = ? AND resource_slug = ?"#
+        }
+        Query::SHARE_LINKS_DELETE_BY_RESOURCE => {
+            r#"DELETE FROM resource_share_links WHERE resource_kind = ? AND resource_slug = ?"#
+        }
         Query::RESOURCE_PERMISSION_INSERT => {
             r#"INSERT INTO resource_permissions (resource_kind, resource_slug, user_id, permission) VALUES (?, ?, ?, ?)"#
         }

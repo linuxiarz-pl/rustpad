@@ -15,7 +15,7 @@ import { getAuthToken, getGuestId, setAccessToken } from "@rustpad/session";
 import { applyTheme, getTheme } from "@rustpad/theme";
 import { api } from "@rustpad/api";
 import { copyText } from "@rustpad/clipboard";
-import { safeAppUrl } from "@rustpad/security";
+import { escapeHtml, safeAppUrl } from "@rustpad/security";
 import { toast } from "@rustpad/toast";
 import { formatDateTime, getLanguage, populateLanguageSelect, setLanguage, t } from "@rustpad/i18n";
 
@@ -127,7 +127,6 @@ let currentSession = null;
 let accountStateRevision = 0;
 
 function authHeaders() { return {}; }
-function escapeHtml(value) { const node = document.createElement("div"); node.textContent = String(value ?? ""); return node.innerHTML; }
 function resourceActionLabel(full, short = full) {
   return `<span class="resource-action-label resource-action-label--full">${escapeHtml(full)}</span><span class="resource-action-label resource-action-label--short" aria-hidden="true">${escapeHtml(short)}</span>`;
 }

@@ -172,3 +172,18 @@ fn csrf_cookie_is_strict_and_script_readable() {
     assert!(value.contains("SameSite=Strict"));
     assert!(!value.contains("HttpOnly"));
 }
+
+#[test]
+fn html_lists_use_the_shared_attribute_safe_escape() {
+    let shared = include_str!("../../static/js/security.js");
+    for entity in ["&amp;", "&lt;", "&gt;", "&quot;", "&#039;"] {
+        assert!(shared.contains(entity), "{entity}");
+    }
+    for source in [
+        include_str!("../../static/js/home.js"),
+        include_str!("../../static/js/workspace.js"),
+    ] {
+        assert!(source.contains("import { escapeHtml, "));
+        assert!(!source.contains("function escapeHtml"));
+    }
+}

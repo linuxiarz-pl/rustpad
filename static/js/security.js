@@ -15,6 +15,13 @@ export function isResourceAccessError(error) {
   return status === 401 || RESOURCE_ACCESS_ERROR_PATTERN.test(String(message || ""));
 }
 
+const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" };
+
+/* Safe for both element content and quoted attribute values. */
+export function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, character => HTML_ESCAPES[character]);
+}
+
 export function safeAppUrl(value, fallback = "/") {
   try {
     const url = new URL(String(value || ""), location.origin);

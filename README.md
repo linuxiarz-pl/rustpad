@@ -12,6 +12,12 @@ RustPad is a collaborative Markdown editor with standalone notes and workspaces.
 | :---: | :---: |
 | [![Editor in the light theme](docs/screenshots/editor-light.png)](docs/screenshots/editor-light.png) | [<img src="docs/screenshots/mobile.png" alt="Note preview on a phone" width="260">](docs/screenshots/mobile.png) |
 
+## Release 0.2.109 - security fixes
+
+- **Names in lists:** note and workspace names are escaped consistently in the workspace views and on the home page, including inside HTML attributes.
+- **Deleting notes and workspaces:** sharing permissions, share links, invitations, share sessions and access tokens are now removed together with the resource, in one transaction. Migration `0038_orphaned_resource_access` removes entries left by resources deleted earlier; access to existing resources is unchanged.
+- **Password-protected resources:** the title, file list and publishing details are returned only after the password is entered. The page shell shows a generic title until then, and opening a locked note no longer creates its published page.
+
 ## Release 0.2.108 - selection mode: bulk transfer and move between workspaces
 
 - **Workspace notes:** a **Select** button next to the view switch turns on selection mode in both the cards and the table view. Click notes (or **Select all**) and use the action bar to **Transfer…** them to another user or **Move…** them to another workspace. **Done** leaves selection mode.
