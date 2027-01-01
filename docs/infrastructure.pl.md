@@ -1,6 +1,6 @@
 # Diagramy infrastruktury `infra`
 
-Dokumentacja funkcji `infra` w projekcie RustPad 0.2.111. Ten plik jest częścią repozytorium (`docs/`), a nie notatką w aplikacji. Nie ma przycisku pomocy ani modalu w edytorze lub podglądzie.
+Dokumentacja funkcji `infra` w projekcie RustPad 0.2.112. Ten plik jest częścią repozytorium (`docs/`), a nie notatką w aplikacji. Nie ma przycisku pomocy ani modalu w edytorze lub podglądzie.
 
 ## Szybki start
 

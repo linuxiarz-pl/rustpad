@@ -12,6 +12,12 @@ RustPad is a collaborative Markdown editor with standalone notes and workspaces.
 | :---: | :---: |
 | [![Editor in the light theme](docs/screenshots/editor-light.png)](docs/screenshots/editor-light.png) | [<img src="docs/screenshots/mobile.png" alt="Note preview on a phone" width="260">](docs/screenshots/mobile.png) |
 
+## Release 0.2.112 - installation and upgrade guide
+
+- **Documentation:** new sections about the [first start with Docker](#first-start-with-docker), [settings to check in production](#settings-to-check-in-production), [backup](#backup) and [upgrading](#upgrading). The commands for PostgreSQL and MySQL, the HAProxy example and the test LDAP data are corrected.
+- **`.env.example`:** `FRONTEND_DEBUG`, which had no effect, is replaced by `FRONTEND_LOG_LEVEL`. Existing `.env` files need no changes.
+- **Alerts in notes** no longer have a thicker left edge.
+
 ## Release 0.2.111 - directory accounts
 
 - **Linking by e-mail (`LDAP_LINK_EXISTING_BY_EMAIL`):** a linked account counts as confirmed, and the cleanup of unconfirmed accounts never removes directory accounts.
@@ -156,6 +162,125 @@ Run the frontend session regression tests from the project root with Node.js 22+
 ```bash
 node --experimental-vm-modules scripts/test_auth_session.mjs
 ```
+
+## First start with Docker
+
+```bash
+cp .env.example .env
+mkdir -p data
+sudo chown 10001 data data/db
+docker compose up -d --build
+```
+
+RustPad runs in the container as the user with UID 10001 and must be able to write to `./data`. Without the `chown` it stops with `Permission denied` or `unable to open database file` and keeps restarting. Use these commands only for a new installation. Do not change the owner of an existing `data` directory recursively: PostgreSQL, MySQL and Garage keep their files there under their own users.
+
+The application is then available on port 8200 (`RUSTPAD_PORT` in `.env`). Check it with:
+
+```bash
+curl http://127.0.0.1:8200/health
+docker compose logs app
+```
+
+Docker Compose requires the `.env` file. For another database see [Database selection](#database-selection).
+
+### Settings to check in production
+
+| Variable | Recommendation |
+| --- | --- |
+| `RUSTPAD_PORT` | `127.0.0.1:8200` when the reverse proxy runs on the same host. A bare port is open on all addresses of the host, so the proxy can be bypassed |
+| `PUBLIC_URL` | Your own address; it is used in e-mail links |
+| `POSTGRES_PASSWORD`, `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD` | Your own values, also in `DATABASE_URL`, set before the first start of the database. Changing them in `.env` later does not change the password in an existing database |
+| `REGISTRATION_ENABLED` | `false` by default, so nobody can create a local account. With `true` also set `ACCOUNT_CONFIRMATION_REQUIRED=true` and configure SMTP |
+| `SHARE_CONFIRMATION_REQUIRED` | `true` needs SMTP; without it sharing with a person is refused |
+| `SMTP_SECURITY` | See [Registration and SMTP](#registration-and-smtp), especially for port 25 |
+
+Cookies are always marked `Secure`, so the site has to be opened over HTTPS, except on `localhost`.
+
+### Values in `.env.example`
+
+Some values in `.env.example` differ from the built-in defaults, which apply when a variable is missing:
+
+| Variable | `.env.example` | Built-in |
+| --- | --- | --- |
+| `APP_HOST` | `0.0.0.0` | `127.0.0.1` (`0.0.0.0` in the Docker image) |
+| `RUSTPAD_PORT` (Docker Compose) | `8200` | `3000` |
+| `RUSTPAD_FILES_PORT` (Docker Compose) | `8201` | `3001` |
+| `HTTP_COMPRESSION` | `true` | `false` |
+| `ANONYMOUS_ACCESS_TOKEN_TTL_DAYS` | `3` | `7` |
+| `SHARE_CONFIRMATION_REQUIRED` | `true` | `false` |
+| `FILE_CACHE_MAX_AGE_SECONDS` | `300` | `600` |
+
+### Sessions and sharing
+
+| Variable | Built-in | Meaning |
+| --- | --- | --- |
+| `USER_SESSION_TTL_DAYS` | `3` | A login expires after this many days without activity |
+| `USER_SESSION_MAX_DAYS` | `30` | Sessions are not extended beyond this age |
+| `ANONYMOUS_ACCESS_TOKEN_TTL_DAYS` | `7` | How long access to a password-protected note or workspace is remembered |
+| `UNCONFIRMED_ACCOUNT_TTL_DAYS` | `3` | Unconfirmed accounts are removed after this time |
+| `SHARE_CONFIRMATION_REQUIRED` | `false` | A person gets access only after accepting an invitation sent by e-mail. Requires SMTP |
+
+## Backup
+
+Stop the application first, so that the database and the attachments match.
+
+```bash
+docker compose stop app
+```
+
+With PostgreSQL or MySQL export the database. Skip this step for SQLite, whose file is in `data/db`.
+
+```bash
+# PostgreSQL
+docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > rustpad.sql
+
+# MySQL
+docker compose exec -T mysql sh -c 'mysqldump --single-transaction --no-tablespaces -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' > rustpad.sql
+```
+
+With Garage also run `docker compose stop garage`, and `docker compose start garage` before starting the application again. Save the settings and files, then start the application:
+
+```bash
+sudo tar czf rustpad-data.tar.gz --exclude=data/db/pgsql --exclude=data/db/mysql .env data
+docker compose start app
+```
+
+Check that the SQL file is not empty. Both files contain private data and `.env` contains passwords, so store them safely.
+
+To restore, stop the application (and Garage), move the current `data` directory aside and unpack the archive in the project directory. This restores the attachments and the SQLite database:
+
+```bash
+sudo tar xzf rustpad-data.tar.gz
+```
+
+With PostgreSQL or MySQL the archive does not contain the database. Start only the database container, `docker compose up -d postgres` or `docker compose up -d mysql`, which creates an empty database, and load the SQL file:
+
+```bash
+# PostgreSQL
+docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" "$POSTGRES_DB"' < rustpad.sql
+
+# MySQL
+docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' < rustpad.sql
+```
+
+## Upgrading
+
+1. Make a [backup](#backup).
+2. Read the release notes above. When upgrading from a version older than 0.2.109:
+   - with `SMTP_PORT=25` and no `SMTP_SECURITY`, see [Registration and SMTP](#registration-and-smtp);
+   - with Garage, add `GARAGE_RPC_SECRET` first, see [Garage](#garage);
+   - with LDAP/AD, guests can no longer create or change content without a share link that allows editing.
+3. Get the new version and start it. Use the same `--profile` and `-f` options as before.
+
+```bash
+git pull
+docker compose up -d --build
+docker compose logs app
+```
+
+New settings have default values, so an older `.env` keeps working. Database migrations run at startup.
+
+An older version does not start with a database that a newer one has already migrated (`VersionMissing`). To go back, restore the backup made before the upgrade.
 
 ## Development setup
 
@@ -350,17 +475,17 @@ RustPad selects the database engine through `DATABASE_URL`:
 
 SQLite remains the default for development and small installations. WAL mode allows reads during writes, but SQLite still performs only one write at a time. `busy_timeout=5000` waits briefly instead of immediately returning a `database is locked` error. PostgreSQL or MySQL is recommended for many concurrent editors or multiple application instances.
 
-Optional databases in Docker Compose:
+Optional databases in Docker Compose: set `DATABASE_URL` in `.env`, where both addresses are prepared as comments. A value given only in the shell does not reach the container. Then start the matching profile:
 
 ```bash
 # PostgreSQL
-docker compose --profile postgres up -d pgsql
-DATABASE_URL=postgres://rustpad:rustpad@postgres:5432/rustpad docker compose up -d rustpad
+docker compose --profile pgsql up -d --build
 
 # MySQL
-docker compose --profile mysql up -d mysql
-DATABASE_URL=mysql://rustpad:rustpad@mysql:3306/rustpad docker compose up -d rustpad
+docker compose --profile mysql up -d --build
 ```
+
+During the first start the application may restart a few times until the database is ready. Changing `DATABASE_URL` does not move existing data to the other database.
 
 Migrations are stored in `migrations/sqlite`, `migrations/postgres`, and `migrations/mysql`. Runtime SQL statements are centralized in `src/queries.rs`, while `src/database.rs` selects the driver and configures the connection.
 
@@ -402,6 +527,21 @@ Set `ACCOUNT_CONFIRMATION_REQUIRED=true` to require users to click a confirmatio
 
 **Upgrading to 0.2.109:** an installation with `SMTP_PORT` other than 465 or 587 and no `SMTP_SECURITY` used to send mail unencrypted. It now requires STARTTLS. If the mail server does not support it, set `SMTP_SECURITY=none`. Installations that set `SMTP_SECURITY` are not affected.
 
+For a local mail server on port 25 without encryption set:
+
+```env
+SMTP_PORT=25
+SMTP_SECURITY=none
+```
+
+`SMTP_USERNAME` and `SMTP_PASSWORD` also work with `none`; leave them empty when the server does not offer authentication. With `starttls` and `tls` the server certificate must be trusted and match `SMTP_HOST`; a self-signed certificate is rejected.
+
+A wrong mail setting does not stop RustPad at startup, and the password reset form does not report a delivery error. Look for `SMTP delivery failed` in the log:
+
+```bash
+docker compose logs app | grep -i smtp
+```
+
 ## Running behind a reverse proxy
 
 Limits on logins, passwords and new notes are counted per client address. RustPad takes the address from the connection. When the connection comes from a trusted proxy, it uses the address reported by that proxy instead.
@@ -411,11 +551,44 @@ Limits on logins, passwords and new notes are counted per client address. RustPa
 | `TRUSTED_PROXIES` | `private` | Who may report client addresses: `private` (loopback and private networks), `none`, or a comma-separated list of addresses and networks, e.g. `172.18.0.0/16,10.0.0.5` |
 | `CLIENT_IP_HEADER` | `auto` | `auto` (`X-Forwarded-For`, then `X-Real-IP`), `x-forwarded-for`, `x-real-ip`, or `cf-connecting-ip` |
 
-- The proxy must set `X-Forwarded-For`, otherwise all visitors share one address and their limits. RustPad logs a warning in that case and applies higher limits to the shared address. In nginx use `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`, in HAProxy `option forwardfor`. Caddy and Traefik set it themselves.
+- The proxy must set `X-Forwarded-For`, otherwise all visitors share one address and their limits. RustPad logs a warning in that case and applies higher limits to the shared address. In nginx use `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`, in HAProxy `option forwardfor`, see [HAProxy](#haproxy). Caddy and Traefik set it themselves.
 - A proxy with a public address must be listed in `TRUSTED_PROXIES`.
 - With the default, a device in the same private network that reaches RustPad directly can report any address. To prevent it, list only your proxy.
 - Use `cf-connecting-ip` only when all traffic comes through Cloudflare. List Cloudflare's networks, or your local tunnel or proxy, in `TRUSTED_PROXIES`.
 - `X-Forwarded-Proto: https` from a trusted proxy switches HSTS on for 180 days, without subdomains.
+
+### HAProxy
+
+With HAProxy on the same host, publish RustPad only locally and let HAProxy connect to `127.0.0.1:8200`:
+
+```env
+RUSTPAD_PORT=127.0.0.1:8200
+```
+
+Without Docker set `APP_HOST=127.0.0.1` instead.
+
+```haproxy
+backend rustpad_app
+    mode http
+    http-request del-header X-Forwarded-For
+    http-request del-header X-Real-IP
+    option forwardfor
+    http-request set-header X-Forwarded-Proto https
+    timeout tunnel 1h
+    server rustpad-app 127.0.0.1:8200 check
+```
+
+- The `del-header` lines remove addresses sent by the client. Without them a device in a private network can get around the limits. Leave them out when another proxy, such as Cloudflare, stands in front of HAProxy.
+- `timeout tunnel` keeps live editing connections open.
+- The default `TRUSTED_PROXIES=private` is enough. In Docker, RustPad sees HAProxy under the gateway address of the container network, so `TRUSTED_PROXIES=127.0.0.1` does not work there.
+
+A complete example with a separate file domain is in `docker/example_hahproxy_files.conf`. Check the configuration with `haproxy -c -f /etc/haproxy/haproxy.cfg` before reloading.
+
+To see whether client addresses arrive, open the site and search the log. No result is correct; a health check from HAProxy can cause the `carry no client address` message.
+
+```bash
+docker compose logs app | grep security::proxy
+```
 
 ## Limits
 
@@ -437,6 +610,14 @@ RustPad supports two interchangeable attachment backends selected in `.env`:
 
 - `STORAGE_DRIVER=local` stores files under `FILES_DIR` and is the default.
 - `STORAGE_DRIVER=s3` uses an S3-compatible service such as AWS S3, Garage, Ceph RGW, OpenStack, or MinIO.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `S3_ENDPOINT` | AWS | Address of the service, for example `http://garage:3900` |
+| `S3_REGION` | `us-east-1` | Region; `garage` for the Docker Garage service |
+| `S3_BUCKET` | required | Bucket for the attachments |
+| `S3_ACCESS_KEY`, `S3_SECRET_KEY` | required | Credentials |
+| `S3_FORCE_PATH_STYLE` | `false` | `true` for Garage and most self-hosted services |
 
 Stored attachment paths remain `/f/{token}/{filename}` for both backends. RustPad validates access and streams objects through the API, so the bucket does not need to be public and existing database records do not require migration.
 
@@ -515,6 +696,8 @@ LDAP_BASE_DN=ou=people,dc=example,dc=org
 LDAP_ORGANIZATION=example
 ```
 
+`ldap://` with `LDAP_STARTTLS=false` works without TLS and needs no other settings; `LDAP_TLS_VERIFY` has no effect then. The passwords of users and of the service account travel in plain text, so use it only when the directory runs on the same host or in a trusted network. Otherwise choose `LDAP_STARTTLS=true` or `ldaps://`.
+
 In `ldap` mode the defaults are:
 
 ```env
@@ -566,7 +749,7 @@ Passwords of directory accounts are managed only by the directory, also after sw
 UPDATE users SET auth_provider = 'local', external_id = NULL WHERE email_key = 'user@example.com';
 ```
 
-### Test LDAP on 10.0.0.1 (example)
+### Test LDAP
 
 ```bash
 cd docker/ldap
@@ -578,9 +761,13 @@ Test users:
 - `admin` / `test1234`
 - `user` / `test1234`
 
-phpLDAPadmin: `http://10.0.0.1:8088`
+LDAP: `ldap://<host>:12389`, base DN `ou=people,dc=organization,dc=local`
 
-Administrator: `cn=admin,dc=example,dc=org` / `admin`
+phpLDAPadmin: `http://<host>:12390`
+
+Administrator: `cn=admin,dc=organization,dc=local` / `admin`
+
+These passwords are public and both ports are open on all addresses of the host. Use this directory only for tests.
 
 ## CLI and YAML configuration
 

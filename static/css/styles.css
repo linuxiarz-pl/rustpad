@@ -6132,7 +6132,6 @@ dialog::backdrop {
   margin: 1em 0;
   padding: .8em 1em;
   border: 1px solid;
-  border-left-width: 4px;
   border-radius: 8px;
 }
 
