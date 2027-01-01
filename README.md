@@ -12,6 +12,12 @@ RustPad is a collaborative Markdown editor with standalone notes and workspaces.
 | :---: | :---: |
 | [![Editor in the light theme](docs/screenshots/editor-light.png)](docs/screenshots/editor-light.png) | [<img src="docs/screenshots/mobile.png" alt="Note preview on a phone" width="260">](docs/screenshots/mobile.png) |
 
+## Release 0.2.111 - directory accounts
+
+- **Linking by e-mail (`LDAP_LINK_EXISTING_BY_EMAIL`):** a linked account counts as confirmed, and the cleanup of unconfirmed accounts never removes directory accounts.
+- **Earlier access ends when an account is linked:** its local password, sessions and e-mailed links stop working. If the account was never confirmed, its notes stay but become private, and their sharing and passwords are removed.
+- **Passwords:** with `AUTHORIZATION_TYPE=ldap` or `ad` the server refuses password resets and changes of the e-mail address or password. Directory accounts cannot reset a password in `local` mode either.
+
 ## Release 0.2.110 - attachment space and registration limits
 
 - **Space for attachments:** every account has 1 GB for the files in its own notes and workspaces. Notes created without an account share another 1 GB. Existing files are counted from the start; an account above the limit keeps all its files and can edit its notes, but cannot add new files. The profile shows how much space is used. See [Attachment space](#attachment-space).
@@ -552,7 +558,13 @@ LDAP_CONNECT_TIMEOUT_SECONDS=5
 LDAP_OPERATION_TIMEOUT_SECONDS=10
 ```
 
-For Active Directory, the default external identifier is `objectGUID`. Set `LDAP_LINK_EXISTING_BY_EMAIL=true` only during an intentional migration of existing local or legacy LDAP accounts; otherwise an e-mail collision is rejected.
+For Active Directory, the default external identifier is `objectGUID`. Set `LDAP_LINK_EXISTING_BY_EMAIL=true` only during an intentional migration of existing local or legacy LDAP accounts; otherwise an e-mail collision is rejected. Linking ends the earlier sessions of the account and its local password. An account that was never confirmed keeps its notes, but they become private and lose their sharing and passwords.
+
+Passwords of directory accounts are managed only by the directory, also after switching back to `AUTHORIZATION_TYPE=local`. To turn such an account into a local one, so that its owner can set a password with "Forgot password?", change it in the database:
+
+```sql
+UPDATE users SET auth_provider = 'local', external_id = NULL WHERE email_key = 'user@example.com';
+```
 
 ### Test LDAP on 10.0.0.1 (example)
 

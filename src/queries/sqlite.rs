@@ -92,7 +92,7 @@ pub fn get(query: Query) -> &'static str {
             r#"INSERT INTO account_action_tokens (token,user_id,action,payload,expires_at,created_at) VALUES (?, ?, ?, ?, ?, ?)"#
         }
         Query::AUTH_DELETE_EXPIRED_UNCONFIRMED_USERS => {
-            r#"DELETE FROM users WHERE confirmed_at IS NULL AND created_at < ?"#
+            r#"DELETE FROM users WHERE confirmed_at IS NULL AND auth_provider = 'local' AND created_at < ?"#
         }
         Query::AUTH_INSERT_USER => {
             r#"INSERT INTO users (nickname, nickname_key, email, email_key, password_hash, confirmed_at) VALUES (?, ?, ?, ?, ?, ?)"#
@@ -101,7 +101,7 @@ pub fn get(query: Query) -> &'static str {
             r#"INSERT INTO users (nickname, nickname_key, email, email_key, password_hash, confirmed_at, auth_provider, external_id, external_dn, directory_display_name, directory_username) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#
         }
         Query::AUTH_UPDATE_DIRECTORY_USER => {
-            r#"UPDATE users SET nickname = ?, nickname_key = ?, email = ?, email_key = ?, auth_provider = ?, external_id = ?, external_dn = ?, directory_display_name = ?, directory_username = ?, updated_at = ? WHERE id = ?"#
+            r#"UPDATE users SET nickname = ?, nickname_key = ?, email = ?, email_key = ?, auth_provider = ?, external_id = ?, external_dn = ?, directory_display_name = ?, directory_username = ?, password_hash = ?, confirmed_at = COALESCE(confirmed_at, ?), updated_at = ? WHERE id = ?"#
         }
         Query::AUTH_DIRECTORY_PROFILE_BY_USER => {
             r#"SELECT auth_provider, directory_display_name FROM users WHERE id = ?"#

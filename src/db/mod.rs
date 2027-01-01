@@ -33,7 +33,7 @@ pub use public_pages::*;
 pub use storage_usage::*;
 
 /// Rewrites `?` placeholders into `$1..$n` for PostgreSQL.
-fn sql(kind: DatabaseKind, query: &str) -> String {
+pub(crate) fn sql(kind: DatabaseKind, query: &str) -> String {
     if kind != DatabaseKind::Postgres {
         return query.to_owned();
     }

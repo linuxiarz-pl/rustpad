@@ -676,7 +676,7 @@ pub async fn resend_confirmation(
     headers: HeaderMap,
     Json(req): Json<ResendConfirmationRequest>,
 ) -> Result<Json<serde_json::Value>, AuthError> {
-    if !state.account_confirmation_required {
+    if !state.account_confirmation_required || state.ldap.is_some() {
         return Err(AuthError::bad_request(
             "Account confirmation is not enabled.",
         ));
@@ -828,6 +828,32 @@ pub async fn confirm_account(
     Ok(Json(
         serde_json::json!({"ok": true, "message": "Account confirmed. You can now log in."}),
     ))
+}
+
+/// Whether the directory manages the e-mail address and password of an account.
+async fn is_directory_account(state: &SharedState, user_id: i64) -> Result<bool, AuthError> {
+    let row = sqlx::query(queries::get(
+        state.db.kind(),
+        queries::AUTH_DIRECTORY_PROFILE_BY_USER,
+    ))
+    .bind(user_id)
+    .fetch_optional(state.db.pool())
+    .await
+    .map_err(AuthError::database)?;
+    let provider = row
+        .map(|row| crate::row_decode::text(&row, 0))
+        .transpose()
+        .map_err(AuthError::database)?;
+    Ok(provider.is_some_and(|provider| provider != "local"))
+}
+
+fn require_local_passwords(state: &SharedState) -> Result<(), AuthError> {
+    if state.ldap.is_some() {
+        return Err(AuthError::forbidden(
+            "E-mail and password are managed by LDAP/AD.",
+        ));
+    }
+    Ok(())
 }
 
 async fn directory_profile_metadata(
@@ -1003,7 +1029,8 @@ pub async fn update_profile(
     let user = require_user(&state, &headers).await?;
     let (directory_managed, _, _, _) = directory_profile_metadata(&state, &user).await?;
 
-    if directory_managed {
+    // With a directory login, accounts not linked yet keep their details as well.
+    if directory_managed || state.ldap.is_some() {
         if req
             .new_email
             .as_deref()
@@ -1241,6 +1268,7 @@ pub async fn confirm_account_action(
     State(state): State<SharedState>,
     Json(req): Json<AccountActionConfirmRequest>,
 ) -> Result<Json<serde_json::Value>, AuthError> {
+    require_local_passwords(&state)?;
     let now = Utc::now();
     let hash = hash_token(req.token.trim());
     let row = sqlx::query(queries::get(
@@ -1263,6 +1291,11 @@ pub async fn confirm_account_action(
         .map_err(|_| AuthError::bad_request("The confirmation link is invalid or has expired."))?
         .with_timezone(&Utc);
     if used_at.is_some() || expires <= now {
+        return Err(AuthError::bad_request(
+            "The confirmation link is invalid or has expired.",
+        ));
+    }
+    if is_directory_account(&state, user_id).await? {
         return Err(AuthError::bad_request(
             "The confirmation link is invalid or has expired.",
         ));
@@ -2665,6 +2698,7 @@ pub async fn request_reset(
     headers: HeaderMap,
     Json(req): Json<ResetRequest>,
 ) -> Result<Json<serde_json::Value>, AuthError> {
+    require_local_passwords(&state)?;
     let email = validate_email(&req.email)?;
     let client_key = crate::security::client_key(&headers);
     let window = std::time::Duration::from_secs(60 * 60);
@@ -2715,6 +2749,13 @@ async fn create_and_send_reset(
     email: &str,
 ) -> Result<(), AuthError> {
     if let Some(user) = find_user_by_email(state, email).await? {
+        if is_directory_account(state, user.id).await? {
+            info!(
+                user_id = user.id,
+                "password reset ignored: the account is managed by the directory"
+            );
+            return Ok(());
+        }
         limit_mail_recipient(state, &user.email).await?;
         let token = random_token();
         let expires = (Utc::now() + Duration::minutes(30)).to_rfc3339();
@@ -2751,6 +2792,7 @@ pub async fn confirm_reset(
     headers: HeaderMap,
     Json(req): Json<ResetConfirmRequest>,
 ) -> Result<Json<serde_json::Value>, AuthError> {
+    require_local_passwords(&state)?;
     validate_password(&req.password)?;
     let token_fingerprint = hash_token(req.token.trim());
     let client_key = crate::security::client_key(&headers);
@@ -2807,6 +2849,11 @@ pub async fn confirm_reset(
             expired = expires_at <= now_time,
             "password reset token rejected"
         );
+        return Err(AuthError::bad_request(
+            "The reset link is invalid or has expired.",
+        ));
+    }
+    if is_directory_account(&state, user_id).await? {
         return Err(AuthError::bad_request(
             "The reset link is invalid or has expired.",
         ));

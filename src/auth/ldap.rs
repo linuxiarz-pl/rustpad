@@ -8,6 +8,7 @@
  */
 
 use chrono::Utc;
+use sqlx::{Any, Transaction};
 use tracing::{debug, info, warn};
 
 use crate::{queries, state::SharedState};
@@ -275,7 +276,7 @@ async fn provision_ldap_user(
     if let Some(user) =
         find_user_by_external_id(state, &identity.provider, &identity.external_id).await?
     {
-        return sync_directory_user(state, user, &identity, &email).await;
+        return sync_directory_user(state, user, &identity, &email, false).await;
     }
 
     if let Some(existing) = find_user_by_email(state, &email).await? {
@@ -289,7 +290,7 @@ async fn provision_ldap_user(
                 "This e-mail address already belongs to another account. Ask an administrator to link it or enable LDAP_LINK_EXISTING_BY_EMAIL.",
             ));
         }
-        return sync_directory_user(state, existing, &identity, &email).await;
+        return sync_directory_user(state, existing, &identity, &email, true).await;
     }
 
     let nickname = available_directory_nickname(state, &identity.nickname, None).await?;
@@ -319,15 +320,24 @@ async fn provision_ldap_user(
         .ok_or_else(|| AuthError::internal("Failed to provision the organization account."))
 }
 
+/// Updates an account from the directory. The first login that links an existing
+/// account also ends everything that gave access to it before, as somebody else
+/// may have registered it with this e-mail address.
 async fn sync_directory_user(
     state: &SharedState,
     user: User,
     identity: &LdapIdentity,
     email: &str,
+    newly_linked: bool,
 ) -> Result<User, AuthError> {
     // Nickname is user-managed after provisioning. Directory synchronization must not
     // overwrite a custom value on every LDAP/AD login.
     let nickname = user.nickname.clone();
+    let unconfirmed = user.confirmed_at.is_none();
+    // The directory checks passwords; a local one must not open the account.
+    let password_hash = hash_password(state, &random_token()).await?;
+    let now = Utc::now().to_rfc3339();
+    let mut tx = state.db.pool().begin().await.map_err(AuthError::database)?;
     sqlx::query(queries::get(
         state.db.kind(),
         queries::AUTH_UPDATE_DIRECTORY_USER,
@@ -341,14 +351,101 @@ async fn sync_directory_user(
     .bind(&identity.external_dn)
     .bind(&identity.display_name)
     .bind(&identity.username)
-    .bind(Utc::now().to_rfc3339())
+    .bind(password_hash)
+    .bind(&now)
+    .bind(&now)
     .bind(user.id)
-    .execute(state.db.pool())
+    .execute(&mut *tx)
     .await
     .map_err(AuthError::database)?;
+    if newly_linked || unconfirmed {
+        // Older versions linked accounts without this, which left them unconfirmed.
+        end_earlier_access(state, &mut tx, user.id).await?;
+    }
+    if newly_linked && unconfirmed {
+        close_owned_resources(state, &mut tx, user.id).await?;
+    }
+    tx.commit().await.map_err(AuthError::database)?;
+    if newly_linked {
+        info!(
+            user_id = user.id,
+            unconfirmed, "existing account linked to the directory"
+        );
+    }
     find_user_by_external_id(state, &identity.provider, &identity.external_id)
         .await?
         .ok_or_else(|| AuthError::internal("Failed to synchronize the organization account."))
+}
+
+async fn end_earlier_access(
+    state: &SharedState,
+    tx: &mut Transaction<'_, Any>,
+    user_id: i64,
+) -> Result<(), AuthError> {
+    for statement in [
+        "DELETE FROM user_sessions WHERE user_id = ?",
+        "DELETE FROM password_reset_tokens WHERE user_id = ?",
+        "DELETE FROM account_action_tokens WHERE user_id = ?",
+        "DELETE FROM account_confirmation_tokens WHERE user_id = ?",
+    ] {
+        sqlx::query(&crate::db::sql(state.db.kind(), statement))
+            .bind(user_id)
+            .execute(&mut **tx)
+            .await
+            .map_err(AuthError::database)?;
+    }
+    Ok(())
+}
+
+/// Nobody proved that an unconfirmed account belonged to this person, so its notes
+/// stay but only the account itself can open them.
+async fn close_owned_resources(
+    state: &SharedState,
+    tx: &mut Transaction<'_, Any>,
+    user_id: i64,
+) -> Result<(), AuthError> {
+    let kind = state.db.kind();
+    for (resource, slugs, close) in [
+        (
+            "workspace",
+            "SELECT w.slug FROM workspaces w JOIN user_workspaces uw ON uw.workspace_id = w.id WHERE uw.user_id = ?",
+            "UPDATE workspaces SET is_private = TRUE, password_hash = NULL WHERE slug = ?",
+        ),
+        (
+            "pad",
+            "SELECT p.slug FROM pads p JOIN user_pads up ON up.pad_id = p.id WHERE up.user_id = ?",
+            "UPDATE pads SET is_private = TRUE, password_hash = NULL WHERE slug = ?",
+        ),
+    ] {
+        let rows = sqlx::query(&crate::db::sql(kind, slugs))
+            .bind(user_id)
+            .fetch_all(&mut **tx)
+            .await
+            .map_err(AuthError::database)?;
+        for row in rows {
+            let slug = crate::row_decode::text(&row, 0).map_err(AuthError::database)?;
+            sqlx::query(&crate::db::sql(kind, close))
+                .bind(&slug)
+                .execute(&mut **tx)
+                .await
+                .map_err(AuthError::database)?;
+            for query in [
+                queries::SHARE_SESSIONS_DELETE_BY_RESOURCE,
+                queries::SHARE_LINKS_DELETE_BY_RESOURCE,
+                queries::SHARE_INVITATIONS_DELETE_BY_RESOURCE,
+                queries::RESOURCE_PERMISSIONS_DELETE_BY_RESOURCE,
+                queries::RESOURCE_ACCESS_TOKENS_DELETE_BY_RESOURCE,
+            ] {
+                sqlx::query(queries::get(kind, query))
+                    .bind(resource)
+                    .bind(&slug)
+                    .execute(&mut **tx)
+                    .await
+                    .map_err(AuthError::database)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 async fn available_directory_nickname(
@@ -385,3 +482,7 @@ fn truncate_nickname(value: &str) -> String {
 fn truncate_to_chars(value: &str, max: usize) -> String {
     value.chars().take(max).collect()
 }
+
+#[cfg(test)]
+#[path = "../tests/auth_ldap.rs"]
+mod tests;

@@ -92,7 +92,7 @@ pub fn get(query: Query) -> &'static str {
             r#"INSERT INTO account_action_tokens (token,user_id,action,payload,expires_at,created_at) VALUES ($1, $2, $3, $4, $5, $6)"#
         }
         Query::AUTH_DELETE_EXPIRED_UNCONFIRMED_USERS => {
-            r#"DELETE FROM users WHERE confirmed_at IS NULL AND created_at < $1"#
+            r#"DELETE FROM users WHERE confirmed_at IS NULL AND auth_provider = 'local' AND created_at < $1"#
         }
         Query::AUTH_INSERT_USER => {
             r#"INSERT INTO users (nickname, nickname_key, email, email_key, password_hash, confirmed_at) VALUES ($1, $2, $3, $4, $5, $6)"#
@@ -101,7 +101,7 @@ pub fn get(query: Query) -> &'static str {
             r#"INSERT INTO users (nickname, nickname_key, email, email_key, password_hash, confirmed_at, auth_provider, external_id, external_dn, directory_display_name, directory_username) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)"#
         }
         Query::AUTH_UPDATE_DIRECTORY_USER => {
-            r#"UPDATE users SET nickname = $1, nickname_key = $2, email = $3, email_key = $4, auth_provider = $5, external_id = $6, external_dn = $7, directory_display_name = $8, directory_username = $9, updated_at = $10 WHERE id = $11"#
+            r#"UPDATE users SET nickname = $1, nickname_key = $2, email = $3, email_key = $4, auth_provider = $5, external_id = $6, external_dn = $7, directory_display_name = $8, directory_username = $9, password_hash = $10, confirmed_at = COALESCE(confirmed_at, $11), updated_at = $12 WHERE id = $13"#
         }
         Query::AUTH_DIRECTORY_PROFILE_BY_USER => {
             r#"SELECT auth_provider, directory_display_name FROM users WHERE id = $1"#
