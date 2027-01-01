@@ -73,6 +73,7 @@ pub struct Config {
     pub unconfirmed_account_ttl_days: i64,
     pub authorization_type: AuthorizationType,
     pub ldap: Option<crate::auth::ldap::LdapConfig>,
+    pub security: crate::state::SecuritySettings,
 }
 
 impl Config {
@@ -200,6 +201,7 @@ impl Config {
             unconfirmed_account_ttl_days,
             authorization_type,
             ldap,
+            security: load_security_settings(&values)?,
         };
         config.validate()?;
         Ok(config)
@@ -234,6 +236,50 @@ impl Config {
             self.guest_upload_max_size_bytes,
         )
     }
+}
+
+fn load_security_settings(
+    values: &ConfigValues,
+) -> Result<crate::state::SecuritySettings, Box<dyn std::error::Error>> {
+    let defaults = crate::state::SecuritySettings::default();
+    Ok(crate::state::SecuritySettings {
+        proxies: crate::security::proxy::ProxySettings::parse(
+            &values
+                .optional("TRUSTED_PROXIES")
+                .unwrap_or_else(|| "private".into()),
+            &values
+                .optional("CLIENT_IP_HEADER")
+                .unwrap_or_else(|| "auto".into()),
+        )?,
+        create_limit_per_hour: values
+            .positive_u32("CREATE_LIMIT_PER_HOUR", defaults.create_limit_per_hour)?,
+        mail_limit_per_hour: values
+            .positive_u32("MAIL_LIMIT_PER_HOUR", defaults.mail_limit_per_hour)?,
+        websocket_max_connections: values.positive_u32(
+            "WEBSOCKET_MAX_CONNECTIONS",
+            defaults.websocket_max_connections,
+        )?,
+        websocket_max_connections_per_client: values.positive_u32(
+            "WEBSOCKET_MAX_CONNECTIONS_PER_CLIENT",
+            defaults.websocket_max_connections_per_client,
+        )?,
+        history_merge_seconds: values
+            .optional_duration("HISTORY_MERGE_SECONDS", defaults.history_merge_seconds)?,
+        history_retention_days: values
+            .optional_duration("HISTORY_RETENTION_DAYS", defaults.history_retention_days)?,
+        note_transfer_ttl_days: values
+            .positive_u32(
+                "NOTE_TRANSFER_TTL_DAYS",
+                defaults.note_transfer_ttl_days as u32,
+            )?
+            .into(),
+        user_session_max_days: values
+            .positive_u32(
+                "USER_SESSION_MAX_DAYS",
+                defaults.user_session_max_days as u32,
+            )?
+            .into(),
+    })
 }
 
 fn parse_files_port(raw: &str, application_port: u16) -> Result<u16, Box<dyn std::error::Error>> {

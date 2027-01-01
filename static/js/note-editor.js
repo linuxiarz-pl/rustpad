@@ -33,7 +33,7 @@ import { currentShareUrl, readEditorState, writeEditorState } from "@rustpad/url
 import { toast } from "@rustpad/toast";
 import { formatDateTime, formatNumber, formatTime, getLocale, t, tp, translateSource } from "@rustpad/i18n";
 import { getTheme } from "@rustpad/theme";
-import { isResourceAccessError } from "@rustpad/security";
+import { isResourceAccessError, replaceDocument } from "@rustpad/security";
 import { syncSelectControl } from "@rustpad/select";
 import { loadHighlight, loadMediaPlayer, loadMermaid } from "@rustpad/vendor-libs";
 import { updateInfrastructureResponsiveLayout, finalizeInfrastructureSvg, setInfrastructureNodeDensity, setInfrastructureLayoutDensity, updateInfrastructureZoomDirective } from "@rustpad/infrastructure";
@@ -2147,6 +2147,8 @@ export function startNoteEditor(adapter) {
           releaseBootForAccessDialog();
           return;
         }
+        // Further typing could not be saved any more; the text stays on screen to copy.
+        if (/moved or deleted/i.test(message)) setDocumentReadOnly(true, "Save failed");
         toast.danger(friendly, { title: "Editor connection error" });
       },
     });
@@ -2161,9 +2163,7 @@ export function startNoteEditor(adapter) {
         credentials: "same-origin",
       });
       const html = await response.text();
-      document.open();
-      document.write(html);
-      document.close();
+      replaceDocument(html);
     } catch {
       document.body.textContent = "404 Not Found";
     }

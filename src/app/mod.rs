@@ -11,7 +11,7 @@ mod pages;
 
 use axum::{
     Json, Router,
-    extract::{DefaultBodyLimit, Path, Request},
+    extract::{ConnectInfo, DefaultBodyLimit, Path, Request, State},
     http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
@@ -28,7 +28,7 @@ use tower_http::{
 use tracing::Span;
 
 use crate::{api, auth, state::SharedState, websocket};
-use std::convert::Infallible;
+use std::{convert::Infallible, net::SocketAddr};
 
 #[derive(Clone, Copy)]
 struct PathOnlyMakeSpan;
@@ -295,8 +295,16 @@ pub fn router(
 
     app.layer(DefaultBodyLimit::max(upload_body_limit_bytes))
         .layer(TraceLayer::new_for_http().make_span_with(PathOnlyMakeSpan))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            api::directory_access::require_directory_account,
+        ))
         .layer(middleware::from_fn(require_csrf_token))
         .layer(middleware::from_fn(apply_response_header_policy))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            identify_client,
+        ))
         .layer(
             CompressionLayer::new()
                 .br(http_compression)
@@ -312,6 +320,10 @@ pub fn files_router(state: SharedState) -> Router {
         .fallback(|| async { StatusCode::NOT_FOUND })
         .layer(TraceLayer::new_for_http().make_span_with(PathOnlyMakeSpan))
         .layer(middleware::from_fn(apply_response_header_policy))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            identify_client,
+        ))
         .with_state(state)
 }
 
@@ -339,6 +351,30 @@ async fn language_bundle(Path(code): Path<String>) -> Response {
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    response
+}
+
+async fn identify_client(
+    State(state): State<SharedState>,
+    mut request: Request,
+    next: Next,
+) -> Response {
+    let peer = request
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|ConnectInfo(address)| address.ip());
+    let connection = crate::security::resolve_client_address(
+        &state.settings.proxies,
+        peer,
+        request.headers_mut(),
+    );
+    let mut response = next.run(request).await;
+    if connection.https {
+        response.headers_mut().insert(
+            header::STRICT_TRANSPORT_SECURITY,
+            HeaderValue::from_static(crate::security::HSTS_VALUE),
+        );
+    }
     response
 }
 

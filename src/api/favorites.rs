@@ -375,7 +375,7 @@ mod tests {
         let token = format!("favorite-session-{suffix}");
         let expires_at = (Utc::now() + Duration::days(7)).to_rfc3339();
         sqlx::query("INSERT INTO user_sessions (token, user_id, expires_at) VALUES (?, ?, ?)")
-            .bind(&token)
+            .bind(crate::auth::session_token_key(&token))
             .bind(user_id)
             .bind(expires_at)
             .execute(state.db.pool())
@@ -468,8 +468,7 @@ mod tests {
             "shared-note",
             "Shared Note",
             false,
-            None,
-            None,
+            db::NoteCreator::default(),
         )
         .await
         .unwrap();
@@ -574,8 +573,7 @@ mod tests {
             "privacy-toggle-note",
             "Privacy Toggle Note",
             false,
-            None,
-            None,
+            db::NoteCreator::default(),
         )
         .await
         .unwrap();
@@ -654,8 +652,7 @@ mod tests {
             "share-revoke-note",
             "Share Revoke Note",
             false,
-            None,
-            None,
+            db::NoteCreator::default(),
         )
         .await
         .unwrap();

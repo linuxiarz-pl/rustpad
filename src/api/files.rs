@@ -61,7 +61,15 @@ pub async fn upload_pad_file(
         &headers,
     )
     .await?;
-    let level = if db::verify_pad_password(&pad, password.as_deref())
+    let level = if verify_resource_password(
+        &state,
+        &headers,
+        "pad",
+        &pad.slug,
+        pad.password_hash.as_deref(),
+        password.as_deref(),
+    )
+    .await?
         || (pad.is_private == 0 && pad.password_hash.is_none())
     {
         AccessLevel::Write
@@ -298,7 +306,15 @@ pub async fn upload_note_file(
     )
     .await?;
 
-    let level = if db::verify_workspace_password(&workspace, password.as_deref())
+    let level = if verify_resource_password(
+        &state,
+        &headers,
+        "workspace",
+        &workspace.slug,
+        workspace.password_hash.as_deref(),
+        password.as_deref(),
+    )
+    .await?
         || (workspace.is_private == 0 && workspace.password_hash.is_none())
     {
         AccessLevel::Write
@@ -390,7 +406,15 @@ pub async fn delete_note(
     )
     .await?;
 
-    let level = if db::verify_workspace_password(&workspace, payload.password.as_deref())
+    let level = if verify_resource_password(
+        &state,
+        &headers,
+        "workspace",
+        &workspace.slug,
+        workspace.password_hash.as_deref(),
+        payload.password.as_deref(),
+    )
+    .await?
         || (workspace.is_private == 0 && workspace.password_hash.is_none())
     {
         AccessLevel::Write
@@ -418,6 +442,7 @@ pub async fn delete_note(
     }
     if workspace.archive_deleted_notes != 0 {
         db::archive_note(&state.db, note.id).await?;
+        state.close_note_room(&workspace_slug, &note_slug).await;
         return Ok(Json(serde_json::json!({"ok": true, "archived": true})));
     }
 
@@ -429,6 +454,7 @@ pub async fn delete_note(
     db::delete_resource_editor_state(&state.db, "note", &format!("{workspace_slug}/{note_slug}"))
         .await?;
     db::delete_note(&state.db, note.id).await?;
+    state.close_note_room(&workspace_slug, &note_slug).await;
     Ok(Json(serde_json::json!({"ok": true, "archived": false})))
 }
 
@@ -526,7 +552,15 @@ pub async fn delete_note_file(
         &headers,
     )
     .await?;
-    let level = if db::verify_workspace_password(&workspace, payload.password.as_deref())
+    let level = if verify_resource_password(
+        &state,
+        &headers,
+        "workspace",
+        &workspace.slug,
+        workspace.password_hash.as_deref(),
+        payload.password.as_deref(),
+    )
+    .await?
         || (workspace.is_private == 0 && workspace.password_hash.is_none())
     {
         AccessLevel::Write

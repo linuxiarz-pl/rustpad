@@ -115,7 +115,7 @@ pub fn get(query: Query) -> &'static str {
         }
         Query::AUTH_NICKNAME_BY_ID => r#"SELECT nickname FROM users WHERE id = $1"#,
         Query::AUTH_ANONYMIZE_NOTE_CREATORS => {
-            r#"UPDATE notes SET created_by = $1 WHERE created_by = $2"#
+            r#"UPDATE notes SET created_by = $1 WHERE created_by_user_id = $2 OR (created_by_user_id IS NULL AND created_by_guest_id IS NULL AND created_by = $3)"#
         }
         Query::AUTH_SESSION_EXPIRES_AT => {
             r#"SELECT expires_at FROM user_sessions WHERE token = $1"#
@@ -153,6 +153,21 @@ pub fn get(query: Query) -> &'static str {
         }
         Query::AUTH_CONSUME_RESET_TOKEN => {
             r#"UPDATE password_reset_tokens SET used_at = $1 WHERE token = $2 AND used_at IS NULL AND expires_at > $3"#
+        }
+        Query::AUTH_DELETE_OTHER_SESSIONS_BY_USER => {
+            r#"DELETE FROM user_sessions WHERE user_id = $1 AND token <> $2"#
+        }
+        Query::AUTH_PLAIN_SESSION_TOKENS => {
+            r#"SELECT token FROM user_sessions WHERE token NOT LIKE 'sha256:%'"#
+        }
+        Query::AUTH_REPLACE_SESSION_TOKEN => {
+            r#"UPDATE user_sessions SET token = $1 WHERE token = $2"#
+        }
+        Query::AUTH_DELETE_EXPIRED_SESSIONS => {
+            r#"DELETE FROM user_sessions WHERE expires_at <= $1"#
+        }
+        Query::AUTH_SESSION_CREATED_AT => {
+            r#"SELECT created_at FROM user_sessions WHERE token = $1"#
         }
         Query::AUTH_DELETE_SESSIONS_BY_USER => r#"DELETE FROM user_sessions WHERE user_id = $1"#,
         Query::AUTH_USER_BY_SESSION => {
@@ -325,6 +340,9 @@ pub fn get(query: Query) -> &'static str {
         Query::SHARE_SESSION_INSERT => {
             r#"INSERT INTO resource_share_sessions (session_token_hash, share_token_hash, resource_kind, resource_slug, expires_at) VALUES ($1, $2, $3, $4, $5)"#
         }
+        Query::SHARE_SESSION_LINK => {
+            r#"SELECT share_token_hash FROM resource_share_sessions WHERE session_token_hash = $1 AND resource_kind = $2 AND resource_slug = $3"#
+        }
         Query::SHARE_SESSION_PERMISSION => {
             r#"SELECT l.permission, s.expires_at, l.expires_at FROM resource_share_sessions s JOIN resource_share_links l ON l.token_hash = s.share_token_hash AND l.resource_kind = s.resource_kind AND l.resource_slug = s.resource_slug WHERE s.session_token_hash = $1 AND s.resource_kind = $2 AND s.resource_slug = $3 AND l.revoked_at IS NULL"#
         }
@@ -346,16 +364,16 @@ pub fn get(query: Query) -> &'static str {
             r#"INSERT INTO workspaces (slug, title, password_hash, created_by_guest_id) VALUES ($1, $2, $3, $4)"#
         }
         Query::Q003 => {
-            r#"SELECT id, workspace_id, slug, title, content, created_at, updated_at, owner_map, CAST(CASE WHEN protected THEN 1 ELSE 0 END AS BIGINT) AS protected, created_by, created_by_guest_id FROM notes WHERE workspace_id = $1 AND deleted_at IS NULL ORDER BY updated_at DESC, id DESC"#
+            r#"SELECT id, workspace_id, slug, title, content, created_at, updated_at, owner_map, CAST(CASE WHEN protected THEN 1 ELSE 0 END AS BIGINT) AS protected, created_by, created_by_guest_id, created_by_user_id FROM notes WHERE workspace_id = $1 AND deleted_at IS NULL ORDER BY updated_at DESC, id DESC"#
         }
         Query::Q004 => {
-            r#"SELECT id, workspace_id, slug, title, content, created_at, updated_at, owner_map, CAST(CASE WHEN protected THEN 1 ELSE 0 END AS BIGINT) AS protected, created_by, created_by_guest_id FROM notes WHERE workspace_id = $1 AND slug = $2 AND deleted_at IS NULL"#
+            r#"SELECT id, workspace_id, slug, title, content, created_at, updated_at, owner_map, CAST(CASE WHEN protected THEN 1 ELSE 0 END AS BIGINT) AS protected, created_by, created_by_guest_id, created_by_user_id FROM notes WHERE workspace_id = $1 AND slug = $2 AND deleted_at IS NULL"#
         }
         Query::Q005 => {
-            r#"INSERT INTO notes (workspace_id, slug, title, protected, created_by, created_by_guest_id) VALUES ($1, $2, $3, $4, $5, $6)"#
+            r#"INSERT INTO notes (workspace_id, slug, title, protected, created_by, created_by_guest_id, created_by_user_id) VALUES ($1, $2, $3, $4, $5, $6, $7)"#
         }
         Query::Q006 => {
-            r#"UPDATE notes SET content = $1, owner_map = $2, updated_at = (CURRENT_TIMESTAMP::text) WHERE id = $3"#
+            r#"UPDATE notes SET content = $1, owner_map = $2, updated_at = (CURRENT_TIMESTAMP::text) WHERE id = $3 AND workspace_id = $4 AND deleted_at IS NULL"#
         }
         Query::Q007 => {
             r#"UPDATE workspaces SET updated_at = (CURRENT_TIMESTAMP::text) WHERE id = $1"#

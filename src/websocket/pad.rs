@@ -64,7 +64,12 @@ pub async fn upgrade_pad(
     let resource_token = crate::security::resource_token(&headers, "pad", &slug).map(str::to_owned);
     let client_key = crate::security::client_key(&headers);
     let client_context = RequestClientContext::from_headers(&headers, &client_key);
-    ws.on_upgrade(move |socket| {
+    let (ws, slot) = match limited_upgrade(ws, &state, &headers) {
+        Ok(upgrade) => upgrade,
+        Err(response) => return response,
+    };
+    ws.on_upgrade(move |socket| async move {
+        let _slot = slot;
         handle_pad_socket(
             socket,
             state,
@@ -75,6 +80,7 @@ pub async fn upgrade_pad(
             client_key,
             client_context,
         )
+        .await;
     })
 }
 
@@ -110,7 +116,7 @@ async fn handle_pad_socket(
         client_diagnostics,
         collaboration_client_id,
         known_revision_id,
-    ) = match socket.recv().await {
+    ) = match receive_first(&mut socket).await {
         Some(Ok(Message::Text(text))) => match serde_json::from_str::<ClientMessage>(&text) {
             Ok(ClientMessage::Authenticate {
                 password,
@@ -185,48 +191,27 @@ async fn handle_pad_socket(
     .await;
     let anonymous_token_ok =
         password_access_from_tokens(&state, "pad", &slug, &external_tokens).await;
-    let password_limit_key = format!("resource-password:{client_key}:pad:{slug}");
-    let password_attempted = password
-        .as_deref()
-        .map(str::trim)
-        .is_some_and(|value| !value.is_empty());
-    if pad.password_hash.is_some()
+    let mut password_ok = false;
+    if let Some(hash) = pad.password_hash.as_deref()
+        && let Some(password) = password.as_deref().filter(|value| !value.trim().is_empty())
         && permission.as_deref() != Some("rw")
         && !anonymous_token_ok
-        && password_attempted
     {
-        let window = std::time::Duration::from_secs(15 * 60);
-        if let Err(seconds) = state
-            .check_rate_limit(format!("resource-password-client:{client_key}"), 50, window)
+        password_ok = match state
+            .verify_resource_password(&client_key, "pad", &slug, hash, password)
             .await
         {
-            let _ = send_pad(
-                &mut socket,
-                &PadServerMessage::Error {
-                    message: format!("Too many password attempts. Try again in {seconds} seconds."),
-                },
-            )
-            .await;
-            return;
-        }
-        if let Err(seconds) = state
-            .check_rate_limit(password_limit_key.clone(), 10, window)
-            .await
-        {
-            let _ = send_pad(
-                &mut socket,
-                &PadServerMessage::Error {
-                    message: format!("Too many password attempts. Try again in {seconds} seconds."),
-                },
-            )
-            .await;
-            return;
-        }
+            Ok(password_ok) => password_ok,
+            Err(seconds) => {
+                let message =
+                    format!("Too many password attempts. Try again in {seconds} seconds.");
+                let _ = send_pad(&mut socket, &PadServerMessage::Error { message }).await;
+                return;
+            }
+        };
     }
-    let password_ok = db::verify_pad_password(&pad, password.as_deref());
-    if password_ok {
-        state.clear_rate_limit(&password_limit_key).await;
-    }
+    // The password counts only as long as it is still the current one.
+    let verified_password = pad.password_hash.as_deref().filter(|_| password_ok);
     if pad.is_private != 0 && permission.is_none() && !anonymous_token_ok {
         let _ = send_pad(
             &mut socket,
@@ -254,7 +239,7 @@ async fn handle_pad_socket(
         &slug,
         &external_tokens,
         session_token.as_deref(),
-        password_ok,
+        verified_password,
     )
     .await;
     info!(pad_id = pad.id, nickname = ?nickname, "pad websocket authenticated");
@@ -275,7 +260,8 @@ async fn handle_pad_socket(
     };
     let collaborative_document = state
         .collaborative_document(
-            &room_key,
+            // A new document may get the address of a moved or deleted one.
+            &format!("{room_key}#{}", pad.id),
             collaboration_snapshot.content,
             collaboration_snapshot.owner_map,
             collaboration_snapshot.revision_id,
@@ -387,7 +373,7 @@ async fn handle_pad_socket(
                             &slug,
                             &external_tokens,
                             session_token.as_deref(),
-                            password_ok,
+                            verified_password,
                         ).await;
                         if !read_allowed { let _=send_pad_split(&mut sender,&PadServerMessage::Error{message:"Access expired or revoked".into()}).await;break; }
                         if !current_write_allowed{let _=send_pad_split(&mut sender,&PadServerMessage::Error{message:"Read-only access".into()}).await;continue;}
@@ -497,6 +483,21 @@ async fn handle_pad_socket(
                                     owner_replacements,
                                 }));
                                 drop(document);
+                                if let Err(error) = db::merge_recent_revision(
+                                    &state.db,
+                                    db::RevisionTable::Pad,
+                                    pad.id,
+                                    revision_id,
+                                    &collaboration_client_id,
+                                    state.settings.history_merge_seconds,
+                                ).await {
+                                    warn!(%error, document_id = pad.id, "failed to merge document history");
+                                }
+                            }
+                            Err(sqlx::Error::RowNotFound)=>{
+                                drop(document);
+                                let _=send_pad_split(&mut sender,&PadServerMessage::Error{message:DOCUMENT_GONE.into()}).await;
+                                break;
                             }
                             Err(error)=>{
                                 drop(document);
@@ -525,7 +526,7 @@ async fn handle_pad_socket(
                     &slug,
                     &external_tokens,
                     session_token.as_deref(),
-                    password_ok,
+                    verified_password,
                 ).await;
                 if !read_allowed {
                     let _=send_pad_split(&mut sender,&PadServerMessage::Error{message:"Access expired or revoked".into()}).await;
@@ -547,7 +548,7 @@ async fn handle_pad_socket(
                         &slug,
                         &external_tokens,
                         session_token.as_deref(),
-                        false,
+                        None,
                     ).await;
                     if !read_allowed {
                         let _=send_pad_split(&mut sender,&PadServerMessage::PasswordRequired).await;
@@ -565,7 +566,7 @@ async fn handle_pad_socket(
                         &slug,
                         &external_tokens,
                         session_token.as_deref(),
-                        password_ok,
+                        verified_password,
                     ).await;
                     if !read_allowed {
                         let _=send_pad_split(&mut sender,&PadServerMessage::Error{message:"Access expired or revoked".into()}).await;
@@ -577,6 +578,10 @@ async fn handle_pad_socket(
                     Ok(RoomEvent::Document(u))=>if send_pad_split(&mut sender,&PadServerMessage::Document{base_revision_id:u.base_revision_id,revision_id:u.revision_id,updated_at:u.updated_at,author:u.author,client_id:u.client_id,update_id:u.update_id,operation:u.operation,owner_replacements:u.owner_replacements}).await.is_err(){break;},
                     Ok(RoomEvent::Presence(users))=>if send_pad_split(&mut sender,&PadServerMessage::Presence{users}).await.is_err(){break;},
                     Ok(RoomEvent::Chat{sender:chat_sender,text})=>if send_pad_split(&mut sender,&PadServerMessage::Chat{sender:chat_sender,text}).await.is_err(){break;},
+                    Ok(RoomEvent::Closed)=>{
+                        let _=send_pad_split(&mut sender,&PadServerMessage::Error{message:DOCUMENT_GONE.into()}).await;
+                        break;
+                    },
                     Ok(RoomEvent::PasswordRequired { .. })=>{},
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_))=>{
                         let document=collaborative_document.lock().await;

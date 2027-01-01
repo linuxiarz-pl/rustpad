@@ -26,6 +26,14 @@ pub(super) fn load_smtp(
         None => smtp_security_for_port(port),
     };
 
+    if security == SmtpSecurity::None {
+        tracing::warn!(
+            host = %host,
+            port,
+            "SMTP_SECURITY=none: e-mails, including password reset links, are sent without encryption"
+        );
+    }
+
     Ok(Some(SmtpConfig {
         host,
         port,
@@ -37,11 +45,11 @@ pub(super) fn load_smtp(
     }))
 }
 
+/// Unencrypted delivery has to be requested with SMTP_SECURITY=none.
 fn smtp_security_for_port(port: u16) -> SmtpSecurity {
     match port {
         465 => SmtpSecurity::Tls,
-        587 => SmtpSecurity::StartTls,
-        _ => SmtpSecurity::None,
+        _ => SmtpSecurity::StartTls,
     }
 }
 

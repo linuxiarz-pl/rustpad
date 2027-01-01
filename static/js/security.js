@@ -45,3 +45,12 @@ export function safePublicUrl(value, { allowMailto = true } = {}) {
   }
 }
 
+/** Shows a page fetched from this server in place of the current one. */
+export function replaceDocument(html) {
+  // The current page's policy stays in force, so its nonce is needed here too.
+  const nonce = document.querySelector("script[nonce]")?.nonce || "";
+  const page = html.replace(/(<script\b[^>]*\bnonce=")[^"]*"/g, (_, start) => `${start}${nonce}"`);
+  document.open();
+  document.write(page);
+  document.close();
+}

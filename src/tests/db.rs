@@ -9,55 +9,26 @@
 
 use super::*;
 
-fn workspace(password_hash: Option<String>) -> Workspace {
-    Workspace {
-        id: 1,
-        slug: "private-workspace".into(),
-        title: "Private workspace".into(),
-        password_hash,
-        created_at: String::new(),
-        updated_at: String::new(),
-        is_private: 1,
-        archive_deleted_notes: 0,
-        created_by_guest_id: None,
-    }
-}
-
-fn pad(password_hash: Option<String>) -> Pad {
-    Pad {
-        id: 1,
-        slug: "private-pad".into(),
-        title: "Private pad".into(),
-        content: String::new(),
-        password_hash,
-        created_at: String::new(),
-        updated_at: String::new(),
-        is_private: 1,
-        created_by_guest_id: None,
-    }
+#[test]
+fn password_is_checked_against_its_hash() {
+    let hash = hash_password("workspace-secret");
+    assert!(password_matches(&hash, "workspace-secret"));
+    assert!(!password_matches(&hash, "wrong"));
+    assert!(!password_matches("", ""));
+    assert!(!password_matches("not a hash", "not a hash"));
 }
 
 #[test]
-fn missing_password_does_not_grant_password_access() {
-    assert!(!verify_workspace_password(&workspace(None), None));
-    assert!(!verify_workspace_password(
-        &workspace(None),
-        Some("anything")
-    ));
-    assert!(!verify_pad_password(&pad(None), None));
-    assert!(!verify_pad_password(&pad(None), Some("anything")));
-}
-
-#[test]
-fn configured_password_is_verified() {
-    let workspace = workspace(Some(hash_password("workspace-secret")));
-    assert!(verify_workspace_password(
-        &workspace,
-        Some("workspace-secret")
-    ));
-    assert!(!verify_workspace_password(&workspace, Some("wrong")));
-
-    let pad = pad(Some(hash_password("pad-secret")));
-    assert!(verify_pad_password(&pad, Some("pad-secret")));
-    assert!(!verify_pad_password(&pad, Some("wrong")));
+fn cutoff_sorts_with_every_database_timestamp_layout() {
+    let cutoff = timestamp_cutoff(1);
+    let day = |days: i64, suffix: &str| {
+        (Utc::now() - chrono::Duration::days(days))
+            .format("%Y-%m-%d %H:%M:%S")
+            .to_string()
+            + suffix
+    };
+    for suffix in ["", ".123456+00"] {
+        assert!(day(2, suffix) < cutoff);
+        assert!(day(0, suffix) > cutoff);
+    }
 }

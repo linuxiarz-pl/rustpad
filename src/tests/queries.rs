@@ -45,6 +45,12 @@ fn every_backend_has_explicit_queries() {
         SHARE_SESSIONS_DELETE_EXPIRED,
         PAD_PUBLIC_PAGE_DISABLED,
         NOTE_PUBLIC_PAGE_DISABLED,
+        SHARE_SESSION_LINK,
+        AUTH_DELETE_OTHER_SESSIONS_BY_USER,
+        AUTH_PLAIN_SESSION_TOKENS,
+        AUTH_REPLACE_SESSION_TOKEN,
+        AUTH_DELETE_EXPIRED_SESSIONS,
+        AUTH_SESSION_CREATED_AT,
     ] {
         assert!(!get(DatabaseKind::Sqlite, query).is_empty());
         assert!(!get(DatabaseKind::Postgres, query).is_empty());

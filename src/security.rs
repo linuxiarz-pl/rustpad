@@ -7,11 +7,14 @@
  * See LICENSE file in repository root for details.
  */
 
+pub mod proxy;
+
 use axum::{
     Json,
     http::{HeaderMap, HeaderValue, Uri, header},
     response::{IntoResponse, Response},
 };
+use proxy::ProxySettings;
 use rand_core::{OsRng, RngCore};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -20,11 +23,39 @@ pub const SESSION_COOKIE: &str = "__Host-rustpad_session";
 pub const CSRF_COOKIE: &str = "__Host-rustpad_csrf";
 pub const CSRF_HEADER: &str = "x-rustpad-csrf";
 
+pub const HSTS_VALUE: &str = "max-age=15552000";
+
+/// Internal request header; any value sent by a client is replaced.
+const CLIENT_KEY_HEADER: &str = "x-rustpad-client-key";
+const SHARED_CLIENT_PREFIX: &str = "proxy:";
+const SHARED_CLIENT_FACTOR: u32 = 10;
+
 const CSRF_TOKEN_BYTES: usize = 32;
 const CSRF_TTL_SECONDS: i64 = 24 * 60 * 60;
 const RESOURCE_ACCESS_COOKIE_PREFIX: &str = "__Host-rustpad_access_";
 const RESOURCE_ACCESS_COOKIE_SUFFIX_LENGTH: usize = 24;
 const RESOURCE_ACCESS_TOKEN_LENGTH: usize = 64;
+
+/// Connection details established from the socket and trusted proxies only.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ClientConnection {
+    pub key: String,
+    pub https: bool,
+}
+
+/// Resolves the client once per request and stores its key in an internal header.
+pub fn resolve_client_address(
+    settings: &ProxySettings,
+    peer: Option<std::net::IpAddr>,
+    headers: &mut HeaderMap,
+) -> ClientConnection {
+    let connection = settings.resolve(peer, headers);
+    headers.insert(
+        CLIENT_KEY_HEADER,
+        HeaderValue::from_str(&connection.key).expect("client keys are visible ASCII"),
+    );
+    connection
+}
 
 #[derive(Serialize)]
 pub struct CsrfResponse {
@@ -149,21 +180,25 @@ pub fn share_session_cookie(
     )
 }
 
+/// Returns the rate-limit key of the client, as resolved by
+/// [`resolve_client_address`]. Forwarding headers are never read here.
 pub fn client_key(headers: &HeaderMap) -> String {
-    let forwarded_ip = header_ip(headers, "cf-connecting-ip")
-        .or_else(|| header_ip(headers, "x-real-ip"))
-        .or_else(|| header_ip(headers, "x-forwarded-for"));
-    if let Some(value) = forwarded_ip {
-        return format!("ip:{value}");
-    }
+    headers
+        .get(CLIENT_KEY_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .filter(|value| !value.is_empty())
+        .unwrap_or("unknown")
+        .to_owned()
+}
 
-    let user_agent = first_header_value(headers, header::USER_AGENT.as_str()).unwrap_or("");
-    let language = first_header_value(headers, header::ACCEPT_LANGUAGE.as_str()).unwrap_or("");
-    if user_agent.is_empty() && language.is_empty() {
-        return "unknown".into();
+/// A proxy that does not forward client addresses makes all its users share one
+/// key. Their per-address limits are raised so one user cannot block the others.
+pub fn client_limit(client_key: &str, max_attempts: u32) -> u32 {
+    if client_key.starts_with(SHARED_CLIENT_PREFIX) {
+        max_attempts.saturating_mul(SHARED_CLIENT_FACTOR)
+    } else {
+        max_attempts
     }
-    let digest = Sha256::digest(format!("{user_agent}|{language}").as_bytes());
-    format!("browser:{}", hex::encode(&digest[..12]))
 }
 
 pub fn websocket_origin_allowed(headers: &HeaderMap) -> bool {
@@ -278,10 +313,6 @@ fn clear_cookie(name: &str) -> HeaderValue {
         "{name}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"
     ))
     .expect("valid clear cookie")
-}
-
-fn header_ip(headers: &HeaderMap, name: &str) -> Option<std::net::IpAddr> {
-    first_header_value(headers, name)?.parse().ok()
 }
 
 fn first_header_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {

@@ -8,6 +8,7 @@
  */
 
 mod access_tokens;
+pub(crate) mod directory_access;
 mod error;
 mod favorites;
 mod files;
@@ -126,10 +127,7 @@ async fn note_creator_is_requester(
     let Some(user) = session_user(state, headers).await? else {
         return Ok(false);
     };
-    Ok(note
-        .created_by
-        .as_deref()
-        .is_some_and(|creator| creator == user.nickname))
+    Ok(note.created_by_user_id == Some(user.id))
 }
 
 fn pad_creator_is_requester(headers: &HeaderMap, pad: &db::Pad) -> bool {
@@ -763,18 +761,24 @@ pub async fn create_workspace(
 ) -> Result<(StatusCode, Json<CreateWorkspaceResponse>), ApiError> {
     let title = validate_name(&payload.name, "Workspace name")?;
     let password = validate_password(payload.password.as_deref())?;
-    let slug = unique_workspace_slug(&state, title).await?;
-
     let account_user = crate::auth::optional_user(&state, &headers)
         .await
         .map_err(|e| ApiError::forbidden(&e.message))?;
+    limit_creation(&state, &headers, account_user.as_ref()).await?;
+    let slug = unique_workspace_slug(&state, title).await?;
     let created_by_guest_id = if account_user.is_none() {
         requester_guest_id(&headers)
     } else {
         None
     };
-    let workspace =
-        db::create_workspace(&state.db, &slug, title, password, created_by_guest_id).await?;
+    let workspace = db::create_workspace(
+        &state.db,
+        &slug,
+        title,
+        hash_resource_password(&state, password).await.as_deref(),
+        created_by_guest_id,
+    )
+    .await?;
     if let Some(user) = account_user {
         sqlx::query(queries::get(
             state.db.kind(),
@@ -944,7 +948,8 @@ pub async fn set_workspace_password(
     let except_client_id = crate::websocket::clean_collaboration_client_id(payload.client_id);
     let password = validate_password(Some(payload.password.as_str()))?
         .ok_or_else(|| ApiError::bad_request("Password is required."))?;
-    db::set_workspace_password(&state.db, &workspace_slug, password).await?;
+    let password_hash = hash_resource_password(&state, Some(password)).await;
+    db::set_workspace_password(&state.db, &workspace_slug, password_hash.as_deref()).await?;
     state
         .notify_workspace_password_required(&workspace_slug, except_client_id)
         .await;
@@ -972,8 +977,15 @@ pub async fn open_workspace(
         &headers,
     )
     .await?;
-    let password_write_access =
-        db::verify_workspace_password(&workspace, payload.password.as_deref());
+    let password_write_access = verify_resource_password(
+        &state,
+        &headers,
+        "workspace",
+        &workspace.slug,
+        workspace.password_hash.as_deref(),
+        payload.password.as_deref(),
+    )
+    .await?;
     let explicit_write_access = has_explicit_write_permission(
         &state,
         &headers,
@@ -1010,7 +1022,7 @@ pub async fn open_workspace(
     let workspace_owner =
         workspace_account_owner || workspace_creator_is_requester(&headers, &workspace);
     let requester_user = session_user(&state, &headers).await?;
-    let requester_nickname = requester_user.as_ref().map(|user| user.nickname.as_str());
+    let requester_user_id = requester_user.as_ref().map(|user| user.id);
     let requester_guest = requester_guest_id(&headers);
     let favorite_note_ids = if let Some(user) = requester_user.as_ref() {
         sqlx::query_scalar::<_, i64>(queries::get(
@@ -1027,8 +1039,12 @@ pub async fn open_workspace(
         std::collections::HashSet::new()
     };
 
-    let pending_transfers =
-        db::pending_note_transfers_for_workspace(&state.db, workspace.id).await?;
+    let pending_transfers = db::pending_note_transfers_for_workspace(
+        &state.db,
+        workspace.id,
+        state.settings.note_transfer_ttl_days,
+    )
+    .await?;
     let stats = db::list_note_stats(&state.db, workspace.id)
         .await?
         .into_iter()
@@ -1054,10 +1070,7 @@ pub async fn open_workspace(
             let note_owner = if let Some(owner_guest_id) = note.created_by_guest_id.as_deref() {
                 requester_guest.is_some_and(|requester| requester == owner_guest_id)
             } else {
-                note.created_by
-                    .as_deref()
-                    .zip(requester_nickname)
-                    .is_some_and(|(owner, requester)| owner == requester)
+                note.created_by_user_id.is_some() && note.created_by_user_id == requester_user_id
             };
             let can_delete = can_delete_workspace_note(
                 access_level,
@@ -1136,7 +1149,15 @@ pub async fn create_note(
         &headers,
     )
     .await?;
-    let level = if db::verify_workspace_password(&workspace, payload.password.as_deref())
+    let level = if verify_resource_password(
+        &state,
+        &headers,
+        "workspace",
+        &workspace.slug,
+        workspace.password_hash.as_deref(),
+        payload.password.as_deref(),
+    )
+    .await?
         || (workspace.is_private == 0 && workspace.password_hash.is_none())
     {
         AccessLevel::Write
@@ -1166,19 +1187,25 @@ pub async fn create_note(
         ));
     }
 
-    let slug = unique_note_slug(&state, workspace.id, &base).await?;
     let account_user = session_user(&state, &headers).await?;
-    let created_by = account_user
-        .as_ref()
-        .map(|user| user.nickname.clone())
-        .or_else(|| {
+    limit_creation(&state, &headers, account_user.as_ref()).await?;
+    let created_by = match &account_user {
+        Some(user) => Some(user.nickname.clone()),
+        // A guest may sign the note, but not with the name of a registered user.
+        None => crate::auth::authorize_nickname(
+            &state,
             payload
                 .created_by
                 .as_deref()
                 .map(str::trim)
                 .filter(|value| !value.is_empty())
-                .map(|value| value.chars().take(40).collect::<String>())
-        });
+                .map(|value| value.chars().take(40).collect::<String>()),
+            None,
+        )
+        .await
+        .map_err(|message| ApiError::forbidden(&message))?,
+    };
+    let slug = unique_note_slug(&state, workspace.id, &base).await?;
     let created_by_guest_id = if account_user.is_none() {
         requester_guest_id(&headers)
     } else {
@@ -1190,8 +1217,11 @@ pub async fn create_note(
         &slug,
         title,
         payload.protect,
-        created_by.as_deref(),
-        created_by_guest_id,
+        db::NoteCreator {
+            name: created_by.as_deref(),
+            user_id: account_user.as_ref().map(|user| user.id),
+            guest_id: created_by_guest_id,
+        },
     )
     .await?;
     if let Some(content) = initial_content {
@@ -1250,8 +1280,15 @@ pub async fn rename_note(
     )
     .await?;
     let requester_is_owner = requester_owns_note(&state, &headers, &workspace, &note).await?;
-    let password_write_access =
-        db::verify_workspace_password(&workspace, payload.password.as_deref());
+    let password_write_access = verify_resource_password(
+        &state,
+        &headers,
+        "workspace",
+        &workspace.slug,
+        workspace.password_hash.as_deref(),
+        payload.password.as_deref(),
+    )
+    .await?;
     let explicit_write_access = has_explicit_write_permission(
         &state,
         &headers,
@@ -1567,7 +1604,15 @@ pub async fn restore(
         &headers,
     )
     .await?;
-    let level = if db::verify_workspace_password(&workspace, payload.password.as_deref())
+    let level = if verify_resource_password(
+        &state,
+        &headers,
+        "workspace",
+        &workspace.slug,
+        workspace.password_hash.as_deref(),
+        payload.password.as_deref(),
+    )
+    .await?
         || (workspace.is_private == 0 && workspace.password_hash.is_none())
     {
         AccessLevel::Write
@@ -1777,6 +1822,11 @@ async fn effective_header_access_level(
     if is_private == 0 && !password_protected {
         level = std::cmp::max(level, AccessLevel::Write);
     }
+    if level == AccessLevel::Write
+        && directory_access::guest_write_denied(state, headers, kind, slug).await?
+    {
+        level = AccessLevel::Read;
+    }
     Ok(level)
 }
 
@@ -1830,40 +1880,50 @@ async fn ensure_private_resource_access(
     Err(ApiError::not_found_workspace())
 }
 
-async fn check_resource_password_attempt(
+async fn hash_resource_password(state: &SharedState, password: Option<&str>) -> Option<String> {
+    let password = password.filter(|value| !value.is_empty())?.to_owned();
+    Some(
+        state
+            .password_work(move || db::hash_password(&password))
+            .await,
+    )
+}
+
+async fn limit_creation(
+    state: &SharedState,
+    headers: &HeaderMap,
+    user: Option<&crate::auth::User>,
+) -> Result<(), ApiError> {
+    crate::auth::limit_creation(state, headers, user)
+        .await
+        .map_err(|error| ApiError::rate_limited(&error.message))
+}
+
+/// Checks a workspace or note password. Attempts are counted before the
+/// expensive verification, and only failures use up the limits.
+async fn verify_resource_password(
     state: &SharedState,
     headers: &HeaderMap,
     kind: &str,
     slug: &str,
+    password_hash: Option<&str>,
     password: Option<&str>,
-    password_ok: bool,
-) -> Result<(), ApiError> {
-    let Some(_) = password.map(str::trim).filter(|value| !value.is_empty()) else {
-        return Ok(());
+) -> Result<bool, ApiError> {
+    let (Some(password_hash), Some(password)) = (
+        password_hash,
+        password.filter(|value| !value.trim().is_empty()),
+    ) else {
+        return Ok(false);
     };
     let client_key = crate::security::client_key(headers);
-    let window = std::time::Duration::from_secs(15 * 60);
     state
-        .check_rate_limit(format!("resource-password-client:{client_key}"), 50, window)
+        .verify_resource_password(&client_key, kind, slug, password_hash, password)
         .await
         .map_err(|seconds| {
             ApiError::rate_limited(&format!(
                 "Too many password attempts. Try again in {seconds} seconds."
             ))
-        })?;
-    let limit_key = format!("resource-password:{client_key}:{kind}:{slug}");
-    state
-        .check_rate_limit(limit_key.clone(), 10, window)
-        .await
-        .map_err(|seconds| {
-            ApiError::rate_limited(&format!(
-                "Too many password attempts. Try again in {seconds} seconds."
-            ))
-        })?;
-    if password_ok {
-        state.clear_rate_limit(&limit_key).await;
-    }
-    Ok(())
+        })
 }
 
 pub async fn authorized_workspace(
@@ -1883,9 +1943,15 @@ pub async fn authorized_workspace(
         return Err(ApiError::not_found_workspace());
     }
     if workspace.password_hash.is_some() && token_level < AccessLevel::Write {
-        let password_ok = db::verify_workspace_password(&workspace, password);
-        check_resource_password_attempt(state, headers, "workspace", slug, password, password_ok)
-            .await?;
+        let password_ok = verify_resource_password(
+            state,
+            headers,
+            "workspace",
+            &workspace.slug,
+            workspace.password_hash.as_deref(),
+            password,
+        )
+        .await?;
         if token_level == AccessLevel::None && !password_ok {
             return Err(ApiError::unauthorized());
         }

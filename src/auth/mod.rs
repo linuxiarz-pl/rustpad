@@ -8,11 +8,13 @@
  */
 
 pub(crate) mod ldap;
+mod limits;
 mod local;
+mod session_store;
 
 use argon2::{
     Argon2,
-    password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
+    password_hash::{PasswordHasher, SaltString},
 };
 use axum::{
     Json,
@@ -32,11 +34,19 @@ use sha2::{Digest, Sha256};
 use sqlx::{Row, any::AnyRow};
 use tracing::{debug, info, warn};
 
+use limits::check_limit;
+pub(crate) use limits::{limit_creation, limit_mail, limit_mail_recipient};
+pub use session_store::hash_stored_session_tokens;
+pub(crate) use session_store::{delete_expired_sessions, session_token_key};
+
 use crate::{
     queries,
     state::{SharedState, SmtpConfig, SmtpSecurity},
 };
 
+const FIFTEEN_MINUTES: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+const ONE_HOUR: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+const KNOWN_CLIENT_TTL: std::time::Duration = std::time::Duration::from_secs(30 * 24 * 60 * 60);
 const MIN_PASSWORD: usize = 8;
 const MAX_PASSWORD: usize = 128;
 const MAX_NICKNAME: usize = 40;
@@ -400,6 +410,15 @@ pub async fn identity(
     Json(req): Json<IdentityRequest>,
 ) -> Result<Json<IdentityResponse>, AuthError> {
     let nickname = validate_nickname(&req.nickname)?;
+    let client_key = crate::security::client_key(&headers);
+    check_limit(
+        &state,
+        format!("identity-client:{client_key}"),
+        crate::security::client_limit(&client_key, 240),
+        FIFTEEN_MINUTES,
+        "Too many requests. Try again in",
+    )
+    .await?;
     let request_token = crate::security::session_token(&headers);
     debug!(nickname = %nickname, has_session = request_token.is_some(), "identity check requested");
     match find_user_by_nickname(&state, &nickname).await? {
@@ -433,6 +452,7 @@ pub async fn identity(
 
 pub async fn register(
     State(state): State<SharedState>,
+    headers: HeaderMap,
     Json(req): Json<RegisterRequest>,
 ) -> Result<Response, AuthError> {
     if state.ldap.is_some() {
@@ -449,6 +469,15 @@ pub async fn register(
             "Account confirmation requires SMTP configuration.",
         ));
     }
+    let client_key = crate::security::client_key(&headers);
+    check_limit(
+        &state,
+        format!("register-client:{client_key}"),
+        crate::security::client_limit(&client_key, 20),
+        ONE_HOUR,
+        "Too many registration attempts. Try again in",
+    )
+    .await?;
     let nickname = validate_nickname(&req.nickname)?;
     let email = validate_email(&req.email)?;
     info!(nickname = %nickname, email_domain = %email_domain(&email), "registration requested");
@@ -458,12 +487,22 @@ pub async fn register(
     if find_user_by_nickname(&state, &nickname).await?.is_some() {
         return Err(AuthError::conflict("This nickname is already registered."));
     }
-    if find_user_by_email(&state, &email).await?.is_some() {
+    let hash = hash_password(&state, &req.password).await?;
+    if let Some(existing) = find_user_by_email(&state, &email).await? {
+        // With e-mail confirmation the answer goes to the mailbox owner, so the
+        // form does not reveal who has an account.
+        if state.account_confirmation_required
+            && let Some(smtp) = &state.smtp
+        {
+            if limit_mail_recipient(&state, &existing.email).await.is_ok() {
+                send_existing_account_notice(smtp, &existing).await?;
+            }
+            return Ok(confirmation_required_response(nickname, email));
+        }
         return Err(AuthError::conflict(
             "This e-mail address is already registered.",
         ));
     }
-    let hash = hash_password(&req.password)?;
     let confirmed_at = (!state.account_confirmation_required).then(|| Utc::now().to_rfc3339());
     sqlx::query(queries::get(state.db.kind(), queries::AUTH_INSERT_USER))
         .bind(&nickname)
@@ -532,21 +571,7 @@ pub async fn register(
 
     if state.account_confirmation_required {
         info!(user_id = user.id, nickname = %user.nickname, "account registered; confirmation required");
-        return Ok((
-            StatusCode::CREATED,
-            Json(RegisterResponse {
-                nickname: user.nickname,
-                email: user.email,
-                expires_at: None,
-                confirmation_required: true,
-                theme: user.theme,
-                language: user.language,
-                message:
-                    "Account created. Check your e-mail and confirm the account before logging in."
-                        .into(),
-            }),
-        )
-            .into_response());
+        return Ok(confirmation_required_response(user.nickname, user.email));
     }
 
     let session = create_session(&state, &user).await?;
@@ -569,6 +594,24 @@ pub async fn register(
     Ok(response)
 }
 
+fn confirmation_required_response(nickname: String, email: String) -> Response {
+    (
+        StatusCode::CREATED,
+        Json(RegisterResponse {
+            nickname,
+            email,
+            expires_at: None,
+            confirmation_required: true,
+            theme: "dark".into(),
+            language: "en".into(),
+            message:
+                "Account created. Check your e-mail and confirm the account before logging in."
+                    .into(),
+        }),
+    )
+        .into_response()
+}
+
 pub async fn login(
     State(state): State<SharedState>,
     headers: HeaderMap,
@@ -578,29 +621,52 @@ pub async fn login(
     let login_key: String = normalize(&req.email).chars().take(320).collect();
     let client_limit_key = format!("login-client:{client_key}");
     let limit_key = format!("login:{client_key}:{login_key}");
-    let window = std::time::Duration::from_secs(15 * 60);
-    state
-        .check_rate_limit(client_limit_key.clone(), 30, window)
-        .await
-        .map_err(|seconds| {
-            AuthError::rate_limited(&format!(
-                "Too many login attempts. Try again in {seconds} seconds."
-            ))
-        })?;
-    state
-        .check_rate_limit(limit_key.clone(), 5, window)
-        .await
-        .map_err(|seconds| {
-            AuthError::rate_limited(&format!(
-                "Too many login attempts. Try again in {seconds} seconds."
-            ))
-        })?;
+    let account_limit_key = format!("login-account:{login_key}");
+    let known_client_key = format!("login-known:{client_key}:{login_key}");
+    let message = "Too many login attempts. Try again in";
+    check_limit(
+        &state,
+        client_limit_key.clone(),
+        crate::security::client_limit(&client_key, 30),
+        FIFTEEN_MINUTES,
+        message,
+    )
+    .await?;
+    check_limit(
+        &state,
+        limit_key.clone(),
+        crate::security::client_limit(&client_key, 5),
+        FIFTEEN_MINUTES,
+        message,
+    )
+    .await?;
+    // Stops guessing one account's password from many addresses. Addresses that
+    // recently logged in to the account are exempt, so others cannot lock it.
+    let known_client = state.has_rate_limit_entry(&known_client_key).await;
+    if !known_client {
+        check_limit(
+            &state,
+            account_limit_key.clone(),
+            60,
+            FIFTEEN_MINUTES,
+            message,
+        )
+        .await?;
+    }
     let session = if state.ldap.is_some() {
         ldap::login(&state, &req.email, &req.password).await?
     } else {
         local::login(&state, &req.email, &req.password).await?
     };
     state.clear_rate_limit(&limit_key).await;
+    state.refund_rate_limit(&client_limit_key).await;
+    if !known_client {
+        state.refund_rate_limit(&account_limit_key).await;
+    }
+    state.clear_rate_limit(&known_client_key).await;
+    let _ = state
+        .check_rate_limit(known_client_key, 1, KNOWN_CLIENT_TTL)
+        .await;
     Ok(session_json_response(
         StatusCode::OK,
         session,
@@ -608,8 +674,10 @@ pub async fn login(
     ))
 }
 
+/// Always answers the same way, so it cannot be used to look up accounts.
 pub async fn resend_confirmation(
     State(state): State<SharedState>,
+    headers: HeaderMap,
     Json(req): Json<ResendConfirmationRequest>,
 ) -> Result<Json<serde_json::Value>, AuthError> {
     if !state.account_confirmation_required {
@@ -622,12 +690,39 @@ pub async fn resend_confirmation(
         .as_ref()
         .ok_or_else(|| AuthError::service_unavailable("SMTP is not configured."))?;
     let email = validate_email(&req.email)?;
-    let user = find_user_by_email(&state, &email).await?.ok_or_else(|| {
-        AuthError::bad_request("No unconfirmed account exists for this e-mail address.")
-    })?;
-    if user.confirmed_at.is_some() {
-        return Err(AuthError::bad_request("This account is already confirmed."));
-    }
+    let client_key = crate::security::client_key(&headers);
+    check_limit(
+        &state,
+        format!("resend-confirmation-client:{client_key}"),
+        crate::security::client_limit(&client_key, 10),
+        ONE_HOUR,
+        "Too many requests. Try again in",
+    )
+    .await?;
+    let smtp = smtp.clone();
+    let task_state = state.clone();
+    tokio::spawn(async move {
+        if let Err(error) = send_new_confirmation(&task_state, &smtp, &email).await {
+            tracing::error!(error = %error.message, "failed to resend account confirmation");
+        }
+    });
+    Ok(Json(serde_json::json!({
+        "ok": true,
+        "message": "If this address has an unconfirmed account, a new confirmation e-mail is on its way. It can be sent once every 10 minutes."
+    })))
+}
+
+async fn send_new_confirmation(
+    state: &SharedState,
+    smtp: &SmtpConfig,
+    email: &str,
+) -> Result<(), AuthError> {
+    let Some(user) = find_user_by_email(state, email)
+        .await?
+        .filter(|user| user.confirmed_at.is_none())
+    else {
+        return Ok(());
+    };
     let last_created: Option<String> = sqlx::query_scalar(queries::get(
         state.db.kind(),
         queries::AUTH_LATEST_CONFIRMATION_CREATED_AT,
@@ -636,18 +731,11 @@ pub async fn resend_confirmation(
     .fetch_optional(state.db.pool())
     .await
     .map_err(AuthError::database)?;
-    if let Some(value) = last_created
-        && let Ok(created) = chrono::DateTime::parse_from_rfc3339(&value)
-    {
-        let available = created.with_timezone(&Utc) + Duration::minutes(10);
-        if available > Utc::now() {
-            let seconds = (available - Utc::now()).num_seconds().max(1);
-            return Err(AuthError::bad_request(&format!(
-                "A new confirmation e-mail can be sent in {} minute(s).",
-                (seconds + 59) / 60
-            )));
-        }
+    if last_created.is_some_and(|created| confirmation_sent_recently(&created, Utc::now())) {
+        debug!(user_id = user.id, "confirmation e-mail was sent recently");
+        return Ok(());
     }
+    limit_mail_recipient(state, &user.email).await?;
     sqlx::query(queries::get(
         state.db.kind(),
         queries::AUTH_DELETE_CONFIRMATION_TOKENS_BY_USER,
@@ -657,22 +745,23 @@ pub async fn resend_confirmation(
     .await
     .map_err(AuthError::database)?;
     let token = random_confirmation_token();
-    let token_hash = hash_token(&token);
-    let expires_at = (Utc::now() + Duration::hours(24)).to_rfc3339();
     sqlx::query(queries::get(
         state.db.kind(),
         queries::AUTH_INSERT_CONFIRMATION_TOKEN,
     ))
-    .bind(token_hash)
+    .bind(hash_token(&token))
     .bind(user.id)
-    .bind(expires_at)
+    .bind((Utc::now() + Duration::hours(24)).to_rfc3339())
     .execute(state.db.pool())
     .await
     .map_err(AuthError::database)?;
-    send_registration_email(smtp, &user, Some(&token)).await?;
-    Ok(Json(
-        serde_json::json!({"ok":true,"message":"A new confirmation e-mail has been sent."}),
-    ))
+    send_registration_email(smtp, &user, Some(&token)).await
+}
+
+/// `created_at` comes from the database in its own timestamp format.
+fn confirmation_sent_recently(created_at: &str, now: chrono::DateTime<Utc>) -> bool {
+    chrono::DateTime::parse_from_rfc3339(&crate::db::normalize_timestamp(created_at))
+        .is_ok_and(|created| created.with_timezone(&Utc) + Duration::minutes(10) > now)
 }
 
 pub async fn confirm_account(
@@ -866,7 +955,7 @@ async fn session_details(
         state.db.kind(),
         queries::AUTH_SESSION_EXPIRES_AT,
     ))
-    .bind(token)
+    .bind(session_token_key(token))
     .fetch_one(state.db.pool())
     .await
     .map_err(AuthError::database)?;
@@ -926,10 +1015,8 @@ pub async fn update_profile(
                 .new_password
                 .as_deref()
                 .is_some_and(|value| !value.is_empty());
-        if changes_credentials && !verify_password(&user.password_hash, &req.password) {
-            return Err(AuthError::unauthorized(
-                "The current password is incorrect.",
-            ));
+        if changes_credentials {
+            verify_current_password(&state, &user, &req.password).await?;
         }
     }
 
@@ -959,14 +1046,8 @@ pub async fn update_profile(
             .filter(|value| !value.is_empty())
         {
             validate_password(value)?;
-            let hash = hash_password(value)?;
-            sqlx::query(queries::get(state.db.kind(), queries::AUTH_UPDATE_PASSWORD))
-                .bind(hash)
-                .bind(Utc::now().to_rfc3339())
-                .bind(user.id)
-                .execute(state.db.pool())
-                .await
-                .map_err(AuthError::database)?;
+            let hash = hash_password(&state, value).await?;
+            change_password(&state, user.id, hash, &headers).await?;
         }
 
         if let Some(value) = req
@@ -1044,6 +1125,85 @@ pub async fn update_profile(
     })))
 }
 
+async fn verify_current_password(
+    state: &SharedState,
+    user: &User,
+    password: &str,
+) -> Result<(), AuthError> {
+    let limit_key = format!("current-password:{}", user.id);
+    check_limit(
+        state,
+        limit_key.clone(),
+        10,
+        FIFTEEN_MINUTES,
+        "Too many password attempts. Try again in",
+    )
+    .await?;
+    if !verify_password(state, &user.password_hash, password).await {
+        return Err(AuthError::unauthorized(
+            "The current password is incorrect.",
+        ));
+    }
+    state.clear_rate_limit(&limit_key).await;
+    Ok(())
+}
+
+/// Stores the new password and ends everything obtained with the old one,
+/// except the session that made the change.
+async fn change_password(
+    state: &SharedState,
+    user_id: i64,
+    password_hash: String,
+    headers: &HeaderMap,
+) -> Result<(), AuthError> {
+    let current_session = crate::security::session_token(headers)
+        .map(session_token_key)
+        .unwrap_or_default();
+    let mut tx = state.db.pool().begin().await.map_err(AuthError::database)?;
+    sqlx::query(queries::get(state.db.kind(), queries::AUTH_UPDATE_PASSWORD))
+        .bind(password_hash)
+        .bind(Utc::now().to_rfc3339())
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(AuthError::database)?;
+    let sessions = sqlx::query(queries::get(
+        state.db.kind(),
+        queries::AUTH_DELETE_OTHER_SESSIONS_BY_USER,
+    ))
+    .bind(user_id)
+    .bind(current_session)
+    .execute(&mut *tx)
+    .await
+    .map_err(AuthError::database)?;
+    sqlx::query(queries::get(
+        state.db.kind(),
+        queries::AUTH_DELETE_RESET_TOKENS_BY_USER,
+    ))
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(AuthError::database)?;
+    for action in ["email", "delete"] {
+        sqlx::query(queries::get(
+            state.db.kind(),
+            queries::AUTH_DELETE_ACCOUNT_ACTIONS,
+        ))
+        .bind(user_id)
+        .bind(action)
+        .execute(&mut *tx)
+        .await
+        .map_err(AuthError::database)?;
+    }
+    tx.commit().await.map_err(AuthError::database)?;
+    info!(
+        user_id,
+        revoked_sessions = sessions.rows_affected(),
+        "password changed"
+    );
+    Ok(())
+}
+
 pub async fn request_account_deletion(
     State(state): State<SharedState>,
     headers: HeaderMap,
@@ -1055,11 +1215,7 @@ pub async fn request_account_deletion(
         ));
     }
     let user = require_user(&state, &headers).await?;
-    if !verify_password(&user.password_hash, &req.password) {
-        return Err(AuthError::unauthorized(
-            "The current password is incorrect.",
-        ));
-    }
+    verify_current_password(&state, &user, &req.password).await?;
     let smtp = state
         .smtp
         .as_ref()
@@ -1100,8 +1256,16 @@ pub async fn confirm_account_action(
             "The confirmation link is invalid or has expired.",
         ));
     }
+    if action == "email"
+        && let Some(email) = payload.as_deref()
+        && find_user_by_email(&state, email).await?.is_some()
+    {
+        return Err(AuthError::conflict(
+            "This e-mail address is already registered.",
+        ));
+    }
     let mut tx = state.db.pool().begin().await.map_err(AuthError::database)?;
-    sqlx::query(queries::get(
+    let consumed = sqlx::query(queries::get(
         state.db.kind(),
         queries::AUTH_CONSUME_ACCOUNT_ACTION,
     ))
@@ -1110,13 +1274,22 @@ pub async fn confirm_account_action(
     .execute(&mut *tx)
     .await
     .map_err(AuthError::database)?;
+    if consumed.rows_affected() != 1 {
+        return Err(AuthError::bad_request(
+            "The confirmation link is invalid or has expired.",
+        ));
+    }
     let message = if action == "email" {
         let email = payload.ok_or_else(|| AuthError::internal("Missing e-mail change payload."))?;
-        if find_user_by_email(&state, &email).await?.is_some() {
-            return Err(AuthError::conflict(
-                "This e-mail address is already registered.",
-            ));
-        }
+        // Reset links already sent to the previous address must stop working.
+        sqlx::query(queries::get(
+            state.db.kind(),
+            queries::AUTH_DELETE_RESET_TOKENS_BY_USER,
+        ))
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(AuthError::database)?;
         sqlx::query(queries::get(state.db.kind(), queries::AUTH_UPDATE_EMAIL))
             .bind(&email)
             .bind(normalize(&email))
@@ -1140,13 +1313,14 @@ pub async fn confirm_account_action(
                 queries::AUTH_ANONYMIZE_NOTE_CREATORS,
             ))
             .bind(&deleted_nickname)
+            .bind(user_id)
             .bind(original_nickname)
             .execute(&mut *tx)
             .await
             .map_err(AuthError::database)?;
         }
         let deleted_email = format!("deleted-user-{user_id}@invalid.local");
-        let deleted_password = hash_password(&random_token())?;
+        let deleted_password = hash_password(&state, &random_token()).await?;
         sqlx::query(queries::get(
             state.db.kind(),
             queries::AUTH_DELETE_SESSIONS_BY_USER,
@@ -1213,6 +1387,8 @@ async fn create_account_action(
     payload: Option<&str>,
     smtp: &SmtpConfig,
 ) -> Result<(), AuthError> {
+    limit_mail(state, user.id, 1).await?;
+    limit_mail_recipient(state, payload.unwrap_or(&user.email)).await?;
     sqlx::query(queries::get(
         state.db.kind(),
         queries::AUTH_DELETE_ACCOUNT_ACTIONS,
@@ -1280,7 +1456,12 @@ async fn send_account_action(
     );
     let html = format!(
         r#"<!doctype html><html lang="en"><body style="margin:0;padding:24px;background:#f4f4f5;font-family:Arial,sans-serif;color:#18181b"><div style="max-width:560px;margin:0 auto;padding:24px;background:#fff;border-radius:10px"><h1 style="margin-top:0;font-size:22px">{}</h1><p>Hello {},</p><p>{}</p><p><a href="{}" style="display:inline-block;padding:11px 18px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px">Confirm action</a></p><p style="font-size:13px;overflow-wrap:anywhere"><a href="{}">{}</a></p><p>If you did not request this, ignore this message.</p></div></body></html>"#,
-        title, user.nickname, copy, url, url, url
+        title,
+        escape_mail_html(&user.nickname),
+        copy,
+        url,
+        url,
+        url
     );
     let message = Message::builder()
         .from(sender)
@@ -1383,7 +1564,7 @@ pub async fn update_resource(
     {
         Some(v) => {
             validate_password(v)?;
-            Some(hash_password(v)?)
+            Some(hash_password(&state, v).await?)
         }
         None => None,
     };
@@ -1632,6 +1813,9 @@ pub async fn share_resource_users(
             "Enter between 1 and 100 e-mail addresses or user names.",
         ));
     }
+    // Each name is also a lookup in the account directory, so it counts even
+    // when no e-mail is sent.
+    limit_mail(&state, owner.id, recipients.len()).await?;
     let mut missing = Vec::new();
     for recipient in recipients {
         let user = find_user_by_share_identifier(&state, &recipient).await?;
@@ -1640,11 +1824,14 @@ pub async fn share_resource_users(
             continue;
         };
         if user.confirmed_at.is_none() {
-            missing.push(format!("{} (account not activated)", recipient));
+            missing.push(recipient);
             continue;
         }
         if user.id == owner.id {
             continue;
+        }
+        if state.share_confirmation_required {
+            limit_mail_recipient(&state, &user.email).await?;
         }
 
         sqlx::query(queries::get(
@@ -2155,7 +2342,11 @@ pub async fn create_share_session(
     let now_text = now.to_rfc3339();
     let window = std::time::Duration::from_secs(15 * 60);
     state
-        .check_rate_limit(format!("share-session-client:{client_key}"), 120, window)
+        .check_rate_limit(
+            format!("share-session-client:{client_key}"),
+            crate::security::client_limit(client_key, 120),
+            window,
+        )
         .await
         .map_err(|seconds| {
             AuthError::rate_limited(&format!(
@@ -2198,7 +2389,7 @@ pub async fn create_share_session(
     state
         .check_rate_limit(
             format!("share-session-client:{client_key}:{}", source.token_hash),
-            60,
+            crate::security::client_limit(client_key, 60),
             window,
         )
         .await
@@ -2317,6 +2508,29 @@ pub async fn share_access_permission(
     share_link_permission(state, kind, slug, token).await
 }
 
+/// The stored identifier of the share link behind a token, which is either the
+/// link itself or a browser session opened with it.
+pub(crate) async fn share_link_id(
+    state: &SharedState,
+    kind: &str,
+    slug: &str,
+    token: Option<&str>,
+) -> Result<Option<String>, AuthError> {
+    let Some(token) = token.filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    let token_hash = hash_token(token);
+    let source: Option<String> =
+        sqlx::query_scalar(queries::get(state.db.kind(), queries::SHARE_SESSION_LINK))
+            .bind(&token_hash)
+            .bind(kind)
+            .bind(slug)
+            .fetch_optional(state.db.pool())
+            .await
+            .map_err(AuthError::database)?;
+    Ok(Some(source.unwrap_or(token_hash)))
+}
+
 pub async fn share_link_permission(
     state: &SharedState,
     kind: &str,
@@ -2329,11 +2543,21 @@ pub async fn share_link_permission(
     if !valid_share_token(token) {
         return Ok(None);
     }
+    stored_share_link_permission(state, kind, slug, &hash_token(token)).await
+}
+
+/// The permission a share link gives now, looked up by its stored identifier.
+pub(crate) async fn stored_share_link_permission(
+    state: &SharedState,
+    kind: &str,
+    slug: &str,
+    link_id: &str,
+) -> Result<Option<String>, AuthError> {
     let row = sqlx::query_as::<_, ShareLinkPermissionRow>(queries::get(
         state.db.kind(),
         queries::SHARE_LINK_PERMISSION,
     ))
-    .bind(hash_token(token))
+    .bind(link_id)
     .bind(kind)
     .bind(slug)
     .fetch_optional(state.db.pool())
@@ -2378,7 +2602,7 @@ pub async fn logout(
                 state.db.kind(),
                 queries::AUTH_DELETE_SESSION_BY_TOKEN,
             ))
-            .bind(token)
+            .bind(session_token_key(token))
             .execute(&mut *tx)
             .await
             .map_err(AuthError::database)?;
@@ -2433,7 +2657,11 @@ pub async fn request_reset(
     let client_key = crate::security::client_key(&headers);
     let window = std::time::Duration::from_secs(60 * 60);
     state
-        .check_rate_limit(format!("password-reset-client:{client_key}"), 10, window)
+        .check_rate_limit(
+            format!("password-reset-client:{client_key}"),
+            crate::security::client_limit(&client_key, 10),
+            window,
+        )
         .await
         .map_err(|seconds| {
             AuthError::rate_limited(&format!(
@@ -2456,7 +2684,26 @@ pub async fn request_reset(
     let smtp = state.smtp.as_ref().ok_or_else(|| {
         AuthError::service_unavailable("Password reset is not configured on this server.")
     })?;
-    if let Some(user) = find_user_by_email(&state, &email).await? {
+    // Runs in the background, so response times do not reveal existing accounts.
+    let smtp = smtp.clone();
+    let task_state = state.clone();
+    tokio::spawn(async move {
+        if let Err(error) = create_and_send_reset(&task_state, &smtp, &email).await {
+            tracing::error!(error = %error.message, "password reset e-mail was not sent");
+        }
+    });
+    Ok(Json(
+        serde_json::json!({"ok": true, "message": "If the account exists, a reset link has been sent."}),
+    ))
+}
+
+async fn create_and_send_reset(
+    state: &SharedState,
+    smtp: &SmtpConfig,
+    email: &str,
+) -> Result<(), AuthError> {
+    if let Some(user) = find_user_by_email(state, email).await? {
+        limit_mail_recipient(state, &user.email).await?;
         let token = random_token();
         let expires = (Utc::now() + Duration::minutes(30)).to_rfc3339();
         let mut tx = state.db.pool().begin().await.map_err(AuthError::database)?;
@@ -2482,11 +2729,9 @@ pub async fn request_reset(
         send_reset(smtp, &user, &token).await?;
         info!(user_id = user.id, "password reset e-mail sent");
     } else {
-        debug!(email_domain = %email_domain(&email), "password reset requested for unknown account");
+        debug!(email_domain = %email_domain(email), "password reset requested for unknown account");
     }
-    Ok(Json(
-        serde_json::json!({"ok": true, "message": "If the account exists, a reset link has been sent."}),
-    ))
+    Ok(())
 }
 
 pub async fn confirm_reset(
@@ -2504,7 +2749,11 @@ pub async fn confirm_reset(
     );
     let window = std::time::Duration::from_secs(15 * 60);
     state
-        .check_rate_limit(client_limit_key.clone(), 20, window)
+        .check_rate_limit(
+            client_limit_key.clone(),
+            crate::security::client_limit(&client_key, 20),
+            window,
+        )
         .await
         .map_err(|seconds| {
             AuthError::rate_limited(&format!(
@@ -2550,7 +2799,7 @@ pub async fn confirm_reset(
             "The reset link is invalid or has expired.",
         ));
     }
-    let password_hash = hash_password(&req.password)?;
+    let password_hash = hash_password(&state, &req.password).await?;
     let mut tx = state.db.pool().begin().await.map_err(AuthError::database)?;
     let consumed = sqlx::query(queries::get(
         state.db.kind(),
@@ -2603,42 +2852,7 @@ pub async fn confirm_reset(
 }
 
 pub async fn user_from_token(state: &SharedState, token: &str) -> Result<Option<User>, AuthError> {
-    let now = Utc::now();
-    let now_rfc3339 = now.to_rfc3339();
-    let user =
-        sqlx::query_as::<_, User>(queries::get(state.db.kind(), queries::AUTH_USER_BY_SESSION))
-            .bind(token)
-            .bind(&now_rfc3339)
-            .fetch_optional(state.db.pool())
-            .await
-            .map_err(AuthError::database)?;
-
-    if let Some(user) = user {
-        let expires_at = (now + Duration::days(state.user_session_ttl_days)).to_rfc3339();
-        let refreshed = sqlx::query(queries::get(state.db.kind(), queries::AUTH_REFRESH_SESSION))
-            .bind(&expires_at)
-            .bind(token)
-            .bind(&now_rfc3339)
-            .execute(state.db.pool())
-            .await
-            .map_err(AuthError::database)?;
-        if refreshed.rows_affected() == 1 {
-            debug!(user_id = user.id, expires_at = %expires_at, "authentication session extended");
-            Ok(Some(user))
-        } else {
-            Ok(None)
-        }
-    } else {
-        sqlx::query(queries::get(
-            state.db.kind(),
-            queries::AUTH_DELETE_SESSION_BY_TOKEN,
-        ))
-        .bind(token)
-        .execute(state.db.pool())
-        .await
-        .map_err(AuthError::database)?;
-        Ok(None)
-    }
+    session_store::find_user(state, token).await
 }
 
 pub async fn authorize_nickname(
@@ -2674,7 +2888,7 @@ async fn create_session(state: &SharedState, user: &User) -> Result<SessionRespo
     let token = random_token();
     let expires_at = (Utc::now() + Duration::days(state.user_session_ttl_days)).to_rfc3339();
     sqlx::query(queries::get(state.db.kind(), queries::AUTH_INSERT_SESSION))
-        .bind(&token)
+        .bind(session_token_key(&token))
         .bind(user.id)
         .bind(&expires_at)
         .execute(state.db.pool())
@@ -2831,24 +3045,32 @@ fn normalize(value: &str) -> String {
     value.trim().to_lowercase()
 }
 
-fn hash_password(value: &str) -> Result<String, AuthError> {
-    let salt = SaltString::generate(&mut OsRng);
-
-    Argon2::default()
-        .hash_password(value.as_bytes(), &salt)
-        .map(|hash| hash.to_string())
+async fn hash_password(state: &SharedState, value: &str) -> Result<String, AuthError> {
+    let value = value.to_owned();
+    state
+        .password_work(move || {
+            Argon2::default()
+                .hash_password(value.as_bytes(), &SaltString::generate(&mut OsRng))
+                .map(|hash| hash.to_string())
+        })
+        .await
         .map_err(|_| AuthError::internal("Failed to secure the password."))
 }
 
-fn verify_password(hash: &str, value: &str) -> bool {
-    PasswordHash::new(hash)
-        .ok()
-        .and_then(|hash| {
-            Argon2::default()
-                .verify_password(value.as_bytes(), &hash)
-                .ok()
-        })
-        .is_some()
+async fn verify_password(state: &SharedState, hash: &str, value: &str) -> bool {
+    state.verify_password(Some(hash), Some(value)).await
+}
+
+/// Takes as long as checking a real password, for logins without an account.
+async fn verify_missing_account_password(state: &SharedState, value: &str) -> bool {
+    static PLACEHOLDER: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::const_new();
+    if let Ok(hash) = PLACEHOLDER
+        .get_or_try_init(|| hash_password(state, "no such account"))
+        .await
+    {
+        verify_password(state, hash, value).await;
+    }
+    false
 }
 
 fn random_token() -> String {
@@ -2916,8 +3138,8 @@ async fn send_registration_email(
     </div>
   </body>
 </html>"#,
-                user.nickname,
-                user.nickname,
+                escape_mail_html(&user.nickname),
+                escape_mail_html(&user.nickname),
                 site,
                 confirmation_url,
                 confirmation_url,
@@ -2960,7 +3182,9 @@ async fn send_registration_email(
     </div>
   </body>
 </html>"#,
-                user.nickname, user.nickname, site
+                escape_mail_html(&user.nickname),
+                escape_mail_html(&user.nickname),
+                site
             );
 
             builder
@@ -2983,6 +3207,30 @@ async fn send_registration_email(
     };
 
     send_message(smtp, message, "registration e-mail").await
+}
+
+/// Sent instead of a confirmation when somebody registers an address in use.
+async fn send_existing_account_notice(smtp: &SmtpConfig, user: &User) -> Result<(), AuthError> {
+    let site = smtp.public_url.trim_end_matches('/');
+    let sender = smtp
+        .from
+        .parse::<Mailbox>()
+        .map_err(|_| AuthError::internal("Invalid SMTP_FROM."))?;
+    let recipient = user
+        .email
+        .parse::<Mailbox>()
+        .map_err(|_| AuthError::internal("Invalid recipient address."))?;
+    let message = Message::builder()
+        .from(sender)
+        .to(recipient)
+        .subject("You already have a RustPad account")
+        .header(ContentType::TEXT_PLAIN)
+        .body(format!(
+            "Hello {},\n\nSomeone tried to register a RustPad account with this e-mail address, but it already has one.\nLog in or reset your password here:\n{site}\n\nIf it was not you, ignore this message.",
+            user.nickname
+        ))
+        .map_err(|_| AuthError::internal("Failed to build registration e-mail."))?;
+    send_message(smtp, message, "existing account e-mail").await
 }
 
 async fn send_share_invitation(
@@ -3024,7 +3272,12 @@ async fn send_share_invitation(
     );
     let html_body = format!(
         r#"<!doctype html><html lang="en"><body style="margin:0;padding:24px;background:#f4f4f5;font-family:Arial,sans-serif;color:#18181b"><div style="max-width:560px;margin:0 auto;padding:24px;background:#fff;border-radius:10px"><h1 style="margin-top:0;font-size:22px">A RustPad {resource_label} was shared with you</h1><p>Hello {},</p><p><strong>{}</strong> shared <strong>{}</strong> with you. Permission: <strong>{access_label}</strong>.</p><p><a href="{}" style="display:inline-block;padding:11px 18px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px">Accept invitation</a></p><p style="font-size:13px;color:#52525b">This link expires in 7 days.</p><p style="font-size:13px;color:#52525b;word-break:break-all">If the button does not work, copy and paste this link into your browser:<br><a href="{}" style="color:#2563eb">{}</a></p></div></body></html>"#,
-        recipient_user.nickname, owner.nickname, slug, accept_url, accept_url, accept_url
+        escape_mail_html(&recipient_user.nickname),
+        escape_mail_html(&owner.nickname),
+        escape_mail_html(slug),
+        accept_url,
+        accept_url,
+        accept_url
     );
     let message = Message::builder()
         .from(sender)
@@ -3183,7 +3436,10 @@ async fn send_reset(smtp: &SmtpConfig, user: &User, token: &str) -> Result<(), A
     </div>
   </body>
 </html>"#,
-        user.nickname, reset_url, reset_url, reset_url
+        escape_mail_html(&user.nickname),
+        reset_url,
+        reset_url,
+        reset_url
     );
 
     let message = Message::builder()
@@ -3208,6 +3464,7 @@ async fn send_reset(smtp: &SmtpConfig, user: &User, token: &str) -> Result<(), A
     send_message(smtp, message, "password reset e-mail").await
 }
 
+#[derive(Debug)]
 pub struct AuthError {
     status: StatusCode,
     pub message: String,

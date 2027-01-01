@@ -81,17 +81,25 @@ pub async fn create_pad(
             "The name cannot be converted into a valid address",
         ));
     }
-    let slug = unique_pad_slug(&state, &base).await?;
     let account_user = crate::auth::optional_user(&state, &headers)
         .await
         .map_err(|e| ApiError::forbidden(&e.message))?;
+    limit_creation(&state, &headers, account_user.as_ref()).await?;
+    let slug = unique_pad_slug(&state, &base).await?;
     let author = account_user.as_ref().map(|user| user.nickname.clone());
     let created_by_guest_id = if account_user.is_none() {
         requester_guest_id(&headers)
     } else {
         None
     };
-    let pad = db::create_pad(&state.db, &slug, title, password, created_by_guest_id).await?;
+    let pad = db::create_pad(
+        &state.db,
+        &slug,
+        title,
+        hash_resource_password(&state, password).await.as_deref(),
+        created_by_guest_id,
+    )
+    .await?;
     if let Some(user) = account_user.as_ref() {
         sqlx::query(queries::get(state.db.kind(), queries::USER_ATTACH_PAD))
             .bind(user.id)
@@ -215,7 +223,15 @@ pub async fn rename_pad(
     )
     .await?;
     let guest_owner = pad_creator_is_requester(&headers, &pad);
-    let password_write_access = db::verify_pad_password(&pad, payload.password.as_deref());
+    let password_write_access = verify_resource_password(
+        &state,
+        &headers,
+        "pad",
+        &pad.slug,
+        pad.password_hash.as_deref(),
+        payload.password.as_deref(),
+    )
+    .await?;
     let explicit_write_access = has_explicit_write_permission(
         &state,
         &headers,
@@ -265,7 +281,8 @@ pub async fn set_pad_password(
     let except_client_id = crate::websocket::clean_collaboration_client_id(payload.client_id);
     let password = validate_password(Some(payload.password.as_str()))?
         .ok_or_else(|| ApiError::bad_request("Password is required."))?;
-    db::set_pad_password(&state.db, &slug, password).await?;
+    let password_hash = hash_resource_password(&state, Some(password)).await;
+    db::set_pad_password(&state.db, &slug, password_hash.as_deref()).await?;
     state
         .notify_pad_password_required(&slug, except_client_id)
         .await;
@@ -368,7 +385,15 @@ pub async fn publish_pad_page(
         &headers,
     )
     .await?;
-    let level = if db::verify_pad_password(&pad, payload.password.as_deref())
+    let level = if verify_resource_password(
+        &state,
+        &headers,
+        "pad",
+        &pad.slug,
+        pad.password_hash.as_deref(),
+        payload.password.as_deref(),
+    )
+    .await?
         || (pad.is_private == 0 && pad.password_hash.is_none())
     {
         AccessLevel::Write
@@ -429,7 +454,15 @@ pub async fn publish_note_page(
         &headers,
     )
     .await?;
-    let level = if db::verify_workspace_password(&workspace, payload.password.as_deref())
+    let level = if verify_resource_password(
+        &state,
+        &headers,
+        "workspace",
+        &workspace.slug,
+        workspace.password_hash.as_deref(),
+        payload.password.as_deref(),
+    )
+    .await?
         || (workspace.is_private == 0 && workspace.password_hash.is_none())
     {
         AccessLevel::Write
@@ -512,9 +545,15 @@ async fn ensure_public_page_access(
         if page_unprotected || has_header_resource_access(state, headers, "pad", &slug).await? {
             return Ok(());
         }
-        let password_ok = db::verify_pad_password(&pad, password);
-        check_resource_password_attempt(state, headers, "pad", &slug, password, password_ok)
-            .await?;
+        let password_ok = verify_resource_password(
+            state,
+            headers,
+            "pad",
+            &pad.slug,
+            pad.password_hash.as_deref(),
+            password,
+        )
+        .await?;
         if password_ok {
             return Ok(());
         }
@@ -554,9 +593,15 @@ async fn ensure_public_page_access(
         {
             return Ok(());
         }
-        let password_ok = db::verify_workspace_password(&workspace, password);
-        check_resource_password_attempt(state, headers, "workspace", &slug, password, password_ok)
-            .await?;
+        let password_ok = verify_resource_password(
+            state,
+            headers,
+            "workspace",
+            &workspace.slug,
+            workspace.password_hash.as_deref(),
+            password,
+        )
+        .await?;
         if password_ok {
             return Ok(());
         }
@@ -804,7 +849,15 @@ pub async fn pad_restore(
         &headers,
     )
     .await?;
-    let level = if db::verify_pad_password(&pad, payload.password.as_deref())
+    let level = if verify_resource_password(
+        &state,
+        &headers,
+        "pad",
+        &pad.slug,
+        pad.password_hash.as_deref(),
+        payload.password.as_deref(),
+    )
+    .await?
         || (pad.is_private == 0 && pad.password_hash.is_none())
     {
         AccessLevel::Write
@@ -906,8 +959,15 @@ pub(super) async fn authorized_pad(
         return Err(ApiError::not_found_note());
     }
     if pad.password_hash.is_some() && token_level < AccessLevel::Write {
-        let password_ok = db::verify_pad_password(&pad, password);
-        check_resource_password_attempt(state, headers, "pad", slug, password, password_ok).await?;
+        let password_ok = verify_resource_password(
+            state,
+            headers,
+            "pad",
+            &pad.slug,
+            pad.password_hash.as_deref(),
+            password,
+        )
+        .await?;
         if token_level == AccessLevel::None && !password_ok {
             return Err(ApiError::forbidden("Password required or incorrect."));
         }

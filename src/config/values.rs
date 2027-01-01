@@ -46,6 +46,16 @@ const KNOWN_CONFIG_KEYS: &[&str] = &[
     "SMTP_PASSWORD",
     "SMTP_FROM",
     "PUBLIC_URL",
+    "TRUSTED_PROXIES",
+    "CLIENT_IP_HEADER",
+    "CREATE_LIMIT_PER_HOUR",
+    "MAIL_LIMIT_PER_HOUR",
+    "WEBSOCKET_MAX_CONNECTIONS",
+    "WEBSOCKET_MAX_CONNECTIONS_PER_CLIENT",
+    "HISTORY_MERGE_SECONDS",
+    "HISTORY_RETENTION_DAYS",
+    "NOTE_TRANSFER_TTL_DAYS",
+    "USER_SESSION_MAX_DAYS",
     "LDAP_URL",
     "LDAP_STARTTLS",
     "LDAP_BIND_DN",
@@ -166,6 +176,27 @@ impl ConfigValues {
             return Err(format!("{name} must be greater than 0").into());
         }
         Ok(value)
+    }
+
+    pub(super) fn positive_u32(
+        &self,
+        name: &str,
+        default: u32,
+    ) -> Result<u32, Box<dyn std::error::Error>> {
+        u32::try_from(self.positive_u64(name, default.into())?)
+            .map_err(|_| format!("{name} is too large").into())
+    }
+
+    /// A number of days or seconds where 0 switches the feature off.
+    pub(super) fn optional_duration(
+        &self,
+        name: &str,
+        default: i64,
+    ) -> Result<i64, Box<dyn std::error::Error>> {
+        let value = self.nonnegative_u64(name, default as u64)?;
+        u32::try_from(value)
+            .map(i64::from)
+            .map_err(|_| format!("{name} is too large").into())
     }
 
     pub(super) fn nonnegative_u64(

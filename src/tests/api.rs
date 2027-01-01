@@ -91,7 +91,7 @@ async fn locked_resources_state() -> SharedState {
         &state.db,
         "locked-workspace",
         "Hidden workspace",
-        Some("test-password"),
+        Some(&db::hash_password("test-password")),
         None,
     )
     .await
@@ -102,8 +102,7 @@ async fn locked_resources_state() -> SharedState {
         "locked-note",
         "Hidden note",
         false,
-        None,
-        None,
+        db::NoteCreator::default(),
     )
     .await
     .unwrap();
@@ -111,7 +110,7 @@ async fn locked_resources_state() -> SharedState {
         &state.db,
         "locked-pad",
         "Hidden pad",
-        Some("test-password"),
+        Some(&db::hash_password("test-password")),
         None,
     )
     .await

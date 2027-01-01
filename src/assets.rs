@@ -55,6 +55,9 @@ const MODULES: &[&str] = &[
     "select",
 ];
 
+/// Marks the application's own scripts; replaced in every response.
+const CSP_NONCE: &str = "__CSP_NONCE__";
+
 pub fn render_html(
     template: &str,
     asset_version: &str,
@@ -106,7 +109,7 @@ pub fn render_html(
             ),
         );
 
-    let mut response = Html(html).into_response();
+    let mut response = html_response(html);
     response.headers_mut().insert(
         header::CACHE_CONTROL,
         HeaderValue::from_static("private, no-cache, no-store"),
@@ -114,10 +117,42 @@ pub fn render_html(
     response
 }
 
+/// Sends a page with a fresh nonce, so only the scripts the application itself put
+/// on the page can run.
+pub fn html_response(html: String) -> Response {
+    let nonce = crate::db::random_suffix(32);
+    let mut response = Html(html.replace(CSP_NONCE, &nonce)).into_response();
+    response.headers_mut().insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_str(&content_security_policy(&nonce)).expect("the nonce is alphanumeric"),
+    );
+    response
+}
+
+fn content_security_policy(nonce: &str) -> String {
+    // Notes may embed pictures, sound and video from any address, and both the
+    // previews and the diagrams set inline styles.
+    format!(
+        "default-src 'self'; \
+         script-src 'self' 'nonce-{nonce}'; \
+         script-src-attr 'none'; \
+         style-src 'self' 'unsafe-inline'; \
+         img-src 'self' data: blob: http: https:; \
+         media-src 'self' data: blob: http: https:; \
+         font-src 'self' data:; \
+         connect-src 'self'; \
+         frame-src https://www.youtube-nocookie.com; \
+         object-src 'none'; \
+         base-uri 'self'; \
+         form-action 'self'; \
+         frame-ancestors 'none'"
+    )
+}
+
 fn loading_bootstrap() -> String {
     // Embedded critical CSS and controller are available before the external assets.
     format!(
-        "<style>{}</style><script>{}</script>",
+        "<style>{}</style><script nonce=\"__CSP_NONCE__\">{}</script>",
         include_str!("../static/css/boot-loading.css"),
         include_str!("../static/js/boot-loading.js"),
     )
@@ -148,11 +183,11 @@ fn loading_overlay() -> &'static str {
 }
 
 pub fn theme_bootstrap() -> &'static str {
-    r#"<script>(()=>{const key="rustpad:theme",guestKey="rustpad:guest-theme",authKey="rustpad:auth-state";let theme=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";try{const signedIn=localStorage.getItem(authKey)==="1";const saved=signedIn?localStorage.getItem(key):(localStorage.getItem(guestKey)||localStorage.getItem(key));if(saved==="light"||saved==="dark")theme=saved}catch{}const root=document.documentElement;root.dataset.theme=theme;root.style.colorScheme=theme;const meta=document.querySelector('meta[name="color-scheme"]');if(meta)meta.content=theme})();</script>"#
+    r#"<script nonce="__CSP_NONCE__">(()=>{const key="rustpad:theme",guestKey="rustpad:guest-theme",authKey="rustpad:auth-state";let theme=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";try{const signedIn=localStorage.getItem(authKey)==="1";const saved=signedIn?localStorage.getItem(key):(localStorage.getItem(guestKey)||localStorage.getItem(key));if(saved==="light"||saved==="dark")theme=saved}catch{}const root=document.documentElement;root.dataset.theme=theme;root.style.colorScheme=theme;const meta=document.querySelector('meta[name="color-scheme"]');if(meta)meta.content=theme})();</script>"#
 }
 
 pub fn language_bootstrap() -> &'static str {
-    r#"<script>(()=>{const key="rustpad:language",guestKey="rustpad:guest-language",authKey="rustpad:auth-state";let lang="en";try{const signedIn=localStorage.getItem(authKey)==="1";const saved=signedIn?localStorage.getItem(key):(localStorage.getItem(guestKey)||localStorage.getItem(key));if(saved)lang=saved}catch{}const root=document.documentElement;root.lang=lang;if(lang!=="en"){root.dataset.i18nPending="true";root.style.visibility="hidden"}})();</script>"#
+    r#"<script nonce="__CSP_NONCE__">(()=>{const key="rustpad:language",guestKey="rustpad:guest-language",authKey="rustpad:auth-state";let lang="en";try{const signedIn=localStorage.getItem(authKey)==="1";const saved=signedIn?localStorage.getItem(key):(localStorage.getItem(guestKey)||localStorage.getItem(key));if(saved)lang=saved}catch{}const root=document.documentElement;root.lang=lang;if(lang!=="en"){root.dataset.i18nPending="true";root.style.visibility="hidden"}})();</script>"#
 }
 
 pub fn stylesheet_tag(asset_version: &str, name: &str) -> String {
@@ -164,7 +199,7 @@ pub fn import_map_tag(asset_version: &str) -> String {
 }
 
 pub fn i18n_entrypoint() -> &'static str {
-    r#"<script type="module">import { initI18n } from "@rustpad/i18n";await initI18n();</script>"#
+    r#"<script type="module" nonce="__CSP_NONCE__">import { initI18n } from "@rustpad/i18n";await initI18n();</script>"#
 }
 
 fn frontend_config(
@@ -174,7 +209,7 @@ fn frontend_config(
     asset_version: &str,
 ) -> String {
     format!(
-        r#"<script>window.__RUSTPAD_CONFIG__=Object.freeze({{frontendLogLevel:"{}",uploadMaxSizeBytes:{},externalAuth:{},assetVersion:"{}"}});</script>"#,
+        r#"<script nonce="__CSP_NONCE__">window.__RUSTPAD_CONFIG__=Object.freeze({{frontendLogLevel:"{}",uploadMaxSizeBytes:{},externalAuth:{},assetVersion:"{}"}});</script>"#,
         escape_js_string(frontend_log_level),
         upload_max_size_bytes,
         external_auth,
@@ -209,7 +244,7 @@ impl<'a> AssetUrls<'a> {
     fn entrypoint(&self, name: &str) -> String {
         let entrypoint = self.url(&format!("js/{name}.js"));
         format!(
-            r#"<script type="module">const boot=window.__RUSTPAD_LOADING__;try{{const [i18n,prefs,select]=await Promise.all([import("@rustpad/i18n"),import("@rustpad/preferences"),import("@rustpad/select")]);boot?.complete("js");await i18n.initI18n();boot?.complete("language");prefs.initHeaderPreferences();await import("{}");select.initSelectControls();boot?.complete("libraries");}}catch(error){{console.error("RustPad startup failed",error);boot?.fail(error);}}</script>"#,
+            r#"<script type="module" nonce="__CSP_NONCE__">const boot=window.__RUSTPAD_LOADING__;try{{const [i18n,prefs,select]=await Promise.all([import("@rustpad/i18n"),import("@rustpad/preferences"),import("@rustpad/select")]);boot?.complete("js");await i18n.initI18n();boot?.complete("language");prefs.initHeaderPreferences();await import("{}");select.initSelectControls();boot?.complete("libraries");}}catch(error){{console.error("RustPad startup failed",error);boot?.fail(error);}}</script>"#,
             escape_js_string(&entrypoint)
         )
     }
@@ -226,7 +261,9 @@ impl<'a> AssetUrls<'a> {
             .collect::<Vec<_>>()
             .join(",");
 
-        format!(r#"<script type="importmap">{{"imports":{{{imports}}}}}</script>"#)
+        format!(
+            r#"<script type="importmap" nonce="__CSP_NONCE__">{{"imports":{{{imports}}}}}</script>"#
+        )
     }
 }
 

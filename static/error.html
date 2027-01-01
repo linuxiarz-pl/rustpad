@@ -21,10 +21,13 @@
       <p>__ERROR_MESSAGE__</p>
       <div class="error-actions">
         <a class="primary-button inline-button" href="__PRIMARY_URL__">__PRIMARY_LABEL__</a>
-        <button class="secondary-button inline-button" type="button" onclick="history.back()">Back</button>
+        <button class="secondary-button inline-button" type="button" id="error-back">Back</button>
       </div>
     </section>
   </main>
+  <script nonce="__CSP_NONCE__">
+    document.getElementById("error-back").addEventListener("click", () => history.back());
+  </script>
 </body>
 
 </html>

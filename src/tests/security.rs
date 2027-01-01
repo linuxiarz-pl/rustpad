@@ -33,18 +33,132 @@ fn account_sessions_are_cookie_only() {
     assert_eq!(session_token(&headers), Some("cookie-token"));
 }
 
-#[test]
-fn prefers_proxy_controlled_real_ip() {
+fn resolved(settings: &ProxySettings, peer: &str, forwarded: &[(&'static str, &str)]) -> String {
     let mut headers = HeaderMap::new();
-    headers.insert(
-        axum::http::HeaderName::from_static("x-forwarded-for"),
-        HeaderValue::from_static("203.0.113.10"),
+    // A client must not be able to choose its own key.
+    headers.insert(CLIENT_KEY_HEADER, HeaderValue::from_static("ip:spoofed"));
+    for (name, value) in forwarded {
+        headers.append(*name, HeaderValue::from_str(value).unwrap());
+    }
+    resolve_client_address(settings, Some(peer.parse().unwrap()), &mut headers);
+    client_key(&headers)
+}
+
+#[test]
+fn direct_clients_cannot_choose_their_address() {
+    let settings = ProxySettings::default();
+    for header in ["x-forwarded-for", "x-real-ip", "cf-connecting-ip"] {
+        assert_eq!(
+            resolved(&settings, "203.0.113.7", &[(header, "198.51.100.1")]),
+            "ip:203.0.113.7"
+        );
+    }
+}
+
+#[test]
+fn forwarded_addresses_are_read_from_the_right() {
+    let settings = ProxySettings::default();
+    assert_eq!(
+        resolved(
+            &settings,
+            "172.18.0.2",
+            &[("x-forwarded-for", "1.1.1.1, 198.51.100.9, 10.0.0.4")]
+        ),
+        "ip:198.51.100.9"
     );
-    headers.insert(
-        axum::http::HeaderName::from_static("x-real-ip"),
-        HeaderValue::from_static("198.51.100.20"),
+    // Repeated headers are one list.
+    assert_eq!(
+        resolved(
+            &settings,
+            "127.0.0.1",
+            &[
+                ("x-forwarded-for", "1.1.1.1"),
+                ("x-forwarded-for", "198.51.100.9")
+            ]
+        ),
+        "ip:198.51.100.9"
     );
-    assert_eq!(client_key(&headers), "ip:198.51.100.20");
+    assert_eq!(
+        resolved(
+            &settings,
+            "::ffff:127.0.0.1",
+            &[("x-real-ip", "198.51.100.9")]
+        ),
+        "ip:198.51.100.9"
+    );
+    assert_eq!(
+        resolved(
+            &settings,
+            "172.18.0.2",
+            &[("x-forwarded-for", "192.168.1.5")]
+        ),
+        "ip:192.168.1.5"
+    );
+    assert_eq!(
+        resolved(
+            &settings,
+            "127.0.0.1",
+            &[("x-forwarded-for", "2001:db8:1:2:aaaa::5")]
+        ),
+        "ip:2001:db8:1:2::/64"
+    );
+}
+
+#[test]
+fn cloudflare_header_requires_explicit_configuration() {
+    let spoofed = [
+        ("cf-connecting-ip", "1.1.1.1"),
+        ("x-forwarded-for", "198.51.100.9"),
+    ];
+    assert_eq!(
+        resolved(&ProxySettings::default(), "127.0.0.1", &spoofed),
+        "ip:198.51.100.9"
+    );
+    let cloudflare = ProxySettings::parse("private", "cf-connecting-ip").unwrap();
+    assert_eq!(resolved(&cloudflare, "127.0.0.1", &spoofed), "ip:1.1.1.1");
+}
+
+#[test]
+fn explicit_proxy_list_replaces_private_networks() {
+    let settings = ProxySettings::parse("10.0.0.0/8, 192.0.2.4", "auto").unwrap();
+    let forwarded = [("x-forwarded-for", "1.1.1.1, 192.168.1.5")];
+    assert_eq!(
+        resolved(&settings, "192.0.2.4", &forwarded),
+        "ip:192.168.1.5"
+    );
+    assert_eq!(
+        resolved(&settings, "172.18.0.2", &forwarded),
+        "ip:172.18.0.2"
+    );
+
+    let none = ProxySettings::parse("none", "auto").unwrap();
+    assert_eq!(resolved(&none, "127.0.0.1", &forwarded), "ip:127.0.0.1");
+
+    for invalid in ["10.0.0.0/33", "proxy.example", "10.0.0.1/", ""] {
+        assert!(ProxySettings::parse(invalid, "auto").is_err(), "{invalid}");
+    }
+    assert!(ProxySettings::parse("private", "x-client-ip").is_err());
+}
+
+#[test]
+fn proxy_without_client_addresses_gets_higher_limits() {
+    let settings = ProxySettings::default();
+    let shared = resolved(&settings, "172.18.0.2", &[]);
+    assert_eq!(shared, "proxy:172.18.0.2");
+    assert_eq!(client_limit(&shared, 30), 300);
+    assert_eq!(client_limit("ip:198.51.100.9", 30), 30);
+}
+
+#[test]
+fn https_is_recognised_only_from_trusted_proxies() {
+    let settings = ProxySettings::default();
+    let https = |peer: &str| {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-forwarded-proto", HeaderValue::from_static("https"));
+        resolve_client_address(&settings, Some(peer.parse().unwrap()), &mut headers).https
+    };
+    assert!(https("127.0.0.1"));
+    assert!(!https("203.0.113.7"));
 }
 
 #[test]

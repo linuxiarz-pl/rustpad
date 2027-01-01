@@ -26,6 +26,12 @@ impl ApiError {
             message: message.into(),
         }
     }
+    pub(crate) fn conflict(message: &str) -> Self {
+        Self {
+            status: StatusCode::CONFLICT,
+            message: message.into(),
+        }
+    }
     pub(crate) fn rate_limited(message: &str) -> Self {
         Self {
             status: StatusCode::TOO_MANY_REQUESTS,

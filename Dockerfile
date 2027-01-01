@@ -19,7 +19,7 @@ COPY static ./static
 COPY --from=browser-libs /app/static/libs/mermaid ./static/libs/mermaid
 COPY --from=browser-libs /app/static/libs/highlight ./static/libs/highlight
 
-RUN cargo build --release
+RUN cargo build --release --locked
 
 FROM debian:13-slim AS runtime
 RUN apt-get update \

@@ -66,6 +66,12 @@ pub struct PresenceUser {
     pub color: Option<String>,
 }
 
+fn password_check_threads() -> usize {
+    std::thread::available_parallelism()
+        .map_or(2, |threads| threads.get())
+        .clamp(2, 8)
+}
+
 fn compact_presence_name(name: &str) -> String {
     let trimmed = name.trim();
     let Some((first, rest)) = trimmed.split_once('.') else {
@@ -98,8 +104,66 @@ struct PresenceConnection {
 pub enum RoomEvent {
     Document(NoteUpdate),
     Presence(Vec<PresenceUser>),
-    Chat { sender: String, text: String },
-    PasswordRequired { except_client_id: Option<String> },
+    Chat {
+        sender: String,
+        text: String,
+    },
+    PasswordRequired {
+        except_client_id: Option<String>,
+    },
+    /// The document no longer exists under this address.
+    Closed,
+}
+
+/// Operator-tunable protections. Tests and embedders get the documented defaults.
+#[derive(Debug, Clone)]
+pub struct SecuritySettings {
+    pub proxies: crate::security::proxy::ProxySettings,
+    pub create_limit_per_hour: u32,
+    pub mail_limit_per_hour: u32,
+    pub websocket_max_connections: u32,
+    pub websocket_max_connections_per_client: u32,
+    /// Saves by one author within this time are kept as one history entry; 0 disables it.
+    pub history_merge_seconds: i64,
+    /// 0 keeps the complete history.
+    pub history_retention_days: i64,
+    pub note_transfer_ttl_days: i64,
+    pub user_session_max_days: i64,
+}
+
+impl Default for SecuritySettings {
+    fn default() -> Self {
+        Self {
+            proxies: Default::default(),
+            create_limit_per_hour: 120,
+            mail_limit_per_hour: 100,
+            websocket_max_connections: 5_000,
+            websocket_max_connections_per_client: 200,
+            history_merge_seconds: 10,
+            history_retention_days: 0,
+            note_transfer_ttl_days: 14,
+            user_session_max_days: 30,
+        }
+    }
+}
+
+/// Releases its connection slot when the socket task ends.
+#[derive(Debug)]
+pub struct ConnectionSlot {
+    slots: Arc<std::sync::Mutex<HashMap<String, u32>>>,
+    client_key: String,
+}
+
+impl Drop for ConnectionSlot {
+    fn drop(&mut self) {
+        let mut slots = self.slots.lock().expect("connection slots");
+        if let Some(count) = slots.get_mut(&self.client_key) {
+            *count -= 1;
+            if *count == 0 {
+                slots.remove(&self.client_key);
+            }
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -121,6 +185,9 @@ pub struct AppState {
     pub user_session_ttl_days: i64,
     pub unconfirmed_account_ttl_days: i64,
     pub ldap: Option<crate::auth::ldap::LdapConfig>,
+    pub settings: SecuritySettings,
+    connection_slots: Arc<std::sync::Mutex<HashMap<String, u32>>>,
+    password_checks: Arc<tokio::sync::Semaphore>,
     channels: RwLock<HashMap<String, broadcast::Sender<RoomEvent>>>,
     collaborative_documents: RwLock<HashMap<String, Weak<Mutex<CollaborativeDocument>>>>,
     presence: RwLock<HashMap<String, HashMap<u64, PresenceConnection>>>,
@@ -167,6 +234,9 @@ impl AppState {
             user_session_ttl_days,
             unconfirmed_account_ttl_days,
             ldap,
+            settings: SecuritySettings::default(),
+            connection_slots: Arc::default(),
+            password_checks: Arc::new(tokio::sync::Semaphore::new(password_check_threads())),
             channels: RwLock::new(HashMap::new()),
             collaborative_documents: RwLock::new(HashMap::new()),
             presence: RwLock::new(HashMap::new()),
@@ -174,6 +244,81 @@ impl AppState {
             rate_limits: Mutex::new(HashMap::new()),
         }
     }
+
+    /// Reserves a WebSocket connection slot, or returns None when the client or
+    /// the server already has too many open connections.
+    pub fn open_connection(&self, client_key: &str) -> Option<ConnectionSlot> {
+        let per_client = crate::security::client_limit(
+            client_key,
+            self.settings.websocket_max_connections_per_client,
+        );
+        let mut slots = self.connection_slots.lock().expect("connection slots");
+        let total = slots.values().map(|count| u64::from(*count)).sum::<u64>();
+        let current = slots.get(client_key).copied().unwrap_or(0);
+        if total >= u64::from(self.settings.websocket_max_connections) || current >= per_client {
+            return None;
+        }
+        slots.insert(client_key.to_owned(), current + 1);
+        Some(ConnectionSlot {
+            slots: self.connection_slots.clone(),
+            client_key: client_key.to_owned(),
+        })
+    }
+
+    /// Runs password hashing outside the async workers and limits how many
+    /// hashes are computed at once.
+    pub async fn password_work<T: Send + 'static>(
+        &self,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> T {
+        let _permit = self
+            .password_checks
+            .acquire()
+            .await
+            .expect("password semaphore is never closed");
+        tokio::task::spawn_blocking(work)
+            .await
+            .expect("password hashing does not panic")
+    }
+
+    /// Checks an Argon2 hash; a missing hash or password never matches.
+    pub async fn verify_password(&self, hash: Option<&str>, password: Option<&str>) -> bool {
+        let (Some(hash), Some(password)) = (hash, password.filter(|value| !value.is_empty()))
+        else {
+            return false;
+        };
+        let (hash, password) = (hash.to_owned(), password.to_owned());
+        self.password_work(move || crate::db::password_matches(&hash, &password))
+            .await
+    }
+
+    /// Verifies a workspace or note password within the per-client limits.
+    /// Returns the remaining lockout in seconds when the limits are used up.
+    pub async fn verify_resource_password(
+        &self,
+        client_key: &str,
+        kind: &str,
+        slug: &str,
+        password_hash: &str,
+        password: &str,
+    ) -> Result<bool, u64> {
+        let window = Duration::from_secs(15 * 60);
+        let client_limit_key = format!("resource-password-client:{client_key}");
+        let limit_key = format!("resource-password:{client_key}:{kind}:{slug}");
+        for (key, limit) in [(&client_limit_key, 50), (&limit_key, 10)] {
+            let limit = crate::security::client_limit(client_key, limit);
+            self.check_rate_limit(key.clone(), limit, window).await?;
+        }
+        let password_ok = self
+            .verify_password(Some(password_hash), Some(password))
+            .await;
+        if password_ok {
+            self.clear_rate_limit(&limit_key).await;
+            self.refund_rate_limit(&client_limit_key).await;
+        }
+        Ok(password_ok)
+    }
+
     pub async fn check_rate_limit(
         &self,
         key: String,
@@ -211,6 +356,21 @@ impl AppState {
         }
         entry.attempts += 1;
         Ok(())
+    }
+
+    /// Whether an unexpired entry exists, without counting an attempt.
+    pub async fn has_rate_limit_entry(&self, key: &str) -> bool {
+        let limits = self.rate_limits.lock().await;
+        limits
+            .get(key)
+            .is_some_and(|entry| entry.started_at.elapsed() < entry.window)
+    }
+
+    /// Takes back one counted attempt, for limits that should count failures only.
+    pub async fn refund_rate_limit(&self, key: &str) {
+        if let Some(entry) = self.rate_limits.lock().await.get_mut(key) {
+            entry.attempts = entry.attempts.saturating_sub(1);
+        }
     }
 
     pub async fn clear_rate_limit(&self, key: &str) {
@@ -288,6 +448,14 @@ impl AppState {
         let sender = self.channels.read().await.get(&key).cloned();
         if let Some(sender) = sender {
             let _ = sender.send(RoomEvent::PasswordRequired { except_client_id });
+        }
+    }
+    /// Ends open editor connections of a note that was moved or deleted.
+    pub async fn close_note_room(&self, workspace_slug: &str, note_slug: &str) {
+        let key = Self::note_room_key(workspace_slug, note_slug);
+        let sender = self.channels.read().await.get(&key).cloned();
+        if let Some(sender) = sender {
+            let _ = sender.send(RoomEvent::Closed);
         }
     }
     pub async fn notify_workspace_password_required(

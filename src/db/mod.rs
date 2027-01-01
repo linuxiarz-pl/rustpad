@@ -20,13 +20,41 @@ use sqlx::{Any, Row, Transaction, any::AnyRow};
 
 mod editor_preferences;
 mod files;
+mod history;
 mod note_transfers;
 mod public_pages;
 
 pub use editor_preferences::*;
 pub use files::*;
+pub use history::*;
 pub use note_transfers::*;
 pub use public_pages::*;
+
+/// Rewrites `?` placeholders into `$1..$n` for PostgreSQL.
+fn sql(kind: DatabaseKind, query: &str) -> String {
+    if kind != DatabaseKind::Postgres {
+        return query.to_owned();
+    }
+    let mut output = String::with_capacity(query.len() + 8);
+    let mut index = 0;
+    for character in query.chars() {
+        if character == '?' {
+            index += 1;
+            output.push('$');
+            output.push_str(&index.to_string());
+        } else {
+            output.push(character);
+        }
+    }
+    output
+}
+
+fn now_expression(kind: DatabaseKind) -> &'static str {
+    match kind {
+        DatabaseKind::Postgres => "(CURRENT_TIMESTAMP::text)",
+        DatabaseKind::Sqlite | DatabaseKind::MySql => "CURRENT_TIMESTAMP",
+    }
+}
 
 async fn inserted_id(
     kind: DatabaseKind,
@@ -74,6 +102,16 @@ pub struct Note {
     pub created_by: Option<String>,
     #[serde(skip_serializing)]
     pub created_by_guest_id: Option<String>,
+    #[serde(skip_serializing)]
+    pub created_by_user_id: Option<i64>,
+}
+
+/// The displayed name, and the account or browser that owns the note.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoteCreator<'a> {
+    pub name: Option<&'a str>,
+    pub user_id: Option<i64>,
+    pub guest_id: Option<&'a str>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -107,6 +145,7 @@ struct SqliteNote {
     protected: i64,
     created_by: Option<String>,
     created_by_guest_id: Option<String>,
+    created_by_user_id: Option<i64>,
 }
 
 impl From<SqliteNote> for Note {
@@ -123,6 +162,7 @@ impl From<SqliteNote> for Note {
             protected: value.protected != 0,
             created_by: value.created_by,
             created_by_guest_id: value.created_by_guest_id,
+            created_by_user_id: value.created_by_user_id,
         }
     }
 }
@@ -156,12 +196,9 @@ pub async fn create_workspace(
     pool: &Database,
     slug: &str,
     title: &str,
-    password: Option<&str>,
+    password_hash: Option<&str>,
     created_by_guest_id: Option<&str>,
 ) -> Result<Workspace, sqlx::Error> {
-    let password_hash = password
-        .filter(|value| !value.is_empty())
-        .map(hash_password);
     sqlx::query(queries::get(pool.kind(), queries::Q002))
         .bind(slug)
         .bind(title)
@@ -179,9 +216,8 @@ pub async fn create_workspace(
 pub async fn set_workspace_password(
     pool: &Database,
     slug: &str,
-    password: &str,
+    password_hash: Option<&str>,
 ) -> Result<(), sqlx::Error> {
-    let password_hash = hash_password(password);
     sqlx::query(queries::get(
         pool.kind(),
         queries::USER_SET_WORKSPACE_PASSWORD,
@@ -207,24 +243,6 @@ pub async fn set_workspace_archive_deleted_notes(
     .execute(pool.pool())
     .await?;
     Ok(())
-}
-
-pub fn verify_workspace_password(workspace: &Workspace, password: Option<&str>) -> bool {
-    match (
-        &workspace.password_hash,
-        password.filter(|value| !value.is_empty()),
-    ) {
-        (None, _) => false,
-        (Some(hash), Some(password)) => PasswordHash::new(hash)
-            .ok()
-            .and_then(|parsed| {
-                Argon2::default()
-                    .verify_password(password.as_bytes(), &parsed)
-                    .ok()
-            })
-            .is_some(),
-        (Some(_), None) => false,
-    }
 }
 
 pub async fn list_notes(pool: &Database, workspace_id: i64) -> Result<Vec<Note>, sqlx::Error> {
@@ -444,16 +462,16 @@ pub async fn create_note(
     slug: &str,
     title: &str,
     protected: bool,
-    created_by: Option<&str>,
-    created_by_guest_id: Option<&str>,
+    creator: NoteCreator<'_>,
 ) -> Result<Note, sqlx::Error> {
     sqlx::query(queries::get(pool.kind(), queries::Q005))
         .bind(workspace_id)
         .bind(slug)
         .bind(title)
         .bind(protected)
-        .bind(created_by)
-        .bind(created_by_guest_id)
+        .bind(creator.name)
+        .bind(creator.guest_id)
+        .bind(creator.user_id)
         .execute(pool.pool())
         .await?;
 
@@ -501,12 +519,17 @@ pub async fn save_revision(
     owner_map: &str,
 ) -> Result<(i64, String), sqlx::Error> {
     let mut tx = pool.pool().begin().await?;
-    sqlx::query(queries::get(pool.kind(), queries::Q006))
+    let updated = sqlx::query(queries::get(pool.kind(), queries::Q006))
         .bind(content)
         .bind(owner_map)
         .bind(note_id)
+        .bind(workspace_id)
         .execute(&mut *tx)
         .await?;
+    // The note was moved, archived or deleted since the caller loaded it.
+    if updated.rows_affected() != 1 {
+        return Err(sqlx::Error::RowNotFound);
+    }
     sqlx::query(queries::get(pool.kind(), queries::Q007))
         .bind(workspace_id)
         .execute(&mut *tx)
@@ -539,12 +562,17 @@ pub async fn save_collaborative_revision(
     collaboration_update_id: i64,
 ) -> Result<(i64, String), sqlx::Error> {
     let mut tx = pool.pool().begin().await?;
-    sqlx::query(queries::get(pool.kind(), queries::Q006))
+    let updated = sqlx::query(queries::get(pool.kind(), queries::Q006))
         .bind(content)
         .bind(owner_map)
         .bind(note_id)
+        .bind(workspace_id)
         .execute(&mut *tx)
         .await?;
+    // The note was moved, archived or deleted since the caller loaded it.
+    if updated.rows_affected() != 1 {
+        return Err(sqlx::Error::RowNotFound);
+    }
     sqlx::query(queries::get(pool.kind(), queries::Q007))
         .bind(workspace_id)
         .execute(&mut *tx)
@@ -608,12 +636,22 @@ pub fn random_suffix(length: usize) -> String {
         .collect()
 }
 
-fn hash_password(password: &str) -> String {
+/// Slow on purpose; call it through `AppState::password_work`.
+pub fn hash_password(password: &str) -> String {
     let salt = SaltString::generate(&mut OsRng);
     Argon2::default()
         .hash_password(password.as_bytes(), &salt)
         .expect("Argon2 hashing should succeed")
         .to_string()
+}
+
+/// Slow on purpose; call it through `AppState::verify_password`.
+pub fn password_matches(hash: &str, password: &str) -> bool {
+    PasswordHash::new(hash).is_ok_and(|hash| {
+        Argon2::default()
+            .verify_password(password.as_bytes(), &hash)
+            .is_ok()
+    })
 }
 
 pub fn normalize_timestamp(value: &str) -> String {
@@ -681,12 +719,9 @@ pub async fn create_pad(
     pool: &Database,
     slug: &str,
     title: &str,
-    password: Option<&str>,
+    password_hash: Option<&str>,
     created_by_guest_id: Option<&str>,
 ) -> Result<Pad, sqlx::Error> {
-    let password_hash = password
-        .filter(|value| !value.is_empty())
-        .map(hash_password);
     sqlx::query(queries::get(pool.kind(), queries::Q012))
         .bind(slug)
         .bind(title)
@@ -721,33 +756,14 @@ pub async fn rename_pad(pool: &Database, pad_id: i64, title: &str) -> Result<(),
 pub async fn set_pad_password(
     pool: &Database,
     slug: &str,
-    password: &str,
+    password_hash: Option<&str>,
 ) -> Result<(), sqlx::Error> {
-    let password_hash = hash_password(password);
     sqlx::query(queries::get(pool.kind(), queries::USER_SET_PAD_PASSWORD))
         .bind(password_hash)
         .bind(slug)
         .execute(pool.pool())
         .await?;
     Ok(())
-}
-
-pub fn verify_pad_password(pad: &Pad, password: Option<&str>) -> bool {
-    match (
-        &pad.password_hash,
-        password.filter(|value| !value.is_empty()),
-    ) {
-        (None, _) => false,
-        (Some(hash), Some(password)) => PasswordHash::new(hash)
-            .ok()
-            .and_then(|parsed| {
-                Argon2::default()
-                    .verify_password(password.as_bytes(), &parsed)
-                    .ok()
-            })
-            .is_some(),
-        (Some(_), None) => false,
-    }
 }
 
 pub async fn save_pad_revision(
@@ -887,6 +903,7 @@ impl<'r> sqlx::FromRow<'r, AnyRow> for Note {
             protected: protected != 0,
             created_by: crate::row_decode::optional_text(row, "created_by")?,
             created_by_guest_id: crate::row_decode::optional_text(row, "created_by_guest_id")?,
+            created_by_user_id: row.try_get("created_by_user_id")?,
         })
     }
 }

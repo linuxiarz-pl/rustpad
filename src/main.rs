@@ -36,9 +36,9 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    rustls::crypto::ring::default_provider()
+    rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
-        .map_err(|_| "failed to install rustls ring CryptoProvider")?;
+        .map_err(|_| "failed to install rustls CryptoProvider")?;
 
     dotenvy::dotenv().ok();
     let cli = parse_command()?;
@@ -105,7 +105,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         storage_driver = storage.backend_name(),
         "file storage ready"
     );
-    let state = Arc::new(AppState::new(
+    let mut state = AppState::new(
         db,
         config.asset_version.clone(),
         storage,
@@ -123,15 +123,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         config.user_session_ttl_days,
         config.unconfirmed_account_ttl_days,
         config.ldap.clone(),
-    ));
+    );
+    state.settings = config.security.clone();
+    let state = Arc::new(state);
+    auth::hash_stored_session_tokens(&state).await?;
     let cleanup_state = state.clone();
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(24 * 60 * 60));
         loop {
             interval.tick().await;
-            let cutoff = (chrono::Utc::now()
-                - chrono::Duration::days(cleanup_state.unconfirmed_account_ttl_days))
-            .to_rfc3339();
+            let cutoff = db::timestamp_cutoff(cleanup_state.unconfirmed_account_ttl_days);
             match sqlx::query(crate::queries::get(
                 cleanup_state.db.kind(),
                 crate::queries::AUTH_DELETE_EXPIRED_UNCONFIRMED_USERS,
@@ -148,6 +149,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Err(error) => {
                     tracing::error!(%error, "failed to remove expired unconfirmed accounts")
                 }
+            }
+            if let Err(error) = db::delete_expired_note_transfers(
+                &cleanup_state.db,
+                cleanup_state.settings.note_transfer_ttl_days,
+            )
+            .await
+            {
+                tracing::error!(%error, "failed to remove expired note transfers");
+            }
+            if cleanup_state.settings.history_retention_days > 0 {
+                match db::delete_old_revisions(
+                    &cleanup_state.db,
+                    cleanup_state.settings.history_retention_days,
+                )
+                .await
+                {
+                    Ok(deleted) => info!(deleted, "removed old document history"),
+                    Err(error) => tracing::error!(%error, "failed to remove old document history"),
+                }
+            }
+            match auth::delete_expired_sessions(&cleanup_state).await {
+                Ok(0) => {}
+                Ok(deleted) => info!(deleted, "removed expired user sessions"),
+                Err(error) => tracing::error!(%error, "failed to remove expired user sessions"),
             }
             let now = chrono::Utc::now().to_rfc3339();
             match sqlx::query(crate::queries::get(
@@ -195,11 +220,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     info!(%address, "RustPad is running");
-    let app_server =
-        axum::serve(listener, app).with_graceful_shutdown(wait_for_shutdown(shutdown_rx.clone()));
+    let app_server = axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(wait_for_shutdown(shutdown_rx.clone()));
     if let Some(files_listener) = files_listener {
-        let files_server = axum::serve(files_listener, app::files_router(state))
-            .with_graceful_shutdown(wait_for_shutdown(shutdown_rx));
+        let files_server = axum::serve(
+            files_listener,
+            app::files_router(state).into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(wait_for_shutdown(shutdown_rx));
         tokio::try_join!(async { app_server.await }, async { files_server.await })?;
     } else {
         app_server.await?;

@@ -57,7 +57,7 @@ async fn logout_only_revokes_current_browser_session_and_password_access() {
     let expires_at = (Utc::now() + Duration::days(7)).to_rfc3339();
     for session in ["current-session", "other-device-session"] {
         sqlx::query("INSERT INTO user_sessions (token, user_id, expires_at) VALUES (?, 1, ?)")
-            .bind(session)
+            .bind(session_token_key(session))
             .bind(&expires_at)
             .execute(state.db.pool())
             .await
@@ -111,13 +111,13 @@ async fn logout_only_revokes_current_browser_session_and_password_access() {
 
     let current_session_count: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM user_sessions WHERE token = ?")
-            .bind("current-session")
+            .bind(session_token_key("current-session"))
             .fetch_one(state.db.pool())
             .await
             .unwrap();
     let other_session_count: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM user_sessions WHERE token = ?")
-            .bind("other-device-session")
+            .bind(session_token_key("other-device-session"))
             .fetch_one(state.db.pool())
             .await
             .unwrap();
@@ -218,7 +218,7 @@ async fn valid_session_status_returns_profile_and_refreshes_cookie() {
     .await
     .unwrap();
     sqlx::query("INSERT INTO user_sessions (token, user_id, expires_at) VALUES (?, 1, ?)")
-        .bind("valid-session")
+        .bind(session_token_key("valid-session"))
         .bind((Utc::now() + Duration::days(7)).to_rfc3339())
         .execute(state.db.pool())
         .await
@@ -266,7 +266,7 @@ async fn missing_or_expired_session_returns_guest_and_clears_stale_cookie() {
     .await
     .unwrap();
     sqlx::query("INSERT INTO user_sessions (token, user_id, expires_at) VALUES (?, 1, ?)")
-        .bind("expired-session")
+        .bind(session_token_key("expired-session"))
         .bind((Utc::now() - Duration::days(1)).to_rfc3339())
         .execute(state.db.pool())
         .await
@@ -390,7 +390,7 @@ async fn sharing_test_state() -> SharedState {
     }
     for (token, user_id) in [("owner-session", 1_i64), ("collaborator-session", 2)] {
         sqlx::query("INSERT INTO user_sessions (token, user_id, expires_at) VALUES (?, ?, ?)")
-            .bind(token)
+            .bind(session_token_key(token))
             .bind(user_id)
             .bind((Utc::now() + Duration::days(7)).to_rfc3339())
             .execute(state.db.pool())
@@ -515,4 +515,228 @@ async fn cleanup_migration_keeps_access_to_existing_resources() {
         access_records(&state, "pad", "existing-workspace").await,
         [0; 5]
     );
+}
+
+fn request_from(address: &str) -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    crate::security::resolve_client_address(
+        &Default::default(),
+        Some(address.parse().unwrap()),
+        &mut headers,
+    );
+    headers
+}
+
+#[tokio::test]
+async fn password_change_ends_other_sessions_and_pending_links() {
+    let state = sharing_test_state().await;
+    let old_hash = hash_password(&state, "first password").await.unwrap();
+    sqlx::query("UPDATE users SET password_hash = ? WHERE id = 1")
+        .bind(old_hash)
+        .execute(state.db.pool())
+        .await
+        .unwrap();
+    for statement in [
+        format!(
+            "INSERT INTO user_sessions (token, user_id, expires_at) VALUES ('{}', 1, '2999-01-01T00:00:00+00:00')",
+            session_token_key("other-device")
+        ),
+        "INSERT INTO password_reset_tokens (token, user_id, expires_at) VALUES ('reset', 1, '2999-01-01T00:00:00+00:00')".into(),
+    ] {
+        sqlx::query(&statement)
+            .execute(state.db.pool())
+            .await
+            .unwrap();
+    }
+
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        header::COOKIE,
+        axum::http::HeaderValue::from_str(&format!(
+            "{}=owner-session",
+            crate::security::SESSION_COOKIE
+        ))
+        .unwrap(),
+    );
+    let request = serde_json::json!({
+        "password": "first password",
+        "new_password": "second password",
+    });
+    let _ = update_profile(
+        State(state.clone()),
+        headers,
+        Json(serde_json::from_value(request).unwrap()),
+    )
+    .await
+    .unwrap();
+
+    let signed_in = async |token: &str| user_from_token(&state, token).await.unwrap().is_some();
+    assert!(signed_in("owner-session").await);
+    assert!(!signed_in("other-device").await);
+    assert!(signed_in("collaborator-session").await);
+    let resets: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM password_reset_tokens")
+        .fetch_one(state.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(resets, 0);
+}
+
+#[tokio::test]
+async fn attackers_cannot_lock_an_account_for_its_owner() {
+    let state = sharing_test_state().await;
+    let hash = hash_password(&state, "right password").await.unwrap();
+    sqlx::query("UPDATE users SET password_hash = ? WHERE id = 1")
+        .bind(hash)
+        .execute(state.db.pool())
+        .await
+        .unwrap();
+    let attempt = async |address: &str, password: &str| {
+        let request = LoginRequest {
+            email: "owner@example.test".into(),
+            password: password.into(),
+        };
+        login(State(state.clone()), request_from(address), Json(request))
+            .await
+            .map_or_else(|error| error.status, |response| response.status())
+    };
+
+    assert_eq!(
+        attempt("203.0.113.1", "right password").await,
+        StatusCode::OK
+    );
+    for _ in 0..5 {
+        assert_eq!(
+            attempt("198.51.100.1", "wrong").await,
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    assert_eq!(
+        attempt("198.51.100.1", "wrong").await,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    // Guesses spread over many addresses are limited for the account as a whole.
+    for _ in 0..60 {
+        let _ = state
+            .check_rate_limit(
+                "login-account:owner@example.test".into(),
+                60,
+                FIFTEEN_MINUTES,
+            )
+            .await;
+    }
+    assert_eq!(
+        attempt("198.51.100.2", "wrong").await,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    assert_eq!(
+        attempt("203.0.113.1", "right password").await,
+        StatusCode::OK
+    );
+}
+
+#[tokio::test]
+async fn guests_share_a_creation_limit_per_address() {
+    let mut state = Arc::into_inner(logout_test_state().await).unwrap();
+    state.settings.create_limit_per_hour = 2;
+    state.settings.mail_limit_per_hour = 2;
+    let state = Arc::new(state);
+    let first = request_from("203.0.113.1");
+    assert!(limit_creation(&state, &first, None).await.is_ok());
+    assert!(limit_creation(&state, &first, None).await.is_ok());
+    let error = limit_creation(&state, &first, None).await.unwrap_err();
+    assert_eq!(error.status, StatusCode::TOO_MANY_REQUESTS);
+    assert!(
+        limit_creation(&state, &request_from("203.0.113.2"), None)
+            .await
+            .is_ok()
+    );
+    assert!(limit_mail(&state, 1, 2).await.is_ok());
+    assert!(limit_mail(&state, 1, 1).await.is_err());
+    assert!(limit_mail(&state, 2, 1).await.is_ok());
+}
+
+#[test]
+fn confirmation_cooldown_reads_every_database_timestamp() {
+    let now = chrono::DateTime::parse_from_rfc3339("2027-01-01T12:05:00Z")
+        .unwrap()
+        .with_timezone(&Utc);
+    for recent in [
+        "2027-01-01 12:00:00",
+        "2027-01-01 12:00:00.123456+00",
+        "2027-01-01T12:00:00+00:00",
+    ] {
+        assert!(confirmation_sent_recently(recent, now), "{recent}");
+    }
+    assert!(!confirmation_sent_recently("2027-01-01 11:54:00", now));
+}
+
+/// Accepts one message and returns everything the client sent.
+async fn receive_mail(listener: tokio::net::TcpListener) -> String {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let (socket, _) = listener.accept().await.unwrap();
+    let (reader, mut writer) = socket.into_split();
+    let mut lines = BufReader::new(reader).lines();
+    let mut received = String::new();
+    let mut in_data = false;
+    writer.write_all(b"220 test\r\n").await.unwrap();
+    while let Some(line) = lines.next_line().await.unwrap() {
+        received.push_str(&line);
+        received.push('\n');
+        let reply: &[u8] = match line.as_str() {
+            "." if in_data => {
+                in_data = false;
+                b"250 ok\r\n"
+            }
+            _ if in_data => continue,
+            "DATA" => {
+                in_data = true;
+                b"354 go\r\n"
+            }
+            "QUIT" => break,
+            _ => b"250 ok\r\n",
+        };
+        writer.write_all(reply).await.unwrap();
+    }
+    received
+}
+
+#[tokio::test]
+async fn mail_shows_names_as_text() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let smtp = SmtpConfig {
+        host: "127.0.0.1".into(),
+        port: listener.local_addr().unwrap().port(),
+        security: SmtpSecurity::None,
+        username: String::new(),
+        password: String::new(),
+        from: "RustPad <rustpad@example.test>".into(),
+        public_url: "https://pad.example.test".into(),
+    };
+    let server = tokio::spawn(receive_mail(listener));
+    let user = |nickname: &str| User {
+        id: 1,
+        nickname: nickname.into(),
+        email: "user@example.test".into(),
+        password_hash: String::new(),
+        confirmed_at: None,
+        is_active: 1,
+        theme: "dark".into(),
+        language: "en".into(),
+    };
+    send_share_invitation(
+        &smtp,
+        &user("<b>owner</b>"),
+        &user("<i>reader</i>"),
+        "workspace",
+        "plan",
+        "rw",
+        "token",
+    )
+    .await
+    .unwrap();
+    // Joins lines wrapped by the quoted-printable encoding.
+    let mail = server.await.unwrap().replace("=\n", "");
+    let html = &mail[mail.find("text/html").expect("HTML part")..];
+    assert!(!html.contains("<b>owner") && !html.contains("<i>reader"));
+    assert!(html.contains("&lt;b&gt;owner"));
 }

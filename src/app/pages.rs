@@ -10,7 +10,7 @@
 use axum::{
     extract::{OriginalUri, Path, RawQuery, State},
     http::{HeaderMap, HeaderValue, StatusCode, Uri, header},
-    response::{Html, IntoResponse, Response},
+    response::{IntoResponse, Response},
 };
 
 use crate::{assets, auth, db, state::SharedState};
@@ -579,7 +579,7 @@ pub(super) fn error_response(
         .replace("__PRIMARY_URL__", &escape_html(primary_url))
         .replace("__PRIMARY_LABEL__", &escape_html(primary_label));
 
-    let mut response = (status, Html(html)).into_response();
+    let mut response = (status, assets::html_response(html)).into_response();
     no_store(&mut response);
     response
 }
@@ -598,6 +598,8 @@ fn escape_html(value: &str) -> String {
         .replace('>', "&gt;")
         .replace('"', "&quot;")
         .replace('\'', "&#39;")
+        // A title must not be taken for a template placeholder.
+        .replace("__", "&#95;&#95;")
 }
 
 #[cfg(test)]

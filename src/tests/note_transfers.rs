@@ -61,7 +61,7 @@ async fn account(state: &SharedState, nickname: &str) -> (i64, HeaderMap) {
         .unwrap();
     let token = format!("session-{nickname}");
     sqlx::query("INSERT INTO user_sessions (token, user_id, expires_at) VALUES (?, ?, ?)")
-        .bind(&token)
+        .bind(crate::auth::session_token_key(&token))
         .bind(id)
         .bind((Utc::now() + Duration::days(7)).to_rfc3339())
         .execute(state.db.pool())
@@ -106,8 +106,10 @@ async fn note_with_content(
         slug,
         "Meeting notes",
         false,
-        Some(author),
-        None,
+        db::NoteCreator {
+            name: Some(author),
+            ..Default::default()
+        },
     )
     .await
     .unwrap();
@@ -187,7 +189,7 @@ async fn accepted_note_moves_into_recipient_workspace() {
         .unwrap();
     assert_eq!(response.0["recipient"], "bob");
     assert_eq!(response.0["email_sent"], false);
-    let pending = db::pending_note_transfers_for_workspace(&state.db, source.id)
+    let pending = db::pending_note_transfers_for_workspace(&state.db, source.id, 14)
         .await
         .unwrap();
     assert_eq!(pending.get(&note.id).map(String::as_str), Some("bob"));
@@ -280,7 +282,11 @@ async fn accepted_note_becomes_private_single_note_with_files() {
         .unwrap()
         .unwrap();
     assert_eq!(pad.title, "Meeting notes");
-    assert_eq!(pad.content, content);
+    // The recipient gets a new file address, so links known to others stop working.
+    let new_token = db::pad_file_token(&state.db, pad.id).await.unwrap();
+    assert_ne!(new_token, token);
+    assert_eq!(new_token.len(), token.len());
+    assert_eq!(pad.content, content.replace(&token, &new_token));
     assert_eq!(pad.is_private, 1);
     let owner: i64 = sqlx::query_scalar("SELECT user_id FROM user_pads WHERE pad_id = ?")
         .bind(pad.id)
@@ -289,8 +295,13 @@ async fn accepted_note_becomes_private_single_note_with_files() {
         .unwrap();
     assert_eq!(owner, bob_id);
 
-    // The existing file link now resolves to the pad's copy.
-    let file_owner = db::find_file_owner(&state.db, &token)
+    assert!(
+        db::find_file_owner(&state.db, &token)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let file_owner = db::find_file_owner(&state.db, &new_token)
         .await
         .unwrap()
         .unwrap();
@@ -301,7 +312,7 @@ async fn accepted_note_becomes_private_single_note_with_files() {
         .get(&crate::storage::object_key(
             "pads",
             pad.id,
-            &token,
+            &new_token,
             "diagram.png",
         ))
         .await
@@ -469,4 +480,345 @@ async fn note_moves_between_workspaces_the_user_can_write_to() {
     assert_eq!(moved.id, note.id);
     assert_eq!(moved.content, "body");
     assert_eq!(moved.created_by.as_deref(), Some("alice"));
+}
+
+async fn rights(state: &SharedState, user_id: i64, workspace: &str, permission: &str) {
+    sqlx::query(queries::get(
+        state.db.kind(),
+        queries::RESOURCE_PERMISSION_INSERT,
+    ))
+    .bind("workspace")
+    .bind(workspace)
+    .bind(user_id)
+    .bind(permission)
+    .execute(state.db.pool())
+    .await
+    .unwrap();
+}
+
+async fn note_with_file(state: &SharedState, note: &db::Note, workspace_id: i64) -> String {
+    let token = db::note_file_token(&state.db, note.id).await.unwrap();
+    let url = crate::file_urls::stored_file_path(&token, "plan.txt");
+    state
+        .storage
+        .put(
+            &crate::storage::object_key("notes", note.id, &token, "plan.txt"),
+            bytes::Bytes::from_static(b"secret"),
+            "text/plain",
+            "no-cache",
+        )
+        .await
+        .unwrap();
+    db::register_note_file(&state.db, note.id, "plan.txt", &url, "text/plain", 6)
+        .await
+        .unwrap();
+    db::save_revision(
+        &state.db,
+        note.id,
+        workspace_id,
+        &format!("[plan]({url})"),
+        Some("alice"),
+        "[]",
+    )
+    .await
+    .unwrap();
+    token
+}
+
+#[tokio::test]
+async fn sender_rights_are_checked_again_on_acceptance() {
+    let state = test_state("revoked").await;
+    let (alice_id, _alice) = account(&state, "alice").await;
+    let (carol_id, carol) = account(&state, "carol").await;
+    let (_bob_id, bob) = account(&state, "bob").await;
+    let source = private_workspace(&state, alice_id, "alice-space").await;
+    note_with_content(&state, &source, "meeting", "alice", "text").await;
+    rights(&state, carol_id, "alice-space", "rw").await;
+    let _ = hand_over(&state, &carol, "alice-space", "meeting", "bob")
+        .await
+        .unwrap();
+    let id = incoming(&state, &bob).await.transfers[0].id;
+
+    sqlx::query("DELETE FROM resource_permissions WHERE user_id = ?")
+        .bind(carol_id)
+        .execute(state.db.pool())
+        .await
+        .unwrap();
+    assert!(accept(&state, &bob, id, "pad", None).await.is_err());
+    assert!(
+        db::find_note(&state.db, source.id, "meeting")
+            .await
+            .unwrap()
+            .is_some()
+    );
+
+    // The same offer works again once the sender may edit the workspace.
+    rights(&state, carol_id, "alice-space", "rw").await;
+    sqlx::query("UPDATE users SET is_active = 0 WHERE id = ?")
+        .bind(carol_id)
+        .execute(state.db.pool())
+        .await
+        .unwrap();
+    assert!(accept(&state, &bob, id, "pad", None).await.is_err());
+    sqlx::query("UPDATE users SET is_active = 1 WHERE id = ?")
+        .bind(carol_id)
+        .execute(state.db.pool())
+        .await
+        .unwrap();
+    assert!(accept(&state, &bob, id, "pad", None).await.is_ok());
+}
+
+#[tokio::test]
+async fn password_and_share_link_senders_lose_the_right_with_them() {
+    let state = test_state("basis").await;
+    let (_carol_id, mut carol) = account(&state, "carol").await;
+    let (_bob_id, bob) = account(&state, "bob").await;
+    let workspace = db::create_workspace(
+        &state.db,
+        "locked",
+        "locked",
+        Some(&db::hash_password("first-password")),
+        None,
+    )
+    .await
+    .unwrap();
+    note_with_content(&state, &workspace, "one", "x", "text").await;
+    note_with_content(&state, &workspace, "two", "x", "text").await;
+
+    let _ = transfer_note(
+        State(state.clone()),
+        carol.clone(),
+        Path(("locked".into(), "one".into())),
+        Json(NoteTransferRequest {
+            recipient: "bob".into(),
+            password: Some("first-password".into()),
+            access_token: None,
+        }),
+    )
+    .await
+    .unwrap();
+    let by_password = incoming(&state, &bob).await.transfers[0].id;
+
+    let link = "b".repeat(64);
+    sqlx::query("INSERT INTO resource_share_links (token_hash, resource_kind, resource_slug, permission, created_by) VALUES (?, 'workspace', 'locked', 'rw', 1)")
+        .bind(hex::encode(Sha256::digest(link.as_bytes())))
+        .execute(state.db.pool())
+        .await
+        .unwrap();
+    carol.insert(
+        header::AUTHORIZATION,
+        HeaderValue::from_str(&format!("Bearer {link}")).unwrap(),
+    );
+    let _ = hand_over(&state, &carol, "locked", "two", "bob")
+        .await
+        .unwrap();
+    let by_link = incoming(&state, &bob).await.transfers[0].id;
+    assert_ne!(by_link, by_password);
+
+    let new_hash = db::hash_password("second-password");
+    db::set_workspace_password(&state.db, "locked", Some(&new_hash))
+        .await
+        .unwrap();
+    assert!(
+        accept(&state, &bob, by_password, "pad", None)
+            .await
+            .is_err()
+    );
+    assert!(accept(&state, &bob, by_link, "pad", None).await.is_ok());
+}
+
+#[tokio::test]
+async fn expired_transfers_are_neither_listed_nor_accepted() {
+    let state = test_state("expired").await;
+    let (alice_id, alice) = account(&state, "alice").await;
+    let (_bob_id, bob) = account(&state, "bob").await;
+    let source = private_workspace(&state, alice_id, "alice-space").await;
+    note_with_content(&state, &source, "meeting", "alice", "text").await;
+    let _ = hand_over(&state, &alice, "alice-space", "meeting", "bob")
+        .await
+        .unwrap();
+    let id = incoming(&state, &bob).await.transfers[0].id;
+    sqlx::query("UPDATE note_transfers SET created_at = datetime('now', '-15 days')")
+        .execute(state.db.pool())
+        .await
+        .unwrap();
+    assert!(incoming(&state, &bob).await.transfers.is_empty());
+    assert!(accept(&state, &bob, id, "pad", None).await.is_err());
+    assert_eq!(
+        db::delete_expired_note_transfers(&state.db, 14)
+            .await
+            .unwrap(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn handed_over_note_gets_new_links_and_stays_in_the_owners_archive() {
+    let state = test_state("archive").await;
+    let (alice_id, alice) = account(&state, "alice").await;
+    let (carol_id, carol) = account(&state, "carol").await;
+    let (bob_id, bob) = account(&state, "bob").await;
+    let source = private_workspace(&state, alice_id, "alice-space").await;
+    let target = private_workspace(&state, bob_id, "bob-space").await;
+    sqlx::query("UPDATE workspaces SET archive_deleted_notes = 1 WHERE id = ?")
+        .bind(source.id)
+        .execute(state.db.pool())
+        .await
+        .unwrap();
+    rights(&state, carol_id, "alice-space", "rw").await;
+    let note = note_with_content(&state, &source, "meeting", "alice", "x").await;
+    let token = note_with_file(&state, &note, source.id).await;
+    db::publish_note(&state.db, note.id).await.unwrap();
+    let _ = hand_over(&state, &carol, "alice-space", "meeting", "bob")
+        .await
+        .unwrap();
+    let id = incoming(&state, &bob).await.transfers[0].id;
+
+    // Two simultaneous answers: only one may take the note.
+    let (first, second) = tokio::join!(
+        accept(&state, &bob, id, "workspace", Some("bob-space")),
+        accept(&state, &bob, id, "pad", None),
+    );
+    assert_eq!(
+        [first.is_ok(), second.is_ok()]
+            .iter()
+            .filter(|ok| **ok)
+            .count(),
+        1
+    );
+    let stray: i64 = sqlx::query_scalar(
+        "SELECT (SELECT COUNT(*) FROM pads) + (SELECT COUNT(*) FROM notes WHERE workspace_id = ?)",
+    )
+    .bind(target.id)
+    .fetch_one(state.db.pool())
+    .await
+    .unwrap();
+    assert_eq!(stray, 1, "a losing attempt must not leave a copy behind");
+
+    // The owner keeps the original, with its file, in the archive.
+    let archived = db::list_archived_notes(&state.db, source.id).await.unwrap();
+    assert_eq!(archived.len(), 1);
+    assert!(
+        state
+            .storage
+            .exists(&crate::storage::object_key(
+                "notes", note.id, &token, "plan.txt"
+            ))
+            .await
+            .unwrap()
+    );
+    let published: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM published_pages")
+        .fetch_one(state.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(published, 0);
+    drop(alice);
+}
+
+#[tokio::test]
+async fn moved_note_changes_its_file_address_and_drops_pending_offers() {
+    let state = test_state("rotate").await;
+    let (alice_id, alice) = account(&state, "alice").await;
+    let (carol_id, _carol) = account(&state, "carol").await;
+    let (_bob_id, bob) = account(&state, "bob").await;
+    let source = private_workspace(&state, alice_id, "alice-space").await;
+    let target = private_workspace(&state, carol_id, "carol-space").await;
+    rights(&state, alice_id, "carol-space", "rw").await;
+    let note = note_with_content(&state, &source, "meeting", "alice", "x").await;
+    let token = note_with_file(&state, &note, source.id).await;
+    db::publish_note(&state.db, note.id).await.unwrap();
+    let _ = hand_over(&state, &alice, "alice-space", "meeting", "bob")
+        .await
+        .unwrap();
+    let id = incoming(&state, &bob).await.transfers[0].id;
+    let mut room = state
+        .note_channel("alice-space", "meeting")
+        .await
+        .subscribe();
+
+    let _ = move_note(
+        State(state.clone()),
+        alice.clone(),
+        Path(("alice-space".into(), "meeting".into())),
+        Json(MoveNoteRequest {
+            workspace_slug: "carol-space".into(),
+            password: None,
+            access_token: None,
+        }),
+    )
+    .await
+    .unwrap();
+    assert!(matches!(
+        room.try_recv(),
+        Ok(crate::state::RoomEvent::Closed)
+    ));
+    assert!(accept(&state, &bob, id, "pad", None).await.is_err());
+
+    let moved = db::find_note(&state.db, target.id, "meeting")
+        .await
+        .unwrap()
+        .unwrap();
+    let new_token = db::note_file_token(&state.db, note.id).await.unwrap();
+    assert_ne!(new_token, token);
+    assert!(moved.content.contains(&new_token) && !moved.content.contains(&token));
+    let old_links: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM note_revisions WHERE instr(content, ?) > 0")
+            .bind(&token)
+            .fetch_one(state.db.pool())
+            .await
+            .unwrap();
+    assert_eq!(old_links, 0);
+    let key = |token: &str| crate::storage::object_key("notes", note.id, token, "plan.txt");
+    assert!(state.storage.exists(&key(&new_token)).await.unwrap());
+    assert!(!state.storage.exists(&key(&token)).await.unwrap());
+    let published: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM published_pages")
+        .fetch_one(state.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(published, 0);
+
+    // A connection still open at the old address cannot write any more.
+    let late = db::save_revision(&state.db, note.id, source.id, "late", None, "[]").await;
+    assert!(matches!(late, Err(sqlx::Error::RowNotFound)));
+}
+
+#[tokio::test]
+async fn note_owner_is_the_account_and_not_the_nickname() {
+    let state = test_state("owner").await;
+    let (alice_id, _) = account(&state, "alice").await;
+    let (carol_id, _) = account(&state, "carol").await;
+    let (_dave_id, dave) = account(&state, "dave").await;
+    let (_bob_id, _bob) = account(&state, "bob").await;
+    let source = private_workspace(&state, alice_id, "alice-space").await;
+    rights(&state, carol_id, "alice-space", "rw").await;
+    rights(&state, _dave_id, "alice-space", "rw").await;
+    db::create_note(
+        &state.db,
+        source.id,
+        "locked",
+        "Locked",
+        true,
+        db::NoteCreator {
+            name: Some("carol"),
+            user_id: Some(carol_id),
+            guest_id: None,
+        },
+    )
+    .await
+    .unwrap();
+    sqlx::query("UPDATE users SET nickname = 'caroline', nickname_key = 'caroline' WHERE id = ?")
+        .bind(carol_id)
+        .execute(state.db.pool())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE users SET nickname = 'carol', nickname_key = 'carol' WHERE id = ?")
+        .bind(_dave_id)
+        .execute(state.db.pool())
+        .await
+        .unwrap();
+    assert!(
+        hand_over(&state, &dave, "alice-space", "locked", "bob")
+            .await
+            .is_err()
+    );
 }

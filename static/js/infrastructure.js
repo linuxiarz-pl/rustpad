@@ -1311,6 +1311,7 @@ function openInfrastructureWindow(diagram) {
     if (importMap) {
       const map = doc.createElement("script");
       map.type = "importmap";
+      map.nonce = importMap.nonce;
       map.textContent = importMap.textContent;
       doc.head.append(map);
     }

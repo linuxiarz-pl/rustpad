@@ -2,7 +2,7 @@ use crate::{
     auth,
     collab::{self, AppliedOperation, OwnerReplacement, TextOperation},
     db,
-    state::{AppState, NoteUpdate, PresenceUser, RoomEvent, SharedState},
+    state::{AppState, ConnectionSlot, NoteUpdate, PresenceUser, RoomEvent, SharedState},
 };
 use axum::{
     extract::{
@@ -25,6 +25,9 @@ mod pad;
 
 pub use pad::upgrade_pad;
 
+const FIRST_MESSAGE_TIMEOUT: Duration = Duration::from_secs(15);
+const MAX_MESSAGE_BYTES: usize = 8 * 1024 * 1024;
+const DOCUMENT_GONE: &str = "This note was moved or deleted.";
 const HEARTBEAT_INTERVAL_MS: u64 = 10_000;
 const HEARTBEAT_TIMEOUT_MS: u64 = 30_000;
 const MAX_RECONNECT_DELAY_MS: u64 = 12_000;
@@ -306,20 +309,85 @@ async fn current_resource_access(
     slug: &str,
     access_tokens: &[Option<&str>],
     session_token: Option<&str>,
-    password_ok: bool,
+    verified_password: Option<&str>,
 ) -> (bool, bool) {
-    if auth::resource_is_public_unprotected(state, kind, slug)
-        .await
-        .unwrap_or(false)
-    {
-        return (true, true);
-    }
     let permission =
         resource_permission_from_tokens(state, kind, slug, access_tokens, session_token).await;
-    let password_token_ok = password_access_from_tokens(state, kind, slug, access_tokens).await;
-    let write_allowed = password_ok || password_token_ok || permission.as_deref() == Some("rw");
-    let read_allowed = write_allowed || permission.as_deref() == Some("ro");
+    let (read_allowed, mut write_allowed) =
+        if auth::resource_is_public_unprotected(state, kind, slug)
+            .await
+            .unwrap_or(false)
+        {
+            (true, true)
+        } else {
+            let write_allowed = permission.as_deref() == Some("rw")
+                || password_access_from_tokens(state, kind, slug, access_tokens).await
+                || password_is_current(state, kind, slug, verified_password).await;
+            (write_allowed || permission.is_some(), write_allowed)
+        };
+    // With a directory login, guests can only edit through a share link.
+    if state.ldap.is_some() && write_allowed && permission.as_deref() != Some("rw") {
+        write_allowed = match session_token {
+            Some(token) => auth::user_from_token(state, token)
+                .await
+                .ok()
+                .flatten()
+                .is_some(),
+            None => false,
+        };
+    }
     (read_allowed, write_allowed)
+}
+
+/// Whether the password a connection was opened with is still the current one.
+async fn password_is_current(
+    state: &SharedState,
+    kind: &str,
+    slug: &str,
+    verified_password: Option<&str>,
+) -> bool {
+    let Some(verified) = verified_password else {
+        return false;
+    };
+    let current = match kind {
+        "workspace" => db::find_workspace(&state.db, slug)
+            .await
+            .ok()
+            .flatten()
+            .and_then(|workspace| workspace.password_hash),
+        _ => db::find_pad(&state.db, slug)
+            .await
+            .ok()
+            .flatten()
+            .and_then(|pad| pad.password_hash),
+    };
+    current.as_deref() == Some(verified)
+}
+
+/// Waits for the authentication message, but does not keep silent connections.
+async fn receive_first(socket: &mut WebSocket) -> Option<Result<Message, axum::Error>> {
+    tokio::time::timeout(FIRST_MESSAGE_TIMEOUT, socket.recv())
+        .await
+        .ok()
+        .flatten()
+}
+
+/// Applies the connection and message limits shared by all sockets.
+fn limited_upgrade(
+    ws: WebSocketUpgrade,
+    state: &SharedState,
+    headers: &HeaderMap,
+) -> Result<(WebSocketUpgrade, ConnectionSlot), Response> {
+    let client_key = crate::security::client_key(headers);
+    let Some(slot) = state.open_connection(&client_key) else {
+        warn!(%client_key, "websocket rejected: too many connections");
+        return Err((StatusCode::TOO_MANY_REQUESTS, "Too many connections").into_response());
+    };
+    Ok((
+        ws.max_message_size(MAX_MESSAGE_BYTES)
+            .max_frame_size(MAX_MESSAGE_BYTES),
+        slot,
+    ))
 }
 
 pub async fn upgrade_workspace_watch(
@@ -338,7 +406,12 @@ pub async fn upgrade_workspace_watch(
             .map(str::to_owned);
     let resource_token =
         crate::security::resource_token(&headers, "workspace", &workspace_slug).map(str::to_owned);
-    ws.on_upgrade(move |socket| {
+    let (ws, slot) = match limited_upgrade(ws, &state, &headers) {
+        Ok(upgrade) => upgrade,
+        Err(response) => return response,
+    };
+    ws.on_upgrade(move |socket| async move {
+        let _slot = slot;
         handle_workspace_watch(
             socket,
             state,
@@ -347,6 +420,7 @@ pub async fn upgrade_workspace_watch(
             share_session_token,
             resource_token,
         )
+        .await;
     })
 }
 
@@ -376,7 +450,7 @@ async fn handle_workspace_watch(
     cookie_share_session_token: Option<String>,
     cookie_password_token: Option<String>,
 ) {
-    let (explicit_access_token, collaboration_client_id) = match socket.recv().await {
+    let (explicit_access_token, collaboration_client_id) = match receive_first(&mut socket).await {
         Some(Ok(Message::Text(text))) => {
             match serde_json::from_str::<WorkspaceWatchClientMessage>(&text) {
                 Ok(WorkspaceWatchClientMessage::Authenticate {
@@ -435,7 +509,7 @@ async fn handle_workspace_watch(
         &workspace_slug,
         &external_tokens,
         session_token.as_deref(),
-        false,
+        None,
     )
     .await;
     if !read_allowed {
@@ -492,7 +566,7 @@ async fn handle_workspace_watch(
                     &workspace_slug,
                     &external_tokens,
                     session_token.as_deref(),
-                    false,
+                    None,
                 ).await;
                 if !read_allowed {
                     let message = workspace_watch_access_lost_message(
@@ -525,7 +599,7 @@ async fn handle_workspace_watch(
                             &workspace_slug,
                             &external_tokens,
                             session_token.as_deref(),
-                            false,
+                            None,
                         ).await;
                         if !read_allowed {
                             let _ = send_workspace_watch_split(
@@ -543,7 +617,7 @@ async fn handle_workspace_watch(
                             &workspace_slug,
                             &external_tokens,
                             session_token.as_deref(),
-                            false,
+                            None,
                         ).await;
                         if !read_allowed {
                             let _ = send_workspace_watch_split(
@@ -579,7 +653,12 @@ pub async fn upgrade(
         crate::security::resource_token(&headers, "workspace", &workspace_slug).map(str::to_owned);
     let client_key = crate::security::client_key(&headers);
     let client_context = RequestClientContext::from_headers(&headers, &client_key);
-    ws.on_upgrade(move |socket| {
+    let (ws, slot) = match limited_upgrade(ws, &state, &headers) {
+        Ok(upgrade) => upgrade,
+        Err(response) => return response,
+    };
+    ws.on_upgrade(move |socket| async move {
+        let _slot = slot;
         handle_socket(
             socket,
             state,
@@ -591,6 +670,7 @@ pub async fn upgrade(
             client_key,
             client_context,
         )
+        .await;
     })
 }
 
@@ -634,7 +714,7 @@ async fn handle_socket(
         client_diagnostics,
         collaboration_client_id,
         known_revision_id,
-    ) = match socket.recv().await {
+    ) = match receive_first(&mut socket).await {
         Some(Ok(Message::Text(text))) => match serde_json::from_str::<ClientMessage>(&text) {
             Ok(ClientMessage::Authenticate {
                 password,
@@ -703,44 +783,27 @@ async fn handle_socket(
     .await;
     let anonymous_token_ok =
         password_access_from_tokens(&state, "workspace", &workspace_slug, &external_tokens).await;
-    let password_limit_key = format!("resource-password:{client_key}:workspace:{workspace_slug}");
-    let password_attempted = password
-        .as_deref()
-        .map(str::trim)
-        .is_some_and(|value| !value.is_empty());
-    if workspace.password_hash.is_some()
+    let mut password_ok = false;
+    if let Some(hash) = workspace.password_hash.as_deref()
+        && let Some(password) = password.as_deref().filter(|value| !value.trim().is_empty())
         && permission.as_deref() != Some("rw")
         && !anonymous_token_ok
-        && password_attempted
     {
-        let window = std::time::Duration::from_secs(15 * 60);
-        if let Err(seconds) = state
-            .check_rate_limit(format!("resource-password-client:{client_key}"), 50, window)
+        password_ok = match state
+            .verify_resource_password(&client_key, "workspace", &workspace_slug, hash, password)
             .await
         {
-            let _ = send_error(
-                &mut socket,
-                &format!("Too many password attempts. Try again in {seconds} seconds."),
-            )
-            .await;
-            return;
-        }
-        if let Err(seconds) = state
-            .check_rate_limit(password_limit_key.clone(), 10, window)
-            .await
-        {
-            let _ = send_error(
-                &mut socket,
-                &format!("Too many password attempts. Try again in {seconds} seconds."),
-            )
-            .await;
-            return;
-        }
+            Ok(password_ok) => password_ok,
+            Err(seconds) => {
+                let message =
+                    format!("Too many password attempts. Try again in {seconds} seconds.");
+                let _ = send_error(&mut socket, &message).await;
+                return;
+            }
+        };
     }
-    let password_ok = db::verify_workspace_password(&workspace, password.as_deref());
-    if password_ok {
-        state.clear_rate_limit(&password_limit_key).await;
-    }
+    // The password counts only as long as it is still the current one.
+    let verified_password = workspace.password_hash.as_deref().filter(|_| password_ok);
     if workspace.is_private != 0 && permission.is_none() && !anonymous_token_ok {
         let _ = send_error(&mut socket, "Workspace not found").await;
         return;
@@ -764,7 +827,7 @@ async fn handle_socket(
         &workspace_slug,
         &external_tokens,
         session_token.as_deref(),
-        password_ok,
+        verified_password,
     )
     .await;
     info!(workspace_id = workspace.id, note_id = note.id, nickname = ?nickname, "note websocket authenticated");
@@ -779,7 +842,8 @@ async fn handle_socket(
     };
     let collaborative_document = state
         .collaborative_document(
-            &room_key,
+            // A new document may get the address of a moved or deleted one.
+            &format!("{room_key}#{}", note.id),
             collaboration_snapshot.content,
             collaboration_snapshot.owner_map,
             collaboration_snapshot.revision_id,
@@ -889,7 +953,7 @@ async fn handle_socket(
                             &workspace_slug,
                             &external_tokens,
                             session_token.as_deref(),
-                            password_ok,
+                            verified_password,
                         ).await;
                         if !read_allowed { let _=send_split(&mut sender,&ServerMessage::Error{message:"Access expired or revoked".into()}).await; break; }
                         if !current_write_allowed { let _=send_split(&mut sender,&ServerMessage::Error{message:"Read-only access".into()}).await; continue; }
@@ -1000,6 +1064,21 @@ async fn handle_socket(
                                     owner_replacements,
                                 }));
                                 drop(document);
+                                if let Err(error) = db::merge_recent_revision(
+                                    &state.db,
+                                    db::RevisionTable::Note,
+                                    note.id,
+                                    revision_id,
+                                    &collaboration_client_id,
+                                    state.settings.history_merge_seconds,
+                                ).await {
+                                    warn!(%error, document_id = note.id, "failed to merge document history");
+                                }
+                            }
+                            Err(sqlx::Error::RowNotFound)=>{
+                                drop(document);
+                                let _=send_split(&mut sender,&ServerMessage::Error{message:DOCUMENT_GONE.into()}).await;
+                                break;
                             }
                             Err(error)=>{
                                 drop(document);
@@ -1025,10 +1104,14 @@ async fn handle_socket(
                     &workspace_slug,
                     &external_tokens,
                     session_token.as_deref(),
-                    password_ok,
+                    verified_password,
                 ).await;
                 if !read_allowed {
                     let _=send_split(&mut sender,&ServerMessage::Error{message:"Access expired or revoked".into()}).await;
+                    break;
+                }
+                if !db::note_is_at(&state.db, note.id, workspace.id).await.unwrap_or(true) {
+                    let _=send_split(&mut sender,&ServerMessage::Error{message:DOCUMENT_GONE.into()}).await;
                     break;
                 }
             },
@@ -1047,7 +1130,7 @@ async fn handle_socket(
                         &workspace_slug,
                         &external_tokens,
                         session_token.as_deref(),
-                        false,
+                        None,
                     ).await;
                     if !read_allowed {
                         let _=send_split(&mut sender,&ServerMessage::PasswordRequired).await;
@@ -1065,7 +1148,7 @@ async fn handle_socket(
                         &workspace_slug,
                         &external_tokens,
                         session_token.as_deref(),
-                        password_ok,
+                        verified_password,
                     ).await;
                     if !read_allowed {
                         let _=send_split(&mut sender,&ServerMessage::Error{message:"Access expired or revoked".into()}).await;
@@ -1077,6 +1160,10 @@ async fn handle_socket(
                     Ok(RoomEvent::Document(update))=>if send_split(&mut sender,&ServerMessage::Document{base_revision_id:update.base_revision_id,revision_id:update.revision_id,updated_at:update.updated_at,author:update.author,client_id:update.client_id,update_id:update.update_id,operation:update.operation,owner_replacements:update.owner_replacements}).await.is_err(){break;},
                     Ok(RoomEvent::Presence(users))=>if send_split(&mut sender,&ServerMessage::Presence{users}).await.is_err(){break;},
                     Ok(RoomEvent::Chat{sender:chat_sender,text})=>if send_split(&mut sender,&ServerMessage::Chat{sender:chat_sender,text}).await.is_err(){break;},
+                    Ok(RoomEvent::Closed)=>{
+                        let _=send_split(&mut sender,&ServerMessage::Error{message:DOCUMENT_GONE.into()}).await;
+                        break;
+                    },
                     Ok(RoomEvent::PasswordRequired { .. })=>{},
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_))=>{
                         let document=collaborative_document.lock().await;

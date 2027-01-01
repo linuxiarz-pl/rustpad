@@ -293,7 +293,7 @@ async fn provision_ldap_user(
     }
 
     let nickname = available_directory_nickname(state, &identity.nickname, None).await?;
-    let password_hash = hash_password(&random_token())?;
+    let password_hash = hash_password(state, &random_token()).await?;
     let confirmed_at = Utc::now().to_rfc3339();
     sqlx::query(queries::get(
         state.db.kind(),

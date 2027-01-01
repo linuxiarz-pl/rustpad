@@ -17,6 +17,15 @@ RustPad is a collaborative Markdown editor with standalone notes and workspaces.
 - **Names in lists:** note and workspace names are escaped consistently in the workspace views and on the home page, including inside HTML attributes.
 - **Deleting notes and workspaces:** sharing permissions, share links, invitations, share sessions and access tokens are now removed together with the resource, in one transaction. Migration `0038_orphaned_resource_access` removes entries left by resources deleted earlier; access to existing resources is unchanged.
 - **Password-protected resources:** the title, file list and publishing details are returned only after the password is entered. The page shell shows a generic title until then, and opening a locked note no longer creates its published page.
+- **Client addresses and limits:** attempt limits use the real connection address. Forwarded headers count only when they come from a trusted proxy, see [Running behind a reverse proxy](#running-behind-a-reverse-proxy).
+- **Sessions:** changing the password signs out all other devices and cancels pending reset links. Session tokens are stored only as hashes; existing logins are kept. Going back to an older build signs everyone out.
+- **Handing notes over and moving them:** the sender's permission is checked again when the recipient accepts, a transfer can be accepted only once and expires after 14 days. A note that gets new readers also gets new attachment addresses and its public page is switched off; the links inside the note are updated. When somebody else than the workspace owner hands a note over and the workspace keeps an archive, the original stays in that archive.
+- **Note ownership** follows the account, not the nickname. Migration `0039_note_creator_accounts` assigns existing notes where the author is unambiguous; other notes are managed by the workspace owner. Migration `0040_note_transfer_rights` prepares pending transfers for the new check.
+- **Directory login (LDAP/AD):** guests can no longer create or change content, except through a share link that allows editing. Public pages and read access work as before.
+- **E-mail:** user text in messages is escaped and the number of messages is limited. SMTP connections are encrypted unless `SMTP_SECURITY=none` is set explicitly, see [Registration and SMTP](#registration-and-smtp).
+- **Browser protection:** pages are sent with a Content-Security-Policy, and with HSTS when they are opened over HTTPS.
+- **History:** quick successive saves by one person are merged into one version. Existing versions are not touched.
+- **Docker:** the Garage service has no built-in keys and listens only on `127.0.0.1`. **If you use it, read [Garage](#garage) before upgrading.**
 
 ## Release 0.2.108 - selection mode: bulk transfer and move between workspaces
 
@@ -330,7 +339,7 @@ Migrations are stored in `migrations/sqlite`, `migrations/postgres`, and `migrat
 
 Nicknames can be used anonymously while they remain unregistered. Registering a nickname reserves it and requires a valid login session before it can be used in editor WebSocket connections.
 
-Configure `PUBLIC_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USERNAME`, `SMTP_PASSWORD`, and `SMTP_FROM` to enable password-reset emails. `SMTP_FROM` accepts both `RustPad <no-reply@example.com>` and a value wrapped in one matching pair of single or double quotes, as may be passed literally by container env-file implementations. `SMTP_SECURITY` accepts `none` (plain SMTP, typically an internal relay on port 25), `starttls`, or `tls` (implicit TLS, commonly port 465). When omitted, it defaults to `tls` for port 465, `starttls` for port 587, and `none` for port 25 or any other port. SMTP authentication is enabled only when both `SMTP_USERNAME` and `SMTP_PASSWORD` are non-empty. Reset links expire after 30 minutes and can be used only once.
+Configure `PUBLIC_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USERNAME`, `SMTP_PASSWORD`, and `SMTP_FROM` to enable password-reset emails. `SMTP_FROM` accepts both `RustPad <no-reply@example.com>` and a value wrapped in one matching pair of single or double quotes, as may be passed literally by container env-file implementations. `SMTP_SECURITY` accepts `none` (plain SMTP, typically an internal relay on port 25), `starttls`, or `tls` (implicit TLS, commonly port 465). When omitted, it defaults to `tls` for port 465, `starttls` for port 587, and `starttls` for every other port, including 25. Without encryption, reset links and the SMTP password travel in plain text, so a server without TLS has to be allowed explicitly with `SMTP_SECURITY=none`; RustPad then logs a warning at startup. SMTP authentication is enabled only when both `SMTP_USERNAME` and `SMTP_PASSWORD` are non-empty. Reset links expire after 30 minutes and can be used only once.
 
 ## Browser libraries
 
@@ -362,6 +371,36 @@ Set `REGISTRATION_ENABLED=true` to enable registration. After an account is crea
 
 Set `ACCOUNT_CONFIRMATION_REQUIRED=true` to require users to click a confirmation link before signing in. This option is disabled by default and requires SMTP configuration.
 
+**Upgrading to 0.2.109:** an installation with `SMTP_PORT` other than 465 or 587 and no `SMTP_SECURITY` used to send mail unencrypted. It now requires STARTTLS. If the mail server does not support it, set `SMTP_SECURITY=none`. Installations that set `SMTP_SECURITY` are not affected.
+
+## Running behind a reverse proxy
+
+Limits on logins, passwords and new notes are counted per client address. RustPad takes the address from the connection. When the connection comes from a trusted proxy, it uses the address reported by that proxy instead.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `TRUSTED_PROXIES` | `private` | Who may report client addresses: `private` (loopback and private networks), `none`, or a comma-separated list of addresses and networks, e.g. `172.18.0.0/16,10.0.0.5` |
+| `CLIENT_IP_HEADER` | `auto` | `auto` (`X-Forwarded-For`, then `X-Real-IP`), `x-forwarded-for`, `x-real-ip`, or `cf-connecting-ip` |
+
+- The proxy must set `X-Forwarded-For`, otherwise all visitors share one address and their limits. RustPad logs a warning in that case and applies higher limits to the shared address. In nginx use `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`, in HAProxy `option forwardfor`. Caddy and Traefik set it themselves.
+- A proxy with a public address must be listed in `TRUSTED_PROXIES`.
+- With the default, a device in the same private network that reaches RustPad directly can report any address. To prevent it, list only your proxy.
+- Use `cf-connecting-ip` only when all traffic comes through Cloudflare. List Cloudflare's networks, or your local tunnel or proxy, in `TRUSTED_PROXIES`.
+- `X-Forwarded-Proto: https` from a trusted proxy switches HSTS on for 180 days, without subdomains.
+
+## Limits
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `CREATE_LIMIT_PER_HOUR` | `120` | New notes and workspaces per account, or per address for guests |
+| `MAIL_LIMIT_PER_HOUR` | `100` | Invitations and note transfers per account |
+| `WEBSOCKET_MAX_CONNECTIONS` | `5000` | Open live connections in total |
+| `WEBSOCKET_MAX_CONNECTIONS_PER_CLIENT` | `200` | Open live connections per address |
+| `HISTORY_MERGE_SECONDS` | `10` | Merge quick successive saves by one person into one version; `0` keeps every save |
+| `HISTORY_RETENTION_DAYS` | `0` | Delete versions older than this, always keeping the newest one; `0` keeps all |
+| `NOTE_TRANSFER_TTL_DAYS` | `14` | How long a handed-over note waits for an answer |
+| `USER_SESSION_MAX_DAYS` | `30` | Sessions are not extended beyond this age |
+
 ## Attachment storage
 
 RustPad supports two interchangeable attachment backends selected in `.env`:
@@ -390,11 +429,29 @@ This optional override maps `${RUSTPAD_FILES_PORT:-3001}` on the Docker host to 
 
 Set `ASSET_CACHE_MAX_AGE_SECONDS=0` or `FILE_CACHE_MAX_AGE_SECONDS=0` to disable browser caching. RustPad then sends `Cache-Control: no-cache, no-store, must-revalidate`; positive values use `public, max-age=<seconds>`.
 
-For the optional Docker Garage service, configure the S3 variables shown in `.env.example`, use strong unique credentials, and run:
+### Garage
+
+For the optional Docker Garage service, configure the S3 variables shown in `.env.example` and generate your own values:
+
+```sh
+echo "S3_ACCESS_KEY=GK$(openssl rand -hex 16)"
+echo "S3_SECRET_KEY=$(openssl rand -hex 32)"
+echo "GARAGE_RPC_SECRET=$(openssl rand -hex 32)"
+```
+
+Garage does not start when one of them is missing; `docker compose logs garage` names the problem. Then run:
 
 ```sh
 docker compose --profile s3 up -d --build
 ```
+
+**Upgrading to 0.2.109 with existing files:** attachments and the bucket stay in `data/garage`, nothing has to be copied.
+
+1. Before starting the new version add `GARAGE_RPC_SECRET` to `.env`. If `S3_ACCESS_KEY` and `S3_SECRET_KEY` are not there, add them too; otherwise leave them unchanged for now. Everything then works as before.
+2. If you used the example keys from an older `.env.example`, replace them, because they are public. Note the old access key, put new values in `.env` and run `docker compose --profile s3 up -d`. Garage creates the new key and gives it access to the bucket.
+3. Check that an attachment opens, then remove the old key: `docker compose exec garage /garage key delete --yes <old access key>`.
+
+Ports 3900 and 3903 are now published only on `127.0.0.1`. If another host needs them, set `GARAGE_BIND_ADDRESS`.
 
 Garage runs as a separate Compose service. Existing PostgreSQL and MySQL profiles remain unchanged. The included single-node setup is intended for local or self-hosted development without redundancy. Production Garage deployments should use a properly designed multi-node configuration.
 
@@ -412,7 +469,7 @@ Supported values:
 - `ldap` - OpenLDAP-compatible directory
 - `ad` - Microsoft Active Directory defaults
 
-For `ldap` and `ad`, RustPad searches the directory with the service account, validates the password by binding as the user, and automatically provisions a local account. Existing sessions, ownership, sharing, and other account functions continue to use the existing `users` table. Local registration and guest nickname access are disabled.
+For `ldap` and `ad`, RustPad searches the directory with the service account, validates the password by binding as the user, and automatically provisions a local account. Existing sessions, ownership, sharing, and other account functions continue to use the existing `users` table. Local registration and guest nickname access are disabled. Visitors without an account can read unprotected notes and public pages, but can create or change content only through a share link that allows editing.
 
 The nickname is generated as `LDAP_ORGANIZATION/displayName`, for example `example/Mateusz Testowy`. Directory accounts are stored using a stable `entryUUID` (LDAP) or `objectGUID` (AD), while e-mail, nickname, and DN are synchronized after every successful login.
 

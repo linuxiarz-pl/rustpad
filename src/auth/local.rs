@@ -13,7 +13,7 @@ use crate::state::SharedState;
 
 use super::{
     AuthError, SessionResponse, create_session, email_domain, find_user_by_email, validate_email,
-    verify_password,
+    verify_missing_account_password, verify_password,
 };
 
 pub(super) async fn login(
@@ -23,18 +23,20 @@ pub(super) async fn login(
 ) -> Result<SessionResponse, AuthError> {
     let email = validate_email(login)?;
     debug!(email_domain = %email_domain(&email), "login requested");
-    let user = find_user_by_email(state, &email)
-        .await?
-        .ok_or_else(|| AuthError::unauthorized("Invalid e-mail address or password."))?;
-    if user.is_active == 0 {
-        warn!(user_id = user.id, "login rejected: inactive account");
-        return Err(AuthError::forbidden("This account is inactive."));
-    }
-    if !verify_password(&user.password_hash, password) {
-        warn!(user_id = user.id, "login rejected: invalid password");
+    let user = find_user_by_email(state, &email).await?;
+    let password_ok = match &user {
+        Some(user) => verify_password(state, &user.password_hash, password).await,
+        None => verify_missing_account_password(state, password).await,
+    };
+    let Some(user) = user.filter(|_| password_ok) else {
+        warn!(email_domain = %email_domain(&email), "login rejected: invalid credentials");
         return Err(AuthError::unauthorized(
             "Invalid e-mail address or password.",
         ));
+    };
+    if user.is_active == 0 {
+        warn!(user_id = user.id, "login rejected: inactive account");
+        return Err(AuthError::forbidden("This account is inactive."));
     }
     if state.account_confirmation_required && user.confirmed_at.is_none() {
         return Err(AuthError::forbidden(

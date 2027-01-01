@@ -29,44 +29,32 @@ pub async fn create_resource_access_token(
 ) -> Result<Response, ApiError> {
     let kind = payload.kind.trim();
     let slug = payload.slug.trim();
-    let client_key = crate::security::client_key(&headers);
-    let client_limit_key = format!("resource-password-client:{client_key}");
-    let limit_key = format!("resource-password:{client_key}:{kind}:{slug}");
-    let window = std::time::Duration::from_secs(15 * 60);
-    state
-        .check_rate_limit(client_limit_key, 50, window)
-        .await
-        .map_err(|seconds| {
-            ApiError::rate_limited(&format!(
-                "Too many password attempts. Try again in {seconds} seconds."
-            ))
-        })?;
-    state
-        .check_rate_limit(limit_key.clone(), 10, window)
-        .await
-        .map_err(|seconds| {
-            ApiError::rate_limited(&format!(
-                "Too many password attempts. Try again in {seconds} seconds."
-            ))
-        })?;
-    match kind {
+    let password_hash = match kind {
         "workspace" => {
-            let workspace = db::find_workspace(&state.db, slug)
+            db::find_workspace(&state.db, slug)
                 .await?
-                .ok_or_else(ApiError::not_found_workspace)?;
-            if !db::verify_workspace_password(&workspace, Some(payload.password.as_str())) {
-                return Err(ApiError::unauthorized());
-            }
+                .ok_or_else(ApiError::not_found_workspace)?
+                .password_hash
         }
         "pad" => {
-            let pad = db::find_pad(&state.db, slug)
+            db::find_pad(&state.db, slug)
                 .await?
-                .ok_or_else(ApiError::not_found_note)?;
-            if !db::verify_pad_password(&pad, Some(payload.password.as_str())) {
-                return Err(ApiError::unauthorized());
-            }
+                .ok_or_else(ApiError::not_found_note)?
+                .password_hash
         }
         _ => return Err(ApiError::bad_request("Invalid resource kind")),
+    };
+    if !verify_resource_password(
+        &state,
+        &headers,
+        kind,
+        slug,
+        password_hash.as_deref(),
+        Some(payload.password.as_str()),
+    )
+    .await?
+    {
+        return Err(ApiError::unauthorized());
     }
 
     let mut bytes = [0u8; 32];
@@ -84,7 +72,6 @@ pub async fn create_resource_access_token(
     .bind(&expires_at)
     .execute(state.db.pool())
     .await?;
-    state.clear_rate_limit(&limit_key).await;
     let cookie =
         crate::security::resource_cookie(kind, slug, &token, state.anonymous_access_token_ttl_days);
     let mut response = Json(AccessTokenResponse {

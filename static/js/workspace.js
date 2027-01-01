@@ -15,7 +15,7 @@ import { copyText } from "@rustpad/clipboard";
 import { getNickname, getAccessToken, getGuestId, setAccessToken } from "@rustpad/session";
 import { bindIdentityDialog, validateCurrentSession } from "@rustpad/auth-ui";
 import { askConfirm } from "@rustpad/modal";
-import { escapeHtml, isResourceAccessError, safeAppUrl } from "@rustpad/security";
+import { escapeHtml, isResourceAccessError, safeAppUrl, replaceDocument } from "@rustpad/security";
 import { consumeQueuedToast, toast } from "@rustpad/toast";
 import { formatDateTime, formatNumber, t } from "@rustpad/i18n";
 
@@ -453,9 +453,7 @@ async function showSystemNotFound() {
       credentials: "same-origin",
     });
     const html = await response.text();
-    document.open();
-    document.write(html);
-    document.close();
+    replaceDocument(html);
   } catch {
     document.body.textContent = "404 Not Found";
   }

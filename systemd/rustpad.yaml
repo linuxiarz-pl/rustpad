@@ -28,6 +28,19 @@ frontend_log_level: warn
 anonymous_access_token_ttl_days: 7
 user_session_ttl_days: 3
 unconfirmed_account_ttl_days: 3
+user_session_max_days: 30
+
+# Who may report client addresses: private, none, or a list of addresses and networks.
+trusted_proxies: private
+# client_ip_header: auto
+
+create_limit_per_hour: 120
+mail_limit_per_hour: 100
+websocket_max_connections: 5000
+websocket_max_connections_per_client: 200
+note_transfer_ttl_days: 14
+history_merge_seconds: 10
+history_retention_days: 0
 
 authorization:
   type: local

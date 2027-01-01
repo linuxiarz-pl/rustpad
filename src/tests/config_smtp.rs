@@ -10,11 +10,11 @@
 use super::*;
 
 #[test]
-fn detects_security_from_standard_ports() {
-    assert_eq!(smtp_security_for_port(25), SmtpSecurity::None);
+fn requires_encryption_unless_disabled_explicitly() {
+    assert_eq!(smtp_security_for_port(25), SmtpSecurity::StartTls);
     assert_eq!(smtp_security_for_port(465), SmtpSecurity::Tls);
     assert_eq!(smtp_security_for_port(587), SmtpSecurity::StartTls);
-    assert_eq!(smtp_security_for_port(2525), SmtpSecurity::None);
+    assert_eq!(smtp_security_for_port(2525), SmtpSecurity::StartTls);
 }
 
 #[test]
