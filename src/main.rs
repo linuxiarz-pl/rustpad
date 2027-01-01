@@ -95,6 +95,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         authorization_type = config.authorization_type.as_str(),
         "configuration loaded"
     );
+    if config.share_confirmation_required && config.smtp.is_none() {
+        warn!(
+            "SHARE_CONFIRMATION_REQUIRED=true needs SMTP: sharing with a person is refused until SMTP_HOST is set"
+        );
+    }
     if let Some(path) = config
         .database_url
         .strip_prefix("sqlite://")

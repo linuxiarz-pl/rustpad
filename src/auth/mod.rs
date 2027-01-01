@@ -1841,7 +1841,7 @@ pub async fn share_resource_users(
     let permission = validate_permission(&req.permission)?;
     if state.share_confirmation_required && state.smtp.is_none() {
         return Err(AuthError::service_unavailable(
-            "Share confirmation requires SMTP configuration.",
+            "Sharing with a person requires an e-mail confirmation, but this server cannot send e-mail. Use a direct link or contact the administrator.",
         ));
     }
     let recipients: Vec<String> = req
@@ -2739,7 +2739,7 @@ pub async fn request_reset(
         }
     });
     Ok(Json(
-        serde_json::json!({"ok": true, "message": "If the account exists, a reset link has been sent."}),
+        serde_json::json!({"ok": true, "message": "If an account with this address exists, we will send a password reset link to it."}),
     ))
 }
 

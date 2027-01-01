@@ -12,6 +12,12 @@ RustPad is a collaborative Markdown editor with standalone notes and workspaces.
 | :---: | :---: |
 | [![Editor in the light theme](docs/screenshots/editor-light.png)](docs/screenshots/editor-light.png) | [<img src="docs/screenshots/mobile.png" alt="Note preview on a phone" width="260">](docs/screenshots/mobile.png) |
 
+## Release 0.2.113 - easier start with Docker
+
+- **Docker:** a new installation starts without changing the owner of `data` by hand, see [First start with Docker](#first-start-with-docker). RustPad still runs as the user with UID 10001. Existing installations need no changes.
+- **Sharing with people:** `SHARE_CONFIRMATION_REQUIRED` is now `false` in `.env.example`, like the built-in default. With `true` and no SMTP RustPad logs a warning at startup, and the message in the sharing dialog explains what to do. Existing `.env` files work as before.
+- **Password reset:** the message after sending the form no longer suggests that the link has certainly been sent. It says that the link will be sent if an account with this address exists. The answer is the same for every address, as before.
+
 ## Release 0.2.112 - installation and upgrade guide
 
 - **Documentation:** new sections about the [first start with Docker](#first-start-with-docker), [settings to check in production](#settings-to-check-in-production), [backup](#backup) and [upgrading](#upgrading). The commands for PostgreSQL and MySQL, the HAProxy example and the test LDAP data are corrected.
@@ -167,12 +173,14 @@ node --experimental-vm-modules scripts/test_auth_session.mjs
 
 ```bash
 cp .env.example .env
-mkdir -p data
-sudo chown 10001 data data/db
 docker compose up -d --build
 ```
 
-RustPad runs in the container as the user with UID 10001 and must be able to write to `./data`. Without the `chown` it stops with `Permission denied` or `unable to open database file` and keeps restarting. Use these commands only for a new installation. Do not change the owner of an existing `data` directory recursively: PostgreSQL, MySQL and Garage keep their files there under their own users.
+RustPad runs in the container as the user with UID 10001. The container starts as root only to create `data/db` and `data/files` and, if RustPad cannot write to them, to change the owner of these two directories (and of `data` itself, only if it is closed to other users). Their contents and the files of PostgreSQL, MySQL and Garage are not touched.
+
+If that is not possible, for example on a network drive, the log shows the directory and the command to run. Never use `chown -R` on the whole `data` directory: databases keep their files there under their own users.
+
+With your own `user:` for the `app` service in `docker-compose.override.yml` the container does not use root at all, and you prepare the directories yourself. This is also needed with `cap_drop: ALL`. Use `user: "10001"` for the standard account.
 
 The application is then available on port 8200 (`RUSTPAD_PORT` in `.env`). Check it with:
 
@@ -191,7 +199,7 @@ Docker Compose requires the `.env` file. For another database see [Database sele
 | `PUBLIC_URL` | Your own address; it is used in e-mail links |
 | `POSTGRES_PASSWORD`, `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD` | Your own values, also in `DATABASE_URL`, set before the first start of the database. Changing them in `.env` later does not change the password in an existing database |
 | `REGISTRATION_ENABLED` | `false` by default, so nobody can create a local account. With `true` also set `ACCOUNT_CONFIRMATION_REQUIRED=true` and configure SMTP |
-| `SHARE_CONFIRMATION_REQUIRED` | `true` needs SMTP; without it sharing with a person is refused |
+| `SHARE_CONFIRMATION_REQUIRED` | `true` when people should first accept an invitation. Needs SMTP; without it sharing with a person is refused and RustPad logs a warning at startup. Direct links work without SMTP |
 | `SMTP_SECURITY` | See [Registration and SMTP](#registration-and-smtp), especially for port 25 |
 
 Cookies are always marked `Secure`, so the site has to be opened over HTTPS, except on `localhost`.
@@ -207,7 +215,6 @@ Some values in `.env.example` differ from the built-in defaults, which apply whe
 | `RUSTPAD_FILES_PORT` (Docker Compose) | `8201` | `3001` |
 | `HTTP_COMPRESSION` | `true` | `false` |
 | `ANONYMOUS_ACCESS_TOKEN_TTL_DAYS` | `3` | `7` |
-| `SHARE_CONFIRMATION_REQUIRED` | `true` | `false` |
 | `FILE_CACHE_MAX_AGE_SECONDS` | `300` | `600` |
 
 ### Sessions and sharing
@@ -278,7 +285,7 @@ docker compose up -d --build
 docker compose logs app
 ```
 
-New settings have default values, so an older `.env` keeps working. Database migrations run at startup.
+`--build` is needed: `docker-compose.yml` and the image belong together, and the container does not start with an older image. New settings have default values, so an older `.env` keeps working. Database migrations run at startup.
 
 An older version does not start with a database that a newer one has already migrated (`VersionMissing`). To go back, restore the backup made before the upgrade.
 

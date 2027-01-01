@@ -145,7 +145,7 @@ export function bindIdentityDialog({ dialog, onIdentity, initialMode = "login" }
         message.classList.remove("error");
         message.classList.add("success");
         message.textContent = result.message;
-        toast.success(result.message, { title: "Reset link sent", duration: 6500 });
+        toast.success(result.message, { title: "Check your email", duration: 6500 });
         return;
       }
 
@@ -280,7 +280,7 @@ function bindLegacyIdentityDialog({ dialog, onIdentity }) {
       message.classList.remove("error");
       message.classList.add("success");
       message.textContent = result.message;
-      toast.success(result.message, { title: "Reset link sent", duration: 6500 });
+      toast.success(result.message, { title: "Check your email", duration: 6500 });
     } catch (error) {
       message.classList.remove("success");
       message.classList.add("error");

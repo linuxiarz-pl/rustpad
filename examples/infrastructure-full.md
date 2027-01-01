@@ -1,6 +1,6 @@
 # Przykład: infrastruktura produkcyjna i wszystkie funkcje eksploratora
 
-Wklej do notatki RustPad 0.2.112 cały poniższy blok Markdown (łącznie z otwierającym i zamykającym ```infra).
+Wklej do notatki RustPad 0.2.113 cały poniższy blok Markdown (łącznie z otwierającym i zamykającym ```infra).
 
 ```infra
 title: Produkcja - infrastruktura, obserwowalnosc i bezpieczenstwo

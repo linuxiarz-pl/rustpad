@@ -33,6 +33,7 @@ WORKDIR /app
 COPY --from=builder /app/target/release/rustpad /usr/local/bin/rustpad
 COPY --from=builder /app/static ./static
 COPY --from=builder /app/migrations ./migrations
+COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/rustpad-entrypoint
 
 USER rustpad
 ENV APP_HOST=0.0.0.0 \

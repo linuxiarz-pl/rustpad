@@ -7,6 +7,9 @@ services:
         BROWSER_LIBS_REFRESH: ${BROWSER_LIBS_REFRESH:-manual}
     image: rustpad:${IMAGE_TAG:-local}
     restart: unless-stopped
+    # Root only prepares ./data; RustPad runs as UID 10001 (docker/entrypoint.sh).
+    user: "0:0"
+    entrypoint: [ "/usr/local/bin/rustpad-entrypoint" ]
     env_file:
       - .env
     ports:
