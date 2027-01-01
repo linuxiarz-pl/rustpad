@@ -45,6 +45,12 @@ impl ApiError {
             message: format!("The file may be at most {max_mb} MB"),
         }
     }
+    pub(crate) fn storage_full(message: &str) -> Self {
+        Self {
+            status: StatusCode::PAYLOAD_TOO_LARGE,
+            message: message.into(),
+        }
+    }
     pub(crate) fn not_found(message: &str) -> Self {
         Self {
             status: StatusCode::NOT_FOUND,

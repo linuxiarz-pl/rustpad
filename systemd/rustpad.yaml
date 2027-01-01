@@ -18,6 +18,10 @@ storage_driver: local
 upload_max_size_mb: 20
 guest_upload_enabled: false
 guest_upload_max_size_mb: 5
+# Total attachment space in MB and daily guest uploads per address; 0 = no limit.
+account_storage_limit_mb: 1024
+unowned_storage_limit_mb: 1024
+guest_upload_limit_mb_per_day: 100
 asset_cache_max_age_seconds: 600
 file_cache_max_age_seconds: 600
 
@@ -35,6 +39,8 @@ trusted_proxies: private
 # client_ip_header: auto
 
 create_limit_per_hour: 120
+# 0 = no limit
+registration_limit_per_hour: 30
 mail_limit_per_hour: 100
 websocket_max_connections: 5000
 websocket_max_connections_per_client: 200

@@ -740,3 +740,70 @@ async fn mail_shows_names_as_text() {
     assert!(!html.contains("<b>owner") && !html.contains("<i>reader"));
     assert!(html.contains("&lt;b&gt;owner"));
 }
+
+#[tokio::test]
+async fn registration_and_nickname_lookups_are_limited_per_address() {
+    let mut state = Arc::into_inner(sharing_test_state().await).unwrap();
+    state.settings.registration_limit_per_hour = 2;
+    let mut state = Arc::new(state);
+    let lookup = async |state: &SharedState, address: &str, nickname: &str| {
+        let request = IdentityRequest {
+            nickname: nickname.into(),
+        };
+        identity(State(state.clone()), request_from(address), Json(request))
+            .await
+            .map_or_else(|error| error.status, |_| StatusCode::OK)
+    };
+    let sign_up = async |state: &SharedState, address: &str, nickname: &str, password: &str| {
+        let request = RegisterRequest {
+            nickname: nickname.into(),
+            email: format!("{nickname}@example.test"),
+            password: password.into(),
+        };
+        register(State(state.clone()), request_from(address), Json(request))
+            .await
+            .map_or_else(|error| error.status, |response| response.status())
+    };
+
+    // Free nicknames and mistakes in the form do not use up the limit.
+    for number in 0..5 {
+        let nickname = format!("guest{number}");
+        assert_eq!(
+            lookup(&state, "203.0.113.1", &nickname).await,
+            StatusCode::OK
+        );
+        assert_eq!(
+            sign_up(&state, "203.0.113.1", &nickname, "short").await,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    assert_eq!(
+        lookup(&state, "203.0.113.1", "owner").await,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        sign_up(&state, "203.0.113.1", "owner", "long password").await,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        sign_up(&state, "203.0.113.1", "newcomer", "long password").await,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    assert_eq!(
+        lookup(&state, "203.0.113.1", "owner").await,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    assert_eq!(
+        sign_up(&state, "203.0.113.2", "newcomer", "long password").await,
+        StatusCode::CREATED
+    );
+
+    Arc::get_mut(&mut state)
+        .unwrap()
+        .settings
+        .registration_limit_per_hour = 0;
+    assert_eq!(
+        lookup(&state, "203.0.113.1", "owner").await,
+        StatusCode::UNAUTHORIZED
+    );
+}

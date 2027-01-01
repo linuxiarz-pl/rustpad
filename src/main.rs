@@ -40,7 +40,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .install_default()
         .map_err(|_| "failed to install rustls CryptoProvider")?;
 
-    dotenvy::dotenv().ok();
+    if let Err(error) = dotenvy::dotenv()
+        && !error.not_found()
+    {
+        // The error quotes the faulty line, which may hold a password.
+        let reason = match error {
+            dotenvy::Error::LineParse(..) => {
+                "a line is invalid (a value with spaces needs quotes)".to_owned()
+            }
+            other => other.to_string(),
+        };
+        eprintln!(
+            "warning: .env was not read completely, the remaining lines are ignored: {reason}"
+        );
+    }
     let cli = parse_command()?;
     init_tracing();
     print_startup_credential();

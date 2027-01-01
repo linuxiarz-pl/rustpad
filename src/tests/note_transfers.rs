@@ -11,7 +11,7 @@ use super::*;
 use crate::{database::Database, state::AppState, storage::Storage};
 use std::sync::Arc;
 
-async fn test_state(name: &str) -> SharedState {
+pub(super) async fn test_state(name: &str) -> SharedState {
     let db = Database::connect("sqlite::memory:", 1)
         .await
         .expect("test database");
@@ -42,7 +42,7 @@ async fn test_state(name: &str) -> SharedState {
 }
 
 /// Creates a confirmed account with an active session and returns (id, session headers).
-async fn account(state: &SharedState, nickname: &str) -> (i64, HeaderMap) {
+pub(super) async fn account(state: &SharedState, nickname: &str) -> (i64, HeaderMap) {
     let email = format!("{nickname}@example.test");
     sqlx::query(
         "INSERT INTO users (nickname, nickname_key, email, email_key, password_hash, confirmed_at) VALUES (?, ?, ?, ?, 'hash', CURRENT_TIMESTAMP)",
@@ -75,7 +75,11 @@ async fn account(state: &SharedState, nickname: &str) -> (i64, HeaderMap) {
     (id, headers)
 }
 
-async fn private_workspace(state: &SharedState, owner_id: i64, slug: &str) -> db::Workspace {
+pub(super) async fn private_workspace(
+    state: &SharedState,
+    owner_id: i64,
+    slug: &str,
+) -> db::Workspace {
     let workspace = db::create_workspace(&state.db, slug, slug, None, None)
         .await
         .unwrap();
@@ -93,7 +97,7 @@ async fn private_workspace(state: &SharedState, owner_id: i64, slug: &str) -> db
     db::find_workspace(&state.db, slug).await.unwrap().unwrap()
 }
 
-async fn note_with_content(
+pub(super) async fn note_with_content(
     state: &SharedState,
     workspace: &db::Workspace,
     slug: &str,
@@ -129,7 +133,7 @@ async fn note_with_content(
         .unwrap()
 }
 
-async fn hand_over(
+pub(super) async fn hand_over(
     state: &SharedState,
     headers: &HeaderMap,
     workspace: &str,
@@ -149,14 +153,14 @@ async fn hand_over(
     .await
 }
 
-async fn incoming(state: &SharedState, headers: &HeaderMap) -> NoteTransferList {
+pub(super) async fn incoming(state: &SharedState, headers: &HeaderMap) -> NoteTransferList {
     list_note_transfers(State(state.clone()), headers.clone())
         .await
         .unwrap()
         .0
 }
 
-async fn accept(
+pub(super) async fn accept(
     state: &SharedState,
     headers: &HeaderMap,
     id: i64,
@@ -482,7 +486,7 @@ async fn note_moves_between_workspaces_the_user_can_write_to() {
     assert_eq!(moved.created_by.as_deref(), Some("alice"));
 }
 
-async fn rights(state: &SharedState, user_id: i64, workspace: &str, permission: &str) {
+pub(super) async fn rights(state: &SharedState, user_id: i64, workspace: &str, permission: &str) {
     sqlx::query(queries::get(
         state.db.kind(),
         queries::RESOURCE_PERMISSION_INSERT,
@@ -496,7 +500,11 @@ async fn rights(state: &SharedState, user_id: i64, workspace: &str, permission: 
     .unwrap();
 }
 
-async fn note_with_file(state: &SharedState, note: &db::Note, workspace_id: i64) -> String {
+pub(super) async fn note_with_file(
+    state: &SharedState,
+    note: &db::Note,
+    workspace_id: i64,
+) -> String {
     let token = db::note_file_token(&state.db, note.id).await.unwrap();
     let url = crate::file_urls::stored_file_path(&token, "plan.txt");
     state

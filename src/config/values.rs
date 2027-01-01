@@ -22,6 +22,10 @@ const KNOWN_CONFIG_KEYS: &[&str] = &[
     "UPLOAD_MAX_SIZE_MB",
     "GUEST_UPLOAD_ENABLED",
     "GUEST_UPLOAD_MAX_SIZE_MB",
+    "ACCOUNT_STORAGE_LIMIT_MB",
+    "UNOWNED_STORAGE_LIMIT_MB",
+    "GUEST_UPLOAD_LIMIT_MB_PER_DAY",
+    "REGISTRATION_LIMIT_PER_HOUR",
     "ASSET_CACHE_MAX_AGE_SECONDS",
     "HTTP_COMPRESSION",
     "FILE_CACHE_MAX_AGE_SECONDS",
@@ -185,6 +189,20 @@ impl ConfigValues {
     ) -> Result<u32, Box<dyn std::error::Error>> {
         u32::try_from(self.positive_u64(name, default.into())?)
             .map_err(|_| format!("{name} is too large").into())
+    }
+
+    /// A limit in megabytes, returned in bytes, where 0 means no limit.
+    pub(super) fn optional_megabytes(
+        &self,
+        name: &str,
+        default_bytes: i64,
+    ) -> Result<i64, Box<dyn std::error::Error>> {
+        const MEGABYTE: i64 = 1024 * 1024;
+        let value = self.nonnegative_u64(name, (default_bytes / MEGABYTE) as u64)?;
+        i64::try_from(value)
+            .ok()
+            .and_then(|value| value.checked_mul(MEGABYTE))
+            .ok_or_else(|| format!("{name} is too large").into())
     }
 
     /// A number of days or seconds where 0 switches the feature off.

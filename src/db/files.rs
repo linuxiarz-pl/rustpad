@@ -95,6 +95,8 @@ pub async fn delete_note(pool: &Database, note_id: i64) -> Result<(), sqlx::Erro
     Ok(())
 }
 
+/// Adds a file without checking limits.
+#[cfg(test)]
 pub async fn register_note_file(
     pool: &Database,
     note_id: i64,
@@ -154,25 +156,6 @@ pub async fn set_note_file_attached(
         .bind(attached)
         .bind(detached_at)
         .bind(file_id)
-        .execute(pool.pool())
-        .await?;
-    Ok(())
-}
-
-pub async fn register_pad_file(
-    pool: &Database,
-    pad_id: i64,
-    filename: &str,
-    url: &str,
-    mime_type: &str,
-    size_bytes: i64,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(queries::get(pool.kind(), queries::Q035))
-        .bind(pad_id)
-        .bind(filename)
-        .bind(url)
-        .bind(mime_type)
-        .bind(size_bytes)
         .execute(pool.pool())
         .await?;
     Ok(())

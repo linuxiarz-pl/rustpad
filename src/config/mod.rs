@@ -279,6 +279,21 @@ fn load_security_settings(
                 defaults.user_session_max_days as u32,
             )?
             .into(),
+        storage: crate::db::StorageLimits {
+            account: values
+                .optional_megabytes("ACCOUNT_STORAGE_LIMIT_MB", defaults.storage.account)?,
+            unowned: values
+                .optional_megabytes("UNOWNED_STORAGE_LIMIT_MB", defaults.storage.unowned)?,
+        },
+        guest_upload_bytes_per_day: values.optional_megabytes(
+            "GUEST_UPLOAD_LIMIT_MB_PER_DAY",
+            defaults.guest_upload_bytes_per_day as i64,
+        )? as u64,
+        registration_limit_per_hour: u32::try_from(values.nonnegative_u64(
+            "REGISTRATION_LIMIT_PER_HOUR",
+            defaults.registration_limit_per_hour.into(),
+        )?)
+        .map_err(|_| "REGISTRATION_LIMIT_PER_HOUR is too large")?,
     })
 }
 

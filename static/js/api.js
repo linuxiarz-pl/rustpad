@@ -59,7 +59,7 @@ async function csrfToken({ refresh = false } = {}) {
   return csrfTokenPromise;
 }
 
-function formatBytes(bytes) {
+export function formatBytes(bytes) {
   if (bytes >= 1024 * 1024) return `${formatNumber(bytes / (1024 * 1024), { maximumFractionDigits: bytes % (1024 * 1024) ? 1 : 0 })} MB`;
   if (bytes >= 1024) return `${formatNumber(Math.ceil(bytes / 1024))} KB`;
   return `${formatNumber(bytes)} B`;

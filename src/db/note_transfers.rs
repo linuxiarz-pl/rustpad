@@ -396,22 +396,51 @@ pub struct Relocation<'a> {
     pub files: &'a [NoteFile],
     /// Leave the original in the archive of the source workspace.
     pub keep_archived: bool,
+    pub source_owner: StorageOwner,
+    pub target_owner: StorageOwner,
+    pub storage_limits: StorageLimits,
 }
 
-/// Applies a relocation in one transaction. Returns false, changing nothing, when
-/// the transfer was already used or the note changed its place or files meanwhile.
+impl Relocation<'_> {
+    /// Whether the attachments take up space the target owner did not use before.
+    fn needs_space(&self) -> bool {
+        !self.files.is_empty() && (self.source_owner != self.target_owner || self.keep_archived)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RelocationOutcome {
+    Moved,
+    /// The transfer was already used or the note changed its place or files meanwhile.
+    Unavailable,
+    /// The attachments do not fit in the target owner's space.
+    StorageFull,
+}
+
+/// Applies a relocation in one transaction. Nothing changes unless it was moved.
 pub async fn relocate_note(
     pool: &Database,
     relocation: &Relocation<'_>,
-) -> Result<bool, sqlx::Error> {
+) -> Result<RelocationOutcome, sqlx::Error> {
+    let kind = pool.kind();
+    let owner = relocation.target_owner;
     let mut tx = pool.pool().begin().await?;
-    if apply_relocation(pool.kind(), &mut tx, relocation).await? {
-        tx.commit().await?;
-        Ok(true)
-    } else {
-        tx.rollback().await?;
-        Ok(false)
+    if relocation.needs_space() {
+        lock_storage(kind, &mut tx, owner).await?;
     }
+    if !apply_relocation(kind, &mut tx, relocation).await? {
+        tx.rollback().await?;
+        return Ok(RelocationOutcome::Unavailable);
+    }
+    if relocation.needs_space() {
+        let used = used_bytes(kind, &mut tx, owner).await?;
+        if !owner.fits(relocation.storage_limits, used) {
+            tx.rollback().await?;
+            return Ok(RelocationOutcome::StorageFull);
+        }
+    }
+    tx.commit().await?;
+    Ok(RelocationOutcome::Moved)
 }
 
 async fn apply_relocation(

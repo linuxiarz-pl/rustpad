@@ -13,7 +13,7 @@ installGlobalDiagnostics();
 import { bindIdentityDialog, handleAccountActionToken, handleAccountConfirmationToken, handleResetToken, handleShareInvitationToken, logoutCurrentSession, validateCurrentSession } from "@rustpad/auth-ui";
 import { getAuthToken, getGuestId, setAccessToken } from "@rustpad/session";
 import { applyTheme, getTheme } from "@rustpad/theme";
-import { api } from "@rustpad/api";
+import { api, formatBytes } from "@rustpad/api";
 import { copyText } from "@rustpad/clipboard";
 import { escapeHtml, safeAppUrl } from "@rustpad/security";
 import { toast } from "@rustpad/toast";
@@ -587,6 +587,19 @@ document.querySelector("#footer-about")?.addEventListener("click", () => aboutDi
 document.querySelector("#close-about")?.addEventListener("click", () => aboutDialog?.close());
 aboutDialog?.addEventListener("click", event => { if (event.target === aboutDialog) aboutDialog.close(); });
 
+async function showStorageUsage() {
+  const element = document.querySelector("#profile-storage");
+  element.hidden = true;
+  try {
+    const { used_bytes: usedBytes, limit_bytes: limitBytes } = await api("/api/auth/storage");
+    const values = { used: formatBytes(usedBytes), limit: formatBytes(limitBytes) };
+    element.textContent = limitBytes > 0
+      ? t("profile.storageUsedOfLimit", values, `Attachments use ${values.used} of ${values.limit}`)
+      : t("profile.storageUsed", values, `Attachments use ${values.used}`);
+    element.hidden = false;
+  } catch { /* The profile works without this line. */ }
+}
+
 if (identityDialog) {
   const authDialog = bindIdentityDialog({
     dialog: identityDialog,
@@ -629,10 +642,12 @@ if (identityDialog) {
     suggestionElement.textContent = suggestion ? `Suggested nickname: ${suggestion}` : "No automatic nickname suggestion is available.";
     document.querySelector("#profile-password").required = false;
     profileDialog.showModal();
+    void showStorageUsage();
   });
   document.addEventListener("rustpad:languagechange", () => {
     if (accountSlot?.dataset.state === "ready") renderAccount(currentSession);
     if (!profileDialog?.open) return;
+    void showStorageUsage();
     populateLanguageSelect(document.querySelector("#profile-language"), getLanguage());
   });
   document.querySelector("#close-profile")?.addEventListener("click", () => profileDialog.close());

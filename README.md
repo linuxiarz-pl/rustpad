@@ -12,6 +12,15 @@ RustPad is a collaborative Markdown editor with standalone notes and workspaces.
 | :---: | :---: |
 | [![Editor in the light theme](docs/screenshots/editor-light.png)](docs/screenshots/editor-light.png) | [<img src="docs/screenshots/mobile.png" alt="Note preview on a phone" width="260">](docs/screenshots/mobile.png) |
 
+## Release 0.2.110 - attachment space and registration limits
+
+- **Space for attachments:** every account has 1 GB for the files in its own notes and workspaces. Notes created without an account share another 1 GB. Existing files are counted from the start; an account above the limit keeps all its files and can edit its notes, but cannot add new files. The profile shows how much space is used. See [Attachment space](#attachment-space).
+- **Guest uploads:** one address can send 100 MB in 24 hours. Guest uploads are still disabled by default.
+- **Registration:** registrations and lookups of taken nicknames are limited per address with `REGISTRATION_LIMIT_PER_HOUR`.
+- **Deleting a workspace** now also removes the files of its archived notes from storage.
+- **Configuration:** a faulty line in `.env` is reported at startup when RustPad reads the file itself.
+- Migration `0041_attachment_storage_limits` adds two small tables.
+
 ## Release 0.2.109 - security fixes
 
 - **Names in lists:** note and workspace names are escaped consistently in the workspace views and on the home page, including inside HTML attributes.
@@ -311,6 +320,20 @@ GUEST_UPLOAD_MAX_SIZE_MB=5
 
 Guest uploads still require read-write access to the note or workspace. Restart the project with `./dev.sh` after changing these values.
 
+### Attachment space
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `ACCOUNT_STORAGE_LIMIT_MB` | `1024` | Space for the attachments of one account |
+| `UNOWNED_STORAGE_LIMIT_MB` | `1024` | Space shared by all notes and workspaces created without an account |
+| `GUEST_UPLOAD_LIMIT_MB_PER_DAY` | `100` | How much one address may upload in 24 hours as a guest, or to a note without an owner |
+
+`0` switches a limit off. An invalid value stops RustPad at startup with a message naming the variable.
+
+- A file counts towards the owner of the note or workspace, no matter who uploaded it. Files of archived notes count until the note is deleted permanently.
+- Handing a note over or moving it to somebody else's workspace requires enough space there. Otherwise nothing changes. Moving notes between one's own workspaces is always possible.
+- The daily limit is kept in memory, so addresses are not stored with the files. It starts anew after a restart.
+
 ## Database selection
 
 RustPad selects the database engine through `DATABASE_URL`:
@@ -393,6 +416,7 @@ Limits on logins, passwords and new notes are counted per client address. RustPa
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `CREATE_LIMIT_PER_HOUR` | `120` | New notes and workspaces per account, or per address for guests |
+| `REGISTRATION_LIMIT_PER_HOUR` | `30` | Registrations and lookups of taken nicknames per address; `0` switches the limit off |
 | `MAIL_LIMIT_PER_HOUR` | `100` | Invitations and note transfers per account |
 | `WEBSOCKET_MAX_CONNECTIONS` | `5000` | Open live connections in total |
 | `WEBSOCKET_MAX_CONNECTIONS_PER_CLIENT` | `200` | Open live connections per address |

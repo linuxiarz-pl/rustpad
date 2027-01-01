@@ -48,3 +48,49 @@ fn dedicated_file_port_must_not_conflict_with_the_application() {
     assert!(parse_files_port("65536", 3000).is_err());
     assert!(parse_files_port("not-a-port", 3000).is_err());
 }
+
+fn limits_from(content: &str) -> Result<crate::state::SecuritySettings, String> {
+    let path = std::env::temp_dir().join(format!(
+        "rustpad-config-{}.yaml",
+        crate::db::random_suffix(8)
+    ));
+    std::fs::write(&path, content).unwrap();
+    let values = super::ConfigValues::load(Some(&path));
+    std::fs::remove_file(&path).unwrap();
+    super::load_security_settings(&values.unwrap()).map_err(|error| error.to_string())
+}
+
+#[test]
+fn storage_and_registration_limits_are_configurable() {
+    const MEGABYTE: i64 = 1024 * 1024;
+    let defaults = limits_from("").unwrap();
+    assert_eq!(defaults.storage.account, 1024 * MEGABYTE);
+    assert_eq!(defaults.storage.unowned, 1024 * MEGABYTE);
+    assert_eq!(defaults.guest_upload_bytes_per_day, 100 * MEGABYTE as u64);
+    assert_eq!(defaults.registration_limit_per_hour, 30);
+
+    let changed = limits_from(
+        "account_storage_limit_mb: 5\nunowned_storage_limit_mb: 6\n\
+         guest_upload_limit_mb_per_day: 7\nregistration_limit_per_hour: 0\n",
+    )
+    .unwrap();
+    assert_eq!(changed.storage.account, 5 * MEGABYTE);
+    assert_eq!(changed.storage.unowned, 6 * MEGABYTE);
+    assert_eq!(changed.guest_upload_bytes_per_day, 7 * MEGABYTE as u64);
+    assert_eq!(changed.registration_limit_per_hour, 0);
+}
+
+#[test]
+fn invalid_limits_are_errors_that_name_the_variable() {
+    for name in [
+        "ACCOUNT_STORAGE_LIMIT_MB",
+        "UNOWNED_STORAGE_LIMIT_MB",
+        "GUEST_UPLOAD_LIMIT_MB_PER_DAY",
+        "REGISTRATION_LIMIT_PER_HOUR",
+    ] {
+        for value in ["1GB", "-1", "1.5", "99999999999999999"] {
+            let error = limits_from(&format!("{}: {value}", name.to_lowercase())).unwrap_err();
+            assert!(error.contains(name), "{name}={value}: {error}");
+        }
+    }
+}

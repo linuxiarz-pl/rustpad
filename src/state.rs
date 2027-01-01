@@ -25,7 +25,7 @@ const MAX_RATE_LIMIT_ENTRIES: usize = 50_000;
 #[derive(Debug)]
 struct RateLimitEntry {
     started_at: Instant,
-    attempts: u32,
+    attempts: u64,
     window: Duration,
 }
 
@@ -129,6 +129,11 @@ pub struct SecuritySettings {
     pub history_retention_days: i64,
     pub note_transfer_ttl_days: i64,
     pub user_session_max_days: i64,
+    pub storage: crate::db::StorageLimits,
+    /// Bytes per address in 24 hours, for guests and for notes without an owner; 0 disables it.
+    pub guest_upload_bytes_per_day: u64,
+    /// Registrations and hits on registered nicknames per address; 0 disables it.
+    pub registration_limit_per_hour: u32,
 }
 
 impl Default for SecuritySettings {
@@ -143,6 +148,12 @@ impl Default for SecuritySettings {
             history_retention_days: 0,
             note_transfer_ttl_days: 14,
             user_session_max_days: 30,
+            storage: crate::db::StorageLimits {
+                account: 1024 * 1024 * 1024,
+                unowned: 1024 * 1024 * 1024,
+            },
+            guest_upload_bytes_per_day: 100 * 1024 * 1024,
+            registration_limit_per_hour: 30,
         }
     }
 }
@@ -325,6 +336,19 @@ impl AppState {
         max_attempts: u32,
         window: Duration,
     ) -> Result<(), u64> {
+        self.use_rate_limit(key, 1, max_attempts.into(), window)
+            .await
+    }
+
+    /// Takes `amount` (attempts or bytes) from a limit, or nothing when less is left.
+    /// Returns the seconds until the limit starts anew.
+    pub async fn use_rate_limit(
+        &self,
+        key: String,
+        amount: u64,
+        maximum: u64,
+        window: Duration,
+    ) -> Result<(), u64> {
         let now = Instant::now();
         let mut limits = self.rate_limits.lock().await;
         if !limits.contains_key(&key) && limits.len() >= MAX_RATE_LIMIT_ENTRIES {
@@ -348,13 +372,13 @@ impl AppState {
             entry.attempts = 0;
         }
         entry.window = window;
-        if entry.attempts >= max_attempts {
+        if entry.attempts.saturating_add(amount) > maximum {
             let remaining = entry
                 .window
                 .saturating_sub(now.duration_since(entry.started_at));
             return Err(remaining.as_secs().max(1));
         }
-        entry.attempts += 1;
+        entry.attempts += amount;
         Ok(())
     }
 
@@ -368,8 +392,12 @@ impl AppState {
 
     /// Takes back one counted attempt, for limits that should count failures only.
     pub async fn refund_rate_limit(&self, key: &str) {
+        self.return_rate_limit(key, 1).await;
+    }
+
+    pub async fn return_rate_limit(&self, key: &str, amount: u64) {
         if let Some(entry) = self.rate_limits.lock().await.get_mut(key) {
-            entry.attempts = entry.attempts.saturating_sub(1);
+            entry.attempts = entry.attempts.saturating_sub(amount);
         }
     }
 

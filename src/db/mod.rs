@@ -23,12 +23,14 @@ mod files;
 mod history;
 mod note_transfers;
 mod public_pages;
+mod storage_usage;
 
 pub use editor_preferences::*;
 pub use files::*;
 pub use history::*;
 pub use note_transfers::*;
 pub use public_pages::*;
+pub use storage_usage::*;
 
 /// Rewrites `?` placeholders into `$1..$n` for PostgreSQL.
 fn sql(kind: DatabaseKind, query: &str) -> String {

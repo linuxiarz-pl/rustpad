@@ -556,6 +556,21 @@ async fn relocate(
     let note = departure.note;
     let files = db::list_note_files(&state.db, note.id).await?;
     let old_token = db::existing_note_file_token(&state.db, note.id).await?;
+    let source_owner = db::workspace_storage_owner(&state.db, departure.source.id).await?;
+    let target_owner = match &arrival {
+        Arrival::Workspace(workspace) => {
+            db::workspace_storage_owner(&state.db, workspace.id).await?
+        }
+        Arrival::Pad => db::StorageOwner::Account(departure.user.id),
+    };
+    let size: i64 = files.iter().map(|file| file.size_bytes).sum();
+    if size > 0 && (source_owner != target_owner || departure.keep_archived) {
+        // Saves copying the files; the decisive check is in the transaction.
+        let used = db::storage_used(&state.db, target_owner).await?;
+        if !target_owner.fits(state.settings.storage, used.saturating_add(size)) {
+            return Err(no_room_for_note(departure.user, target_owner));
+        }
+    }
     let (target, url, files_kind, files_owner) = match &arrival {
         Arrival::Workspace(workspace) => {
             let slug = unique_note_slug(state, workspace.id, &note.slug).await?;
@@ -632,10 +647,19 @@ async fn relocate(
                 old_file_token: old_token.as_deref(),
                 files: &files,
                 keep_archived: departure.keep_archived,
+                source_owner,
+                target_owner,
+                storage_limits: state.settings.storage,
             },
         )
         .await?;
-        Ok::<_, ApiError>(moved)
+        match moved {
+            db::RelocationOutcome::Moved => Ok(true),
+            db::RelocationOutcome::Unavailable => Ok(false),
+            db::RelocationOutcome::StorageFull => {
+                Err(no_room_for_note(departure.user, target_owner))
+            }
+        }
     }
     .await;
     if !matches!(result, Ok(true)) {
@@ -677,6 +701,14 @@ async fn relocate(
         tracing::warn!(%error, note_id = note.id, "could not remove editor settings of a moved note");
     }
     Ok(Some(url))
+}
+
+fn no_room_for_note(user: &crate::auth::User, owner: db::StorageOwner) -> ApiError {
+    ApiError::storage_full(if owner == db::StorageOwner::Account(user.id) {
+        "You do not have enough room for the attachments of this note."
+    } else {
+        "There is not enough room for the attachments of this note in that workspace."
+    })
 }
 
 /// Another request took the same address between the check and the insert.
@@ -766,3 +798,7 @@ async fn copy_files(
 #[cfg(test)]
 #[path = "../tests/note_transfers.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../tests/storage_limits.rs"]
+mod storage_limit_tests;

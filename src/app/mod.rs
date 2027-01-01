@@ -165,6 +165,7 @@ pub fn router(
             "/share-invitations/{token}/accept",
             get(home).post(auth::accept_share_invitation),
         )
+        .route("/api/auth/storage", get(auth::storage_usage))
         .route("/api/auth/password-reset", post(auth::request_reset))
         .route(
             "/api/auth/password-reset/confirm",

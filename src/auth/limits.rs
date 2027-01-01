@@ -88,3 +88,32 @@ pub(crate) async fn limit_creation(
     )
     .await
 }
+
+fn registration_key(client_key: &str) -> String {
+    format!("register-client:{client_key}")
+}
+
+/// Counts a registration or a nickname lookup, both of which tell whether a
+/// nickname is registered.
+pub(super) async fn limit_registration(
+    state: &SharedState,
+    client_key: &str,
+) -> Result<(), AuthError> {
+    let limit = state.settings.registration_limit_per_hour;
+    if limit == 0 {
+        return Ok(());
+    }
+    check_limit(
+        state,
+        registration_key(client_key),
+        crate::security::client_limit(client_key, limit),
+        ONE_HOUR,
+        "Too many registration attempts. Try again in",
+    )
+    .await
+}
+
+/// Takes back a lookup that did not find anybody else's account.
+pub(super) async fn refund_registration(state: &SharedState, client_key: &str) {
+    state.refund_rate_limit(&registration_key(client_key)).await;
+}

@@ -34,7 +34,7 @@ use sha2::{Digest, Sha256};
 use sqlx::{Row, any::AnyRow};
 use tracing::{debug, info, warn};
 
-use limits::check_limit;
+use limits::{check_limit, limit_registration, refund_registration};
 pub(crate) use limits::{limit_creation, limit_mail, limit_mail_recipient};
 pub use session_store::hash_stored_session_tokens;
 pub(crate) use session_store::{delete_expired_sessions, session_token_key};
@@ -419,11 +419,13 @@ pub async fn identity(
         "Too many requests. Try again in",
     )
     .await?;
+    limit_registration(&state, &client_key).await?;
     let request_token = crate::security::session_token(&headers);
     debug!(nickname = %nickname, has_session = request_token.is_some(), "identity check requested");
     match find_user_by_nickname(&state, &nickname).await? {
         None => {
             debug!(nickname = %nickname, "nickname is available for guest use");
+            refund_registration(&state, &client_key).await;
             Ok(Json(IdentityResponse {
                 nickname,
                 registered: false,
@@ -442,6 +444,7 @@ pub async fn identity(
                 ));
             }
             info!(user_id = user.id, nickname = %user.nickname, "registered identity authorized");
+            refund_registration(&state, &client_key).await;
             Ok(Json(IdentityResponse {
                 nickname: user.nickname,
                 registered: true,
@@ -469,19 +472,12 @@ pub async fn register(
             "Account confirmation requires SMTP configuration.",
         ));
     }
-    let client_key = crate::security::client_key(&headers);
-    check_limit(
-        &state,
-        format!("register-client:{client_key}"),
-        crate::security::client_limit(&client_key, 20),
-        ONE_HOUR,
-        "Too many registration attempts. Try again in",
-    )
-    .await?;
     let nickname = validate_nickname(&req.nickname)?;
     let email = validate_email(&req.email)?;
     info!(nickname = %nickname, email_domain = %email_domain(&email), "registration requested");
     validate_password(&req.password)?;
+    // After the checks above, so correcting the form does not use up the limit.
+    limit_registration(&state, &crate::security::client_key(&headers)).await?;
     let nickname_key = normalize(&nickname);
     let email_key = normalize(&email);
     if find_user_by_nickname(&state, &nickname).await?.is_some() {
@@ -944,6 +940,21 @@ pub async fn me(
         details,
         state.user_session_ttl_days,
     ))
+}
+
+/// Space taken by the attachments in the caller's own notes and workspaces.
+pub async fn storage_usage(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, AuthError> {
+    let user = require_user(&state, &headers).await?;
+    let used = crate::db::storage_used(&state.db, crate::db::StorageOwner::Account(user.id))
+        .await
+        .map_err(AuthError::database)?;
+    Ok(Json(serde_json::json!({
+        "used_bytes": used,
+        "limit_bytes": state.settings.storage.account,
+    })))
 }
 
 async fn session_details(
@@ -1615,25 +1626,26 @@ pub async fn delete_resource(
                 .await
                 .map_err(AuthError::database)?
             {
-                let notes = crate::db::list_notes(&state.db, workspace.id)
+                // Archived notes are deleted with the workspace, so their files must go too.
+                let notes = crate::db::list_all_note_ids(&state.db, workspace.id)
                     .await
                     .map_err(AuthError::database)?;
-                for note in notes {
+                for (note_id, note_slug) in notes {
                     crate::db::delete_resource_editor_state(
                         &state.db,
                         "note",
-                        &format!("{}/{}", req.slug.trim(), note.slug),
+                        &format!("{}/{}", req.slug.trim(), note_slug),
                     )
                     .await
                     .map_err(AuthError::database)?;
-                    let files = crate::db::list_note_files(&state.db, note.id)
+                    let files = crate::db::list_note_files(&state.db, note_id)
                         .await
                         .map_err(AuthError::database)?;
                     for file in files {
                         crate::storage::delete_url_file(
                             &state.storage,
                             "notes",
-                            note.id,
+                            note_id,
                             &file.url,
                         )
                         .await

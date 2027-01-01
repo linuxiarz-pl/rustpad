@@ -86,52 +86,217 @@ pub async fn upload_pad_file(
     };
     require_write(level)?;
     let (original, bytes) = file.ok_or_else(|| ApiError::bad_request("No file provided"))?;
-    let safe = sanitize_filename(&original);
     let file_token = db::pad_file_token(&state.db, pad.id).await?;
-    let mut stored = safe.clone();
-    let mut key = crate::storage::object_key("pads", pad.id, &file_token, &stored);
-    if state
-        .storage
-        .exists(&key)
+    store_upload(
+        &state,
+        &headers,
+        db::FileResource::Pad(pad.id),
+        file_token,
+        &original,
+        bytes,
+    )
+    .await
+}
+
+/// Stores a file the caller may add, within the limits of the document's owner.
+pub(super) async fn store_upload(
+    state: &SharedState,
+    headers: &HeaderMap,
+    resource: db::FileResource,
+    file_token: String,
+    original: &str,
+    bytes: Vec<u8>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let user_id = session_user(state, headers).await?.map(|user| user.id);
+    let owner = db::file_resource_owner(&state.db, resource).await?;
+    let size = bytes.len() as u64;
+    let guest_limit_key = if user_id.is_none() || owner == db::StorageOwner::Unowned {
+        limit_guest_upload(state, headers, size).await?
+    } else {
+        None
+    };
+    let original = original.to_owned();
+    let task_state = state.clone();
+    // A separate task, so a client that disconnects does not leave a half-finished upload.
+    let result = tokio::spawn(async move {
+        write_upload(
+            &task_state,
+            user_id,
+            owner,
+            resource,
+            &file_token,
+            &original,
+            bytes,
+        )
         .await
-        .map_err(|_| ApiError::internal("Failed to check file storage"))?
+    })
+    .await
+    .unwrap_or_else(|_| Err(ApiError::internal("Failed to save the file")));
+    if result.is_err()
+        && let Some(key) = guest_limit_key
     {
-        let stem = std::path::Path::new(&safe)
-            .file_stem()
-            .and_then(|v| v.to_str())
-            .unwrap_or("plik");
-        let ext = std::path::Path::new(&safe)
-            .extension()
-            .and_then(|v| v.to_str())
-            .map(|v| format!(".{v}"))
-            .unwrap_or_default();
-        stored = format!("{stem}-{}{}", db::random_suffix(6), ext);
-        key = crate::storage::object_key("pads", pad.id, &file_token, &stored);
+        state.return_rate_limit(&key, size).await;
     }
-    let stored_url = crate::file_urls::stored_file_path(&file_token, &stored);
-    let public_url =
-        crate::file_urls::public_file_url(state.files_public_url.as_deref(), &stored_url);
+    result
+}
+
+/// Counts bytes sent from one address. Returns the key to give them back with.
+async fn limit_guest_upload(
+    state: &SharedState,
+    headers: &HeaderMap,
+    size: u64,
+) -> Result<Option<String>, ApiError> {
+    const ONE_DAY: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+    let limit = state.settings.guest_upload_bytes_per_day;
+    if limit == 0 {
+        return Ok(None);
+    }
+    if size > limit {
+        return Err(ApiError::payload_too_large(limit as usize));
+    }
+    let client_key = crate::security::client_key(headers);
+    let limit = limit.saturating_mul(crate::security::client_limit(&client_key, 1).into());
+    let key = format!("guest-upload:{client_key}");
+    state
+        .use_rate_limit(key.clone(), size, limit, ONE_DAY)
+        .await
+        .map_err(|seconds| {
+            ApiError::rate_limited(&format!(
+                "Too many files were uploaded from this address. Try again in {seconds} seconds."
+            ))
+        })?;
+    Ok(Some(key))
+}
+
+async fn write_upload(
+    state: &SharedState,
+    user_id: Option<i64>,
+    owner: db::StorageOwner,
+    resource: db::FileResource,
+    file_token: &str,
+    original: &str,
+    bytes: Vec<u8>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let directory = match resource {
+        db::FileResource::Note(_) => "notes",
+        db::FileResource::Pad(_) => "pads",
+    };
+    let object_key =
+        |filename: &str| crate::storage::object_key(directory, resource.id(), file_token, filename);
+    let safe = sanitize_filename(original);
+    let alternative = alternative_filename(&safe);
+    let exists = state
+        .storage
+        .exists(&object_key(&safe))
+        .await
+        .map_err(|_| ApiError::internal("Failed to check file storage"))?;
+    let size_bytes = bytes.len() as i64;
+    let (reservation_id, stored) = match db::reserve_upload(
+        &state.db,
+        state.settings.storage,
+        owner,
+        resource,
+        db::NewFile {
+            filename: if exists { &alternative } else { &safe },
+            alternative: &alternative,
+            size_bytes,
+        },
+    )
+    .await?
+    {
+        db::Reservation::Ready { id, filename } => (id, filename),
+        db::Reservation::Full { used } => {
+            return Err(storage_full(state, user_id, owner, used));
+        }
+    };
+
+    let key = object_key(&stored);
+    let stored_url = crate::file_urls::stored_file_path(file_token, &stored);
     let mime = mime_guess::from_path(&stored)
         .first_or_octet_stream()
         .to_string();
-    let cache_control = crate::cache::cache_control(state.file_cache_max_age_seconds);
-    state
-        .storage
-        .put(&key, bytes.clone().into(), &mime, &cache_control)
-        .await
-        .map_err(|_| ApiError::internal("Failed to save the file"))?;
-    db::register_pad_file(
-        &state.db,
-        pad.id,
-        &stored,
-        &stored_url,
-        &mime,
-        bytes.len() as i64,
-    )
-    .await?;
+    let result = async {
+        let cache_control = crate::cache::cache_control(state.file_cache_max_age_seconds);
+        state
+            .storage
+            .put(&key, bytes.into(), &mime, &cache_control)
+            .await
+            .map_err(|error| {
+                tracing::error!(%error, "could not store an attachment");
+                ApiError::internal("Failed to save the file")
+            })?;
+        let registered = db::finish_upload(
+            &state.db,
+            &reservation_id,
+            owner,
+            resource,
+            file_token,
+            &db::StoredFile {
+                filename: &stored,
+                url: &stored_url,
+                mime_type: &mime,
+                size_bytes,
+            },
+        )
+        .await?;
+        if registered {
+            Ok(())
+        } else {
+            Err(ApiError::conflict("This note was moved or deleted."))
+        }
+    }
+    .await;
+    if let Err(error) = result {
+        if let Err(delete_error) = state.storage.delete(&key).await {
+            tracing::warn!(error = %delete_error, "could not remove an unfinished attachment");
+        }
+        db::cancel_upload(&state.db, &reservation_id).await?;
+        return Err(error);
+    }
+    let public_url =
+        crate::file_urls::public_file_url(state.files_public_url.as_deref(), &stored_url);
     Ok(Json(
         serde_json::json!({"name": stored, "url": public_url, "mime_type": mime}),
     ))
+}
+
+/// Only the owner learns how much space is used.
+fn storage_full(
+    state: &SharedState,
+    user_id: Option<i64>,
+    owner: db::StorageOwner,
+    used: i64,
+) -> ApiError {
+    let megabytes = |bytes: i64| format!("{:.1}", bytes as f64 / (1024.0 * 1024.0));
+    match owner {
+        db::StorageOwner::Account(owner_id) if user_id == Some(owner_id) => {
+            ApiError::storage_full(&format!(
+                "There is no room for this file. Your attachments use {} MB of {} MB.",
+                megabytes(used),
+                megabytes(owner.limit(state.settings.storage)),
+            ))
+        }
+        db::StorageOwner::Account(_) => ApiError::storage_full(
+            "There is no room for this file. Ask the owner to delete some attachments.",
+        ),
+        db::StorageOwner::Unowned => ApiError::storage_full(
+            "There is no room for attachments in notes created without an account.",
+        ),
+    }
+}
+
+fn alternative_filename(filename: &str) -> String {
+    let path = std::path::Path::new(filename);
+    let stem = path
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or("plik");
+    let extension = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .map(|value| format!(".{value}"))
+        .unwrap_or_default();
+    format!("{stem}-{}{extension}", db::random_suffix(6))
 }
 
 pub(super) fn content_references_file(content: &str, filename: &str, url: &str) -> bool {
@@ -336,52 +501,16 @@ pub async fn upload_note_file(
     };
     require_write(level)?;
     let (original, bytes) = file.ok_or_else(|| ApiError::bad_request("No file provided"))?;
-    let safe = sanitize_filename(&original);
     let file_token = db::note_file_token(&state.db, note.id).await?;
-    let mut stored = safe.clone();
-    let mut key = crate::storage::object_key("notes", note.id, &file_token, &stored);
-    if state
-        .storage
-        .exists(&key)
-        .await
-        .map_err(|_| ApiError::internal("Failed to check file storage"))?
-    {
-        let stem = std::path::Path::new(&safe)
-            .file_stem()
-            .and_then(|v| v.to_str())
-            .unwrap_or("plik");
-        let ext = std::path::Path::new(&safe)
-            .extension()
-            .and_then(|v| v.to_str())
-            .map(|v| format!(".{v}"))
-            .unwrap_or_default();
-        stored = format!("{stem}-{}{}", db::random_suffix(6), ext);
-        key = crate::storage::object_key("notes", note.id, &file_token, &stored);
-    }
-    let stored_url = crate::file_urls::stored_file_path(&file_token, &stored);
-    let public_url =
-        crate::file_urls::public_file_url(state.files_public_url.as_deref(), &stored_url);
-    let mime = mime_guess::from_path(&stored)
-        .first_or_octet_stream()
-        .to_string();
-    let cache_control = crate::cache::cache_control(state.file_cache_max_age_seconds);
-    state
-        .storage
-        .put(&key, bytes.clone().into(), &mime, &cache_control)
-        .await
-        .map_err(|_| ApiError::internal("Failed to save the file"))?;
-    db::register_note_file(
-        &state.db,
-        note.id,
-        &stored,
-        &stored_url,
-        &mime,
-        bytes.len() as i64,
+    store_upload(
+        &state,
+        &headers,
+        db::FileResource::Note(note.id),
+        file_token,
+        &original,
+        bytes,
     )
-    .await?;
-    Ok(Json(
-        serde_json::json!({"name": stored, "url": public_url, "mime_type": mime}),
-    ))
+    .await
 }
 
 pub async fn delete_note(
