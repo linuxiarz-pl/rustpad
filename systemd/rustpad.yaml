@@ -37,6 +37,8 @@ user_session_max_days: 30
 # Who may report client addresses: private, none, or a list of addresses and networks.
 trusted_proxies: private
 # client_ip_header: auto
+# Addresses of users without limits per address, never the address of the proxy.
+# limit_exempt_addresses: 203.0.113.10,198.51.100.0/24
 
 create_limit_per_hour: 120
 # 0 = no limit

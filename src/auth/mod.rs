@@ -620,6 +620,12 @@ pub async fn login(
     let account_limit_key = format!("login-account:{login_key}");
     let known_client_key = format!("login-known:{client_key}:{login_key}");
     let message = "Too many login attempts. Try again in";
+    // Protects a single account, so exempt addresses keep it.
+    let login_limit = if crate::security::is_exempt(&client_key) {
+        5
+    } else {
+        crate::security::client_limit(&client_key, 5)
+    };
     check_limit(
         &state,
         client_limit_key.clone(),
@@ -631,7 +637,7 @@ pub async fn login(
     check_limit(
         &state,
         limit_key.clone(),
-        crate::security::client_limit(&client_key, 5),
+        login_limit,
         FIFTEEN_MINUTES,
         message,
     )
@@ -650,7 +656,19 @@ pub async fn login(
         .await?;
     }
     let session = if state.ldap.is_some() {
-        ldap::login(&state, &req.email, &req.password).await?
+        match ldap::login(&state, &req.email, &req.password).await {
+            Ok(session) => session,
+            Err(ldap::LoginError::Unavailable(error)) => {
+                // No password was checked, so the attempt does not count.
+                state.refund_rate_limit(&limit_key).await;
+                state.refund_rate_limit(&client_limit_key).await;
+                if !known_client {
+                    state.refund_rate_limit(&account_limit_key).await;
+                }
+                return Err(error);
+            }
+            Err(ldap::LoginError::Failed(error)) => return Err(error),
+        }
     } else {
         local::login(&state, &req.email, &req.password).await?
     };

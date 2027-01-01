@@ -12,6 +12,11 @@ RustPad is a collaborative Markdown editor with standalone notes and workspaces.
 | :---: | :---: |
 | [![Editor in the light theme](docs/screenshots/editor-light.png)](docs/screenshots/editor-light.png) | [<img src="docs/screenshots/mobile.png" alt="Note preview on a phone" width="260">](docs/screenshots/mobile.png) |
 
+## Release 0.2.114 - addresses without limits
+
+- **`LIMIT_EXEMPT_ADDRESSES`** switches the limits counted per address off for chosen addresses, for example a company whose people share one public address. It is empty by default. See [Addresses without limits](#addresses-without-limits).
+- **LDAP and Active Directory:** when the directory is unavailable, failed logins no longer use up login attempts. Wrong passwords still do.
+
 ## Release 0.2.113 - easier start with Docker
 
 - **Docker:** a new installation starts without changing the owner of `data` by hand, see [First start with Docker](#first-start-with-docker). RustPad still runs as the user with UID 10001. Existing installations need no changes.
@@ -610,6 +615,29 @@ docker compose logs app | grep security::proxy
 | `HISTORY_RETENTION_DAYS` | `0` | Delete versions older than this, always keeping the newest one; `0` keeps all |
 | `NOTE_TRANSFER_TTL_DAYS` | `14` | How long a handed-over note waits for an answer |
 | `USER_SESSION_MAX_DAYS` | `30` | Sessions are not extended beyond this age |
+| `LIMIT_EXEMPT_ADDRESSES` | empty | Addresses and networks without limits per address, see below |
+
+### Addresses without limits
+
+Everybody in a company that uses one public address shares the limits of that address. After 30 wrong logins in 15 minutes, nobody there can log in for a while. List such addresses, separated by commas, and restart RustPad:
+
+```dotenv
+LIMIT_EXEMPT_ADDRESSES=203.0.113.10,198.51.100.0/24,2001:db8:5::/48
+```
+
+In `rustpad.yaml` the setting is `limit_exempt_addresses`. An invalid entry stops the startup with a message. The log lists the exempt addresses at every startup.
+
+| Switched off for these addresses | Still applies |
+| --- | --- |
+| 30 wrong logins per address in 15 minutes | 5 wrong logins to one account from one address, and 60 from all addresses, in 15 minutes |
+| 50 wrong passwords of notes and workspaces per address in 15 minutes | wrong passwords of one note or workspace: 100 in 15 minutes instead of 10 |
+| Registrations, password resets and repeated confirmations per address | 3 password resets per address and mailbox in an hour, e-mails per recipient and per account |
+| Notes, workspaces and daily uploads of guests | size of one file and [attachment space](#attachment-space) |
+| Live connections per address | `WEBSOCKET_MAX_CONNECTIONS` for the whole server |
+
+- List the addresses of the users, as RustPad sees them behind the proxy, and never the address of the proxy. Requests from a proxy that does not report the client are not exempt.
+- Somebody at an exempt address can try passwords of many accounts, so list only networks you trust and keep them small. RustPad warns about very large networks and about addresses of trusted proxies.
+- The reverse proxy must replace `X-Forwarded-For` sent by clients, as in the [HAProxy](#haproxy) example. Otherwise, with the default `TRUSTED_PROXIES`, a device in a private network can pretend to have an exempt address.
 
 ## Attachment storage
 

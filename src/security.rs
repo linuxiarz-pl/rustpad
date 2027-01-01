@@ -29,6 +29,8 @@ pub const HSTS_VALUE: &str = "max-age=15552000";
 const CLIENT_KEY_HEADER: &str = "x-rustpad-client-key";
 const SHARED_CLIENT_PREFIX: &str = "proxy:";
 const SHARED_CLIENT_FACTOR: u32 = 10;
+/// Marks clients listed in `LIMIT_EXEMPT_ADDRESSES`.
+const EXEMPT_CLIENT_PREFIX: &str = "exempt:";
 
 const CSRF_TOKEN_BYTES: usize = 32;
 const CSRF_TTL_SECONDS: i64 = 24 * 60 * 60;
@@ -180,6 +182,11 @@ pub fn share_session_cookie(
     )
 }
 
+/// Whether the client's address is listed in `LIMIT_EXEMPT_ADDRESSES`.
+pub fn is_exempt(client_key: &str) -> bool {
+    client_key.starts_with(EXEMPT_CLIENT_PREFIX)
+}
+
 /// Returns the rate-limit key of the client, as resolved by
 /// [`resolve_client_address`]. Forwarding headers are never read here.
 pub fn client_key(headers: &HeaderMap) -> String {
@@ -193,8 +200,11 @@ pub fn client_key(headers: &HeaderMap) -> String {
 
 /// A proxy that does not forward client addresses makes all its users share one
 /// key. Their per-address limits are raised so one user cannot block the others.
+/// Exempt addresses have no per-address limit.
 pub fn client_limit(client_key: &str, max_attempts: u32) -> u32 {
-    if client_key.starts_with(SHARED_CLIENT_PREFIX) {
+    if is_exempt(client_key) {
+        u32::MAX
+    } else if client_key.starts_with(SHARED_CLIENT_PREFIX) {
         max_attempts.saturating_mul(SHARED_CLIENT_FACTOR)
     } else {
         max_attempts

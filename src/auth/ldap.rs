@@ -56,11 +56,46 @@ pub struct LdapIdentity {
     pub external_dn: String,
 }
 
+#[derive(Debug)]
+pub struct LdapError {
+    message: String,
+    /// The directory could not be asked, and the user's password was not sent.
+    unavailable: bool,
+}
+
+impl LdapError {
+    fn unavailable(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            unavailable: true,
+        }
+    }
+
+    fn failed(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            unavailable: false,
+        }
+    }
+}
+
+pub(super) enum LoginError {
+    /// An outage before any password was checked.
+    Unavailable(AuthError),
+    Failed(AuthError),
+}
+
+impl From<AuthError> for LoginError {
+    fn from(error: AuthError) -> Self {
+        Self::Failed(error)
+    }
+}
+
 pub async fn authenticate(
     config: &LdapConfig,
     login: &str,
     password: &str,
-) -> Result<Option<LdapIdentity>, String> {
+) -> Result<Option<LdapIdentity>, LdapError> {
     if login.trim().is_empty() || password.is_empty() {
         return Ok(None);
     }
@@ -75,8 +110,8 @@ pub async fn authenticate(
         LdapConnAsync::with_settings(settings, &config.url),
     )
     .await
-    .map_err(|_| "LDAP connection timed out".to_owned())?
-    .map_err(|error| format!("LDAP connection failed: {error}"))?;
+    .map_err(|_| LdapError::unavailable("LDAP connection timed out"))?
+    .map_err(|error| LdapError::unavailable(format!("LDAP connection failed: {error}")))?;
     ldap3::drive!(connection);
 
     if !config.bind_dn.trim().is_empty() {
@@ -85,11 +120,11 @@ pub async fn authenticate(
             ldap.simple_bind(&config.bind_dn, &config.bind_password),
         )
         .await
-        .map_err(|_| "LDAP service bind timed out".to_owned())?
-        .map_err(|error| format!("LDAP service bind failed: {error}"))?;
-        result
-            .success()
-            .map_err(|error| format!("LDAP service bind rejected: {error}"))?;
+        .map_err(|_| LdapError::unavailable("LDAP service bind timed out"))?
+        .map_err(|error| LdapError::unavailable(format!("LDAP service bind failed: {error}")))?;
+        result.success().map_err(|error| {
+            LdapError::unavailable(format!("LDAP service bind rejected: {error}"))
+        })?;
     }
 
     let escaped = escape_filter(login.trim());
@@ -105,10 +140,10 @@ pub async fn authenticate(
         ldap.search(&config.base_dn, Scope::Subtree, &filter, attributes.clone()),
     )
     .await
-    .map_err(|_| "LDAP search timed out".to_owned())?
-    .map_err(|error| format!("LDAP search failed: {error}"))?
+    .map_err(|_| LdapError::unavailable("LDAP search timed out"))?
+    .map_err(|error| LdapError::unavailable(format!("LDAP search failed: {error}")))?
     .success()
-    .map_err(|error| format!("LDAP search rejected: {error}"))?;
+    .map_err(|error| LdapError::unavailable(format!("LDAP search rejected: {error}")))?;
 
     if entries.is_empty() && login.trim().contains('@') {
         let email_filter = format!("({}={})", config.email_attribute, escaped);
@@ -117,10 +152,10 @@ pub async fn authenticate(
             ldap.search(&config.base_dn, Scope::Subtree, &email_filter, attributes),
         )
         .await
-        .map_err(|_| "LDAP e-mail search timed out".to_owned())?
-        .map_err(|error| format!("LDAP e-mail search failed: {error}"))?
+        .map_err(|_| LdapError::unavailable("LDAP e-mail search timed out"))?
+        .map_err(|error| LdapError::unavailable(format!("LDAP e-mail search failed: {error}")))?
         .success()
-        .map_err(|error| format!("LDAP e-mail search rejected: {error}"))?;
+        .map_err(|error| LdapError::unavailable(format!("LDAP e-mail search rejected: {error}")))?;
         entries = email_entries;
     }
 
@@ -140,28 +175,30 @@ pub async fn authenticate(
         });
     if email.is_none() {
         let _ = ldap.unbind().await;
-        return Err(format!(
+        return Err(LdapError::failed(format!(
             "LDAP user is missing required e-mail attribute {}",
             config.email_attribute
-        ));
+        )));
     }
     let email = email.unwrap_or_default();
     let external_id = first_attr_or_binary(&entry, &config.external_id_attribute)
         .filter(|value| !value.trim().is_empty())
         .ok_or_else(|| {
-            format!(
+            LdapError::failed(format!(
                 "LDAP user is missing required external identifier attribute {}",
                 config.external_id_attribute
-            )
+            ))
         })?;
     let display_name = first_attr(&entry, &config.display_name_attribute)
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| username.clone());
 
+    // From here on the directory may have checked the password, so failures count
+    // as attempts.
     let result = timeout(operation_timeout, ldap.simple_bind(&user_dn, password))
         .await
-        .map_err(|_| "LDAP user bind timed out".to_owned())?
-        .map_err(|error| format!("LDAP user bind failed: {error}"))?;
+        .map_err(|_| LdapError::failed("LDAP user bind timed out"))?
+        .map_err(|error| LdapError::failed(format!("LDAP user bind failed: {error}")))?;
     if result.success().is_err() {
         let _ = ldap.unbind().await;
         return Ok(None);
@@ -245,7 +282,7 @@ pub(super) async fn login(
     state: &SharedState,
     login: &str,
     password: &str,
-) -> Result<SessionResponse, AuthError> {
+) -> Result<SessionResponse, LoginError> {
     let config = state
         .ldap
         .as_ref()
@@ -254,14 +291,21 @@ pub(super) async fn login(
     let identity = authenticate(config, login, password)
         .await
         .map_err(|error| {
-            tracing::error!(error = %error, "LDAP authentication error");
-            AuthError::service_unavailable("The organization directory is currently unavailable.")
+            tracing::error!(error = %error.message, "LDAP authentication error");
+            let response = AuthError::service_unavailable(
+                "The organization directory is currently unavailable.",
+            );
+            if error.unavailable {
+                LoginError::Unavailable(response)
+            } else {
+                LoginError::Failed(response)
+            }
         })?
         .ok_or_else(|| AuthError::unauthorized("Invalid organization login or password."))?;
     let user = provision_ldap_user(state, identity).await?;
     if user.is_active == 0 {
         warn!(user_id = user.id, "LDAP login rejected: inactive account");
-        return Err(AuthError::forbidden("This account is inactive."));
+        return Err(AuthError::forbidden("This account is inactive.").into());
     }
     let session = create_session(state, &user).await?;
     info!(user_id = user.id, nickname = %user.nickname, "LDAP login successful");

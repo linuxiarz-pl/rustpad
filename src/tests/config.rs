@@ -94,3 +94,20 @@ fn invalid_limits_are_errors_that_name_the_variable() {
         }
     }
 }
+
+#[test]
+fn exempt_addresses_are_validated() {
+    assert!(limits_from("limit_exempt_addresses: \"\"\n").is_ok());
+    assert!(limits_from("limit_exempt_addresses: 203.0.113.10,2001:db8::/48\n").is_ok());
+    for invalid in [
+        "office.example",
+        "203.0.113.0/33",
+        "203.0.113.10;203.0.113.11",
+    ] {
+        let error = limits_from(&format!("limit_exempt_addresses: {invalid}\n"))
+            .err()
+            .unwrap();
+        assert!(error.contains("LIMIT_EXEMPT_ADDRESSES"), "{error}");
+        assert!(error.contains(invalid), "{error}");
+    }
+}

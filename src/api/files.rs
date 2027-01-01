@@ -151,10 +151,10 @@ async fn limit_guest_upload(
     if limit == 0 {
         return Ok(None);
     }
-    if size > limit {
+    let client_key = crate::security::client_key(headers);
+    if size > limit && !crate::security::is_exempt(&client_key) {
         return Err(ApiError::payload_too_large(limit as usize));
     }
-    let client_key = crate::security::client_key(headers);
     let limit = limit.saturating_mul(crate::security::client_limit(&client_key, 1).into());
     let key = format!("guest-upload:{client_key}");
     state

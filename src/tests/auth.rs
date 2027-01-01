@@ -807,3 +807,77 @@ async fn registration_and_nickname_lookups_are_limited_per_address() {
         StatusCode::UNAUTHORIZED
     );
 }
+
+#[tokio::test]
+async fn exempt_addresses_keep_only_the_limits_of_accounts_and_resources() {
+    let mut state = Arc::into_inner(sharing_test_state().await).unwrap();
+    state.settings.create_limit_per_hour = 1;
+    state.settings.registration_limit_per_hour = 1;
+    state.settings.websocket_max_connections_per_client = 1;
+    state.settings.websocket_max_connections = 3;
+    let state = Arc::new(state);
+    let proxies = crate::security::proxy::ProxySettings::default()
+        .with_exempt("203.0.113.1")
+        .unwrap();
+    let from = |address: &str| {
+        let mut headers = HeaderMap::new();
+        let peer = Some(address.parse().unwrap());
+        crate::security::resolve_client_address(&proxies, peer, &mut headers);
+        headers
+    };
+    let attempt = async |address: &str, email: String| {
+        let request = LoginRequest {
+            email,
+            password: "wrong".into(),
+        };
+        login(State(state.clone()), from(address), Json(request))
+            .await
+            .err()
+            .unwrap()
+            .status
+    };
+
+    // Different accounts: 30 wrong logins per address, unless it is exempt.
+    for number in 0..31 {
+        let email = format!("user{number}@example.test");
+        assert_eq!(
+            attempt("203.0.113.1", email.clone()).await,
+            StatusCode::UNAUTHORIZED
+        );
+        let other = attempt("203.0.113.2", email).await;
+        assert_eq!(other == StatusCode::TOO_MANY_REQUESTS, number == 30);
+    }
+    // One account.
+    for number in 0..6 {
+        let status = attempt("203.0.113.1", "owner@example.test".into()).await;
+        assert_eq!(status == StatusCode::TOO_MANY_REQUESTS, number == 5);
+    }
+
+    let exempt = from("203.0.113.1");
+    let key = crate::security::client_key(&exempt);
+    for _ in 0..3 {
+        assert!(limit_creation(&state, &exempt, None).await.is_ok());
+        assert!(limit_registration(&state, &key).await.is_ok());
+    }
+    let slots: Vec<_> = (0..3).map(|_| state.open_connection(&key)).collect();
+    assert!(slots.iter().all(Option::is_some));
+    assert!(state.open_connection(&key).is_none(), "limit of the server");
+
+    // One note: 100 wrong passwords, not forgiven by a correct one.
+    let hash = hash_password(&state, "right").await.unwrap();
+    for _ in 0..99 {
+        let limit_key = format!("resource-password:{key}:pad:note");
+        let _ = state
+            .check_rate_limit(limit_key, 100, FIFTEEN_MINUTES)
+            .await;
+    }
+    let check = async |slug: &str, value: &str| {
+        state
+            .verify_resource_password(&key, "pad", slug, &hash, value)
+            .await
+    };
+    assert_eq!(check("note", "right").await, Ok(true));
+    assert_eq!(check("note", "wrong").await, Ok(false));
+    assert!(check("note", "right").await.is_err());
+    assert_eq!(check("other", "right").await, Ok(true));
+}

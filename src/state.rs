@@ -19,6 +19,8 @@ use std::{
 };
 use tokio::sync::{Mutex, RwLock, broadcast};
 
+/// Wrong passwords per note or workspace in 15 minutes from one exempt address.
+const EXEMPT_RESOURCE_PASSWORD_ATTEMPTS: u32 = 100;
 const CHANNEL_CAPACITY: usize = 256;
 const MAX_RATE_LIMIT_ENTRIES: usize = 50_000;
 
@@ -316,15 +318,31 @@ impl AppState {
         let window = Duration::from_secs(15 * 60);
         let client_limit_key = format!("resource-password-client:{client_key}");
         let limit_key = format!("resource-password:{client_key}:{kind}:{slug}");
-        for (key, limit) in [(&client_limit_key, 50), (&limit_key, 10)] {
-            let limit = crate::security::client_limit(client_key, limit);
+        // People behind an exempt address share this limit, so it is higher, but
+        // one resource's password still cannot be guessed without end.
+        let exempt = crate::security::is_exempt(client_key);
+        let resource_limit = if exempt {
+            EXEMPT_RESOURCE_PASSWORD_ATTEMPTS
+        } else {
+            crate::security::client_limit(client_key, 10)
+        };
+        let client_limit = crate::security::client_limit(client_key, 50);
+        for (key, limit) in [
+            (&client_limit_key, client_limit),
+            (&limit_key, resource_limit),
+        ] {
             self.check_rate_limit(key.clone(), limit, window).await?;
         }
         let password_ok = self
             .verify_password(Some(password_hash), Some(password))
             .await;
         if password_ok {
-            self.clear_rate_limit(&limit_key).await;
+            if exempt {
+                // A colleague's correct password must not forgive wrong ones.
+                self.refund_rate_limit(&limit_key).await;
+            } else {
+                self.clear_rate_limit(&limit_key).await;
+            }
             self.refund_rate_limit(&client_limit_key).await;
         }
         Ok(password_ok)

@@ -301,3 +301,76 @@ fn html_lists_use_the_shared_attribute_safe_escape() {
         assert!(!source.contains("function escapeHtml"));
     }
 }
+
+#[test]
+fn exempt_addresses_have_no_limits_per_address() {
+    let settings = ProxySettings::default()
+        .with_exempt("198.51.100.9, 203.0.113.0/24, 2001:db8:5::/48, ::ffff:192.0.2.1")
+        .unwrap();
+    let client = |address: &str| resolved(&settings, "127.0.0.1", &[("x-forwarded-for", address)]);
+    for address in [
+        "198.51.100.9",
+        "::ffff:198.51.100.9",
+        "203.0.113.200",
+        "2001:db8:5:1::7",
+        "192.0.2.1",
+    ] {
+        let key = client(address);
+        assert!(is_exempt(&key), "{address}");
+        assert_eq!(client_limit(&key, 30), u32::MAX);
+    }
+    for address in ["198.51.100.10", "203.0.114.1", "2001:db8:6::1"] {
+        let key = client(address);
+        assert!(!is_exempt(&key), "{address}");
+        assert_eq!(client_limit(&key, 30), 30);
+    }
+    // A client connected without a proxy.
+    assert!(is_exempt(&resolved(&settings, "198.51.100.9", &[])));
+}
+
+#[test]
+fn exemptions_cannot_be_claimed_or_given_to_a_whole_proxy() {
+    let settings = ProxySettings::default()
+        .with_exempt("198.51.100.9, 172.18.0.2")
+        .unwrap();
+    // Sent by a client itself, directly or through the proxy.
+    for (peer, forwarded) in [
+        ("192.0.2.50", "198.51.100.9"),
+        ("127.0.0.1", "198.51.100.9, 192.0.2.50"),
+    ] {
+        let key = resolved(&settings, peer, &[("x-forwarded-for", forwarded)]);
+        assert_eq!(key, "ip:192.0.2.50");
+    }
+    // A listed proxy that reports no client address.
+    let shared = resolved(&settings, "172.18.0.2", &[]);
+    assert_eq!(shared, "proxy:172.18.0.2");
+    assert!(!is_exempt(&shared));
+    // A listed proxy missing from TRUSTED_PROXIES.
+    let forwarded = [("x-forwarded-for", "192.0.2.50")];
+    assert!(!is_exempt(&resolved(&settings, "198.51.100.9", &forwarded)));
+}
+
+#[test]
+fn risky_exemptions_are_recognised() {
+    let settings = |trusted: &str, exempt: &str| {
+        ProxySettings::parse(trusted, "auto")
+            .unwrap()
+            .with_exempt(exempt)
+            .unwrap()
+    };
+    for broad in ["0.0.0.0/0", "::/0", "203.0.0.0/8", "2001:db8::/20"] {
+        assert_eq!(
+            settings("none", broad).broad_exemptions().len(),
+            1,
+            "{broad}"
+        );
+    }
+    let usual = settings("private", "10.0.0.0/8, 203.0.113.0/24, 192.168.1.5");
+    assert!(usual.broad_exemptions().is_empty());
+    assert!(usual.exempt_proxies().is_empty());
+    assert_eq!(settings("private", "127.0.0.1").exempt_proxies().len(), 1);
+    assert_eq!(
+        settings("10.0.0.5", "10.0.0.0/24").exempt_proxies().len(),
+        1
+    );
+}

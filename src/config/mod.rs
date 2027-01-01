@@ -250,7 +250,8 @@ fn load_security_settings(
             &values
                 .optional("CLIENT_IP_HEADER")
                 .unwrap_or_else(|| "auto".into()),
-        )?,
+        )?
+        .with_exempt(&values.get("LIMIT_EXEMPT_ADDRESSES", ""))?,
         create_limit_per_hour: values
             .positive_u32("CREATE_LIMIT_PER_HOUR", defaults.create_limit_per_hour)?,
         mail_limit_per_hour: values

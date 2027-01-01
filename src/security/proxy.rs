@@ -14,7 +14,7 @@ use std::{
 
 use axum::http::HeaderMap;
 
-use super::{ClientConnection, SHARED_CLIENT_PREFIX, first_header_value};
+use super::{ClientConnection, EXEMPT_CLIENT_PREFIX, SHARED_CLIENT_PREFIX, first_header_value};
 
 const FORWARDED_FOR: &str = "x-forwarded-for";
 const REAL_IP: &str = "x-real-ip";
@@ -34,7 +34,7 @@ enum ClientIpHeader {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Network {
+pub(crate) struct Network {
     address: IpAddr,
     prefix: u8,
 }
@@ -44,6 +44,8 @@ struct Network {
 pub struct ProxySettings {
     trusted: Vec<Network>,
     header: ClientIpHeader,
+    /// Clients without per-address limits.
+    exempt: Vec<Network>,
 }
 
 impl Default for ProxySettings {
@@ -63,12 +65,7 @@ impl ProxySettings {
             }
             _ => trusted,
         };
-        let trusted = networks
-            .split(',')
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(Network::parse)
-            .collect::<Result<Vec<_>, _>>()?;
+        let trusted = parse_networks("TRUSTED_PROXIES", networks)?;
         let header = match header.trim().to_ascii_lowercase().as_str() {
             "auto" => ClientIpHeader::Auto,
             FORWARDED_FOR => ClientIpHeader::ForwardedFor,
@@ -81,7 +78,90 @@ impl ProxySettings {
                 );
             }
         };
-        Ok(Self { trusted, header })
+        Ok(Self {
+            trusted,
+            header,
+            exempt: Vec::new(),
+        })
+    }
+
+    /// Sets the clients that have no per-address limits.
+    pub fn with_exempt(mut self, addresses: &str) -> Result<Self, String> {
+        self.exempt = parse_networks("LIMIT_EXEMPT_ADDRESSES", addresses)?;
+        Ok(self)
+    }
+
+    /// Logs the exempt addresses and points out entries that exempt more
+    /// clients than intended.
+    pub fn report_exempt(&self) {
+        if self.exempt.is_empty() {
+            return;
+        }
+        let list = |networks: &[Network]| {
+            networks
+                .iter()
+                .map(Network::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        tracing::info!(
+            addresses = %list(&self.exempt),
+            "per-address limits are switched off for LIMIT_EXEMPT_ADDRESSES"
+        );
+        let broad = self.broad_exemptions();
+        if !broad.is_empty() {
+            tracing::warn!(
+                addresses = %list(&broad),
+                "LIMIT_EXEMPT_ADDRESSES contains very large networks; everybody in them can try passwords without per-address limits"
+            );
+        }
+        let proxies = self.exempt_proxies();
+        if !proxies.is_empty() {
+            tracing::warn!(
+                addresses = %list(&proxies),
+                "LIMIT_EXEMPT_ADDRESSES overlaps TRUSTED_PROXIES; list the addresses of users, not of the reverse proxy"
+            );
+        }
+    }
+
+    pub(crate) fn broad_exemptions(&self) -> Vec<Network> {
+        let private = parse_networks("private networks", PRIVATE_NETWORKS).unwrap_or_default();
+        self.exempt
+            .iter()
+            .filter(|network| {
+                let narrowest = if network.address.is_ipv4() { 16 } else { 32 };
+                network.prefix < narrowest && !private.iter().any(|range| range.covers(network))
+            })
+            .copied()
+            .collect()
+    }
+
+    /// The default trusted networks also contain office computers, so there only
+    /// loopback addresses are reported.
+    pub(crate) fn exempt_proxies(&self) -> Vec<Network> {
+        let proxies = if self.trusted == Self::default().trusted {
+            parse_networks("loopback", "127.0.0.0/8,::1").unwrap_or_default()
+        } else {
+            self.trusted.clone()
+        };
+        self.exempt
+            .iter()
+            .filter(|network| {
+                proxies
+                    .iter()
+                    .any(|proxy| proxy.covers(network) || network.covers(proxy))
+            })
+            .copied()
+            .collect()
+    }
+
+    fn client(&self, address: IpAddr) -> String {
+        let key = address_key(address);
+        if self.exempt.iter().any(|network| network.contains(address)) {
+            format!("{EXEMPT_CLIENT_PREFIX}{key}")
+        } else {
+            key
+        }
     }
 
     fn is_trusted(&self, address: IpAddr) -> bool {
@@ -96,16 +176,21 @@ impl ProxySettings {
             };
         };
         if !self.is_trusted(peer) {
-            if (headers.contains_key(FORWARDED_FOR) || headers.contains_key(REAL_IP))
-                && !UNTRUSTED_PROXY_REPORTED.swap(true, Ordering::Relaxed)
-            {
+            let forwarded = headers.contains_key(FORWARDED_FOR) || headers.contains_key(REAL_IP);
+            if forwarded && !UNTRUSTED_PROXY_REPORTED.swap(true, Ordering::Relaxed) {
                 tracing::warn!(
                     %peer,
                     "ignoring client address headers from an untrusted peer; if it is your reverse proxy, add it to TRUSTED_PROXIES"
                 );
             }
             return ClientConnection {
-                key: address_key(peer),
+                // Possibly a proxy missing from TRUSTED_PROXIES. Exempting it
+                // would exempt everybody behind it.
+                key: if forwarded {
+                    address_key(peer)
+                } else {
+                    self.client(peer)
+                },
                 https: false,
             };
         }
@@ -125,7 +210,10 @@ impl ProxySettings {
             );
         }
         ClientConnection {
-            key: client.map_or_else(|| format!("{SHARED_CLIENT_PREFIX}{peer}"), address_key),
+            key: client.map_or_else(
+                || format!("{SHARED_CLIENT_PREFIX}{peer}"),
+                |address| self.client(address),
+            ),
             https: first_header_value(headers, "x-forwarded-proto")
                 .is_some_and(|value| value.eq_ignore_ascii_case("https")),
         }
@@ -153,9 +241,25 @@ impl ProxySettings {
     }
 }
 
+impl std::fmt::Display for Network {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{}/{}", self.address, self.prefix)
+    }
+}
+
+/// Reads a comma-separated list; `name` is the setting shown in errors.
+fn parse_networks(name: &str, value: &str) -> Result<Vec<Network>, String> {
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| Network::parse(name, entry))
+        .collect()
+}
+
 impl Network {
-    fn parse(value: &str) -> Result<Self, String> {
-        let invalid = || format!("TRUSTED_PROXIES contains an invalid address or network: {value}");
+    fn parse(name: &str, value: &str) -> Result<Self, String> {
+        let invalid = || format!("{name} contains an invalid address or network: {value}");
         let (address, prefix) = match value.split_once('/') {
             Some((address, prefix)) => (address, Some(prefix)),
             None => (value, None),
@@ -169,7 +273,21 @@ impl Network {
         if prefix > max {
             return Err(invalid());
         }
+        // Client addresses are compared as IPv4 even when written as IPv6.
+        if let IpAddr::V6(mapped) = address
+            && let Some(mapped) = mapped.to_ipv4_mapped()
+            && prefix >= 96
+        {
+            return Ok(Self {
+                address: mapped.into(),
+                prefix: prefix - 96,
+            });
+        }
         Ok(Self { address, prefix })
+    }
+
+    fn covers(&self, other: &Self) -> bool {
+        self.prefix <= other.prefix && self.contains(other.address)
     }
 
     fn contains(&self, address: IpAddr) -> bool {

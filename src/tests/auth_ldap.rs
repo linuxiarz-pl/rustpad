@@ -409,3 +409,101 @@ async fn directory_accounts_have_no_reset_after_returning_to_local_logins() {
     assert_eq!(use_reset_link(&state).await, Ok(()));
     assert!(has_password(&state, "chosen password").await);
 }
+
+async fn directory_attempt(state: &SharedState) -> StatusCode {
+    let request = serde_json::json!({"email": "anna", "password": "wrong"});
+    crate::auth::login(
+        State(state.clone()),
+        HeaderMap::new(),
+        Json(serde_json::from_value(request).unwrap()),
+    )
+    .await
+    .err()
+    .unwrap()
+    .status
+}
+
+/// One BER element shorter than 128 bytes.
+fn ber(tag: u8, content: &[&[u8]]) -> Vec<u8> {
+    let content = content.concat();
+    assert!(content.len() < 128);
+    [&[tag, content.len() as u8][..], &content].concat()
+}
+
+/// A directory that knows Anna and rejects, or does not answer, her password.
+async fn fake_directory(answers_bind: bool) -> u16 {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let mut request = [0; 1024];
+            while let Ok(size) = socket.read(&mut request).await {
+                // The message id, then the operation, follow the outer header.
+                let header = if request[1] < 128 {
+                    2
+                } else {
+                    2 + usize::from(request[1] & 127)
+                };
+                if size < header + 4 {
+                    break;
+                }
+                let id = &request[header..header + 3];
+                let result = |tag, code| {
+                    let body = ber(tag, &[&[10, 1, code], &[4, 0], &[4, 0]]);
+                    ber(0x30, &[id, &body])
+                };
+                let attribute = |name: &[u8], value: &[u8]| {
+                    ber(0x30, &[&ber(4, &[name]), &ber(0x31, &[&ber(4, &[value])])])
+                };
+                let reply = match request[header + 3] {
+                    0x63 => {
+                        let attributes = ber(
+                            0x30,
+                            &[
+                                &attribute(b"mail", b"anna@example.test"),
+                                &attribute(b"entryUUID", b"anna-id"),
+                            ],
+                        );
+                        let entry = ber(0x64, &[&ber(4, &[b"uid=anna"]), &attributes]);
+                        [ber(0x30, &[id, &entry]), result(0x65, 0)].concat()
+                    }
+                    0x60 if answers_bind => result(0x61, 49),
+                    _ => break,
+                };
+                socket.write_all(&reply).await.unwrap();
+            }
+        }
+    });
+    port
+}
+
+#[tokio::test]
+async fn outages_of_the_directory_do_not_count_as_login_attempts() {
+    let state = test_state(Some(directory())).await;
+    for _ in 0..35 {
+        assert_eq!(
+            directory_attempt(&state).await,
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+    }
+}
+
+#[tokio::test]
+async fn passwords_sent_to_the_directory_count_as_login_attempts() {
+    for (answers_bind, expected) in [
+        (true, StatusCode::UNAUTHORIZED),
+        (false, StatusCode::SERVICE_UNAVAILABLE),
+    ] {
+        let mut config = directory();
+        config.url = format!("ldap://127.0.0.1:{}", fake_directory(answers_bind).await);
+        let state = test_state(Some(config)).await;
+        for _ in 0..5 {
+            assert_eq!(directory_attempt(&state).await, expected);
+        }
+        assert_eq!(
+            directory_attempt(&state).await,
+            StatusCode::TOO_MANY_REQUESTS
+        );
+    }
+}
