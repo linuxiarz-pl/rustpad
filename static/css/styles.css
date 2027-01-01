@@ -10665,10 +10665,6 @@ body.infrastructure-viewer-page {
   cursor: pointer;
 }
 
-.note-card-actions .note-transfer-button {
-  border-right: 1px solid var(--border);
-}
-
 .note-transfer-button:hover {
   background: color-mix(in srgb, var(--accent) 15%, transparent);
 }
@@ -10699,6 +10695,46 @@ body.infrastructure-viewer-page {
 
 .note-transfer-button--pending {
   color: var(--accent);
+}
+
+/* Quiet footer of a note card; the table keeps its bordered buttons */
+.note-card-wrap> :is(.note-card-actions, .note-delete-button) {
+  border-top: 1px solid var(--border);
+}
+
+.note-card-actions>button {
+  border: 0;
+}
+
+.note-card-wrap :is(.note-delete-button, .note-transfer-button) {
+  background: transparent;
+  color: var(--muted);
+  font-size: .8rem;
+  font-weight: 500;
+  transition: color .15s ease, background .15s ease;
+}
+
+.note-card-wrap .note-delete-button:not(:disabled) {
+  color: color-mix(in srgb, var(--danger) 75%, var(--muted));
+}
+
+.note-card-wrap .note-transfer-button--pending {
+  color: var(--accent-text);
+}
+
+.note-card-wrap .note-transfer-button:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--text);
+}
+
+.note-card-wrap .note-delete-button:not(:disabled):is(:hover, :focus-visible) {
+  background: var(--danger-subtle-bg);
+  color: var(--danger);
+}
+
+.note-card-wrap :is(.note-delete-button, .note-transfer-button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
 }
 
 .transfer-note-field {

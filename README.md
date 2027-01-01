@@ -12,6 +12,10 @@ RustPad is a collaborative Markdown editor with standalone notes and workspaces.
 | :---: | :---: |
 | [![Editor in the light theme](docs/screenshots/editor-light.png)](docs/screenshots/editor-light.png) | [<img src="docs/screenshots/mobile.png" alt="Note preview on a phone" width="260">](docs/screenshots/mobile.png) |
 
+## Release 0.2.115 - calmer note cards
+
+- **Note cards:** the Transfer and Delete buttons no longer have coloured backgrounds. A light background appears on hover and keyboard focus. The table view is unchanged.
+
 ## Release 0.2.114 - addresses without limits
 
 - **`LIMIT_EXEMPT_ADDRESSES`** switches the limits counted per address off for chosen addresses, for example a company whose people share one public address. It is empty by default. See [Addresses without limits](#addresses-without-limits).
